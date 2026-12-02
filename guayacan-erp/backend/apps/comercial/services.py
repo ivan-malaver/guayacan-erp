@@ -22,7 +22,8 @@ from django.db import connection, transaction
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 
-from guayacan.eventos import publicar  # noqa: F401
+from guayacan.eventos import publicar
+from guayacan.pasarela import pasarela
 
 from . import models
 
@@ -258,24 +259,76 @@ def vta_06_facturar_electronicamente(*, usuario, **datos):
     raise NotImplementedError('VTA-06: por construir')
 
 
-def vta_07_registrar_confirmar_pago(*, usuario, **datos):
+def vta_07_registrar_confirmar_pago(*, usuario, pago_id):
     """VTA-07 · Registrar y confirmar un pago
 
     Actores: Vendedor, Contador; secundarios: Pasarela de pagos
     Fase 1
     Tablas: comercial.pago
-    Reglas en la base: comercial.aplicar_pago(), un agente no confirma pagos
-    Endpoints: POST /api/v1/comercial/pagos/{id}/confirmar/; POST /api/v1/pagos/webhook/
+    Reglas en la base: comercial.aplicar_pago() (un agente no confirma; pendiente -> confirmado -> reversado; lo
+    confirmado no se edita, migración 018), comercial.actualizar_mora()
+    Endpoints: POST /api/v1/comercial/pagos/ (pendiente, CRUD); POST /api/v1/comercial/pagos/{id}/confirmar/;
+    POST /api/v1/comercial/pagos/{id}/reversar/; POST /api/v1/pagos/webhook/ (referencia PED-<id>)
     Requerimientos: RF-21
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    El vendedor registra el pago pendiente por el CRUD; el contador lo confirma al verlo en la cuenta. La base lo
+    descuenta del saldo de la factura y, si el cliente queda al día, se le levanta el bloqueo por mora.
+    Devuelve el pago confirmado.
     """
-    # Por construir. Pasos sugeridos para VTA-07:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: comercial.aplicar_pago(), un agente no confirma pagos
-    # 4. publicar('comercial.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('VTA-07: por construir')
+    with transaction.atomic():
+        pago = models.Pago.objects.select_for_update().filter(pk=pago_id).first()
+        if not pago:
+            raise NotFound(f'No hay pago {pago_id}')
+        if pago.estado != 'pendiente':  # sin esto, confirmar otra vez reescribiría quién lo confirmó
+            raise ValidationError({'estado': f'El pago ya está {pago.estado}'})
+        pago.estado, pago.confirmado_por_id = 'confirmado', usuario.id
+        pago.save(update_fields=['estado', 'confirmado_por'])
+        with connection.cursor() as cur:
+            cur.execute('select comercial.actualizar_mora()')
+    return pago
+
+
+def reversar_pago(*, usuario, pago_id, motivo):
+    """VTA-07 3a · Pago reversado (el banco lo devolvió, era falso): el saldo vuelve a la factura y se avisa al
+    vendedor con el evento comercial.pago_reversado. Solo se reversa un pago confirmado. Devuelve el pago."""
+    with transaction.atomic():
+        pago = models.Pago.objects.select_for_update().filter(pk=pago_id).first()
+        if not pago:
+            raise NotFound(f'No hay pago {pago_id}')
+        if pago.estado != 'confirmado':  # sin esto, reversar otra vez repetiría el aviso al vendedor
+            raise ValidationError({'estado': f'Solo se reversa un pago confirmado; este está {pago.estado}'})
+        pago.estado = 'reversado'
+        pago.save(update_fields=['estado'])
+        with connection.cursor() as cur:
+            cur.execute('select comercial.actualizar_mora()')
+        publicar('comercial.pago_reversado', 'comercial.pago', pago.id,
+                 {'motivo': motivo, 'valor': str(pago.valor), 'pedido_id': pago.pedido_id, 'factura_id': pago.factura_id})
+    return pago
+
+
+def confirmar_pago_pasarela(*, referencia, estado, id_transaccion, valor):
+    """VTA-07 1a · Aviso de la pasarela (webhook) para un pedido PED-<id>, con la firma ya verificada y la finca fijada.
+
+    aprobado: queda un pago confirmado sin intervención (a la factura del pedido, si ya tiene). rechazado: se avisa al
+    vendedor (comercial.pago_rechazado). Un aviso repetido no crea otro pago. Devuelve el pago, o None si se rechazó.
+    """
+    numero = referencia.split(':', 1)[1]
+    pedido = models.Pedido.objects.filter(numero=numero).first()
+    if not pedido:
+        raise NotFound(f'No hay pedido {numero}')
+    repetido = models.Pago.objects.filter(id_transaccion_pasarela=id_transaccion).first()
+    if repetido:
+        return repetido  # la pasarela reenvía avisos
+    if estado == 'rechazado':
+        publicar('comercial.pago_rechazado', 'comercial.pedido', pedido.id, {'numero': numero, 'id_transaccion': id_transaccion})
+        return None
+    with transaction.atomic():
+        pago = models.Pago.objects.create(pedido=pedido, factura=models.Factura.objects.filter(pedido=pedido).first(),
+                                          fecha=timezone.now(), valor=valor, medio='pasarela', proveedor_pasarela=pasarela().proveedor,
+                                          id_transaccion_pasarela=id_transaccion, referencia=referencia, estado='confirmado')
+        with connection.cursor() as cur:
+            cur.execute('select comercial.actualizar_mora()')
+    return pago
 
 
 def vta_08_vender_credito_controlar_cartera(*, usuario, **datos):

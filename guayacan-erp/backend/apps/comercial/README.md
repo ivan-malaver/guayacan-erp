@@ -12,7 +12,7 @@ Precios con vigencia, propuestas de precio, pedidos, facturas, pagos y entregas.
 | VTA-04 | Vender en la finca o en la feria sin conexión | 2 | Vendedor | CRUD |
 | VTA-05 | Despachar y entregar un pedido | 1 | Operario de campo, Vendedor | `POST /api/v1/comercial/pedidos/{id}/despachar/` (lotes escaneados)<br>`POST /api/v1/comercial/entregas/{id}/estado/` (en ruta, entregada, fallida) |
 | VTA-06 | Facturar electrónicamente | 1 | Tareas programadas | `POST /api/v1/comercial/pedidos/{id}/facturar/` |
-| VTA-07 | Registrar y confirmar un pago | 1 | Vendedor, Contador | `POST /api/v1/comercial/pagos/{id}/confirmar/`<br>`POST /api/v1/pagos/webhook/` |
+| VTA-07 | Registrar y confirmar un pago | 1 | Vendedor, Contador | `POST /api/v1/comercial/pagos/` (pendiente)<br>`POST /api/v1/comercial/pagos/{id}/confirmar/`<br>`POST /api/v1/comercial/pagos/{id}/reversar/` (permiso `comercial.confirmar_pago`)<br>`POST /api/v1/pagos/webhook/` (referencia `PED-`) |
 | VTA-08 | Vender a crédito y controlar la cartera | 2 · `venta_credito` | Contador, Vendedor | `GET /api/v1/comercial/cartera/` |
 | VTA-09 | Generar pedidos recurrentes | 2 · `pedidos_recurrentes` | Tareas programadas, Vendedor | CRUD |
 | VTA-10 | Registrar una permuta | 2 · `permuta` | Contador | CRUD |
@@ -58,6 +58,13 @@ Precios con vigencia, propuestas de precio, pedidos, facturas, pagos y entregas.
 - `precio nunca se edita: se cierra y se crea`
 - `regla fija, no IA`
 - `un agente no confirma pagos`
+
+## Pendientes
+
+- **VTA-05 → VTA-06: aviso al entregar el pedido.** Cuando el conductor marca la entrega como entregada
+  (`services.cambiar_estado_entrega`), el pedido pasa a `entregado` pero no se publica ningún evento. Al construir
+  VTA-06, publicar ahí `comercial.pedido_entregado` (`guayacan.eventos.publicar`) si la factura o el aviso al cliente
+  dependen de la entrega.
 
 ## Archivos de esta carpeta
 

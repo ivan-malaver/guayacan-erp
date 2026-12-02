@@ -237,7 +237,7 @@ class PagarCuota(APIView):
 
 
 class AvisoPago(APIView):
-    """ADO-02 y ADO-05 · POST /api/v1/pagos/webhook/: la pasarela avisa si el pago se aprobó o se rechazó.
+    """ADO-02, ADO-05 y VTA-07 · POST /api/v1/pagos/webhook/: la pasarela avisa si el pago se aprobó o se rechazó.
 
     Llega sin sesión. Primero se verifica la firma (cabecera X-Pasarela-Firma) y solo entonces se fija la finca
     de la referencia para que la seguridad por filas deje ver el contrato.
@@ -250,7 +250,6 @@ class AvisoPago(APIView):
         aviso = pasarela().leer_aviso(request.data, request.headers.get('X-Pasarela-Firma'))
         datos = serializers.AvisoPagoSerializer(data=aviso)
         datos.is_valid(raise_exception=True)
-        # TODO(VTA-07): las referencias de pedidos de venta llegarán aquí también; hoy solo hay contratos de adopción
         fijar(Contexto(predio_id=int(datos.validated_data['referencia'].split(':', 1)[0])))
         documento, estado = services.confirmar_pago(**datos.validated_data)  # contrato (ADO-02) o cuota (ADO-05)
         return Response({'recibido': True, 'documento': documento, 'estado': estado})

@@ -47,7 +47,9 @@ urlpatterns = [
     # VTA-06 · Facturar electrónicamente: POST /api/v1/comercial/pedidos/{id}/facturar/
     path('pedidos/<int:id>/facturar/', PorConstruir.as_view(caso_de_uso='VTA-06', metodo='POST'), name='vta-06-pedidos-id-facturar'),
     # VTA-07 · Registrar y confirmar un pago: POST /api/v1/comercial/pagos/{id}/confirmar/
-    path('pagos/<int:id>/confirmar/', PorConstruir.as_view(caso_de_uso='VTA-07', metodo='POST'), name='vta-07-pagos-id-confirmar'),
+    path('pagos/<int:id>/confirmar/', views.ConfirmarPago.as_view(), name='vta-07-pagos-id-confirmar'),
+    # VTA-07 3a · Reversar un pago confirmado: POST /api/v1/comercial/pagos/{id}/reversar/
+    path('pagos/<int:id>/reversar/', views.ReversarPago.as_view(), name='vta-07-pagos-id-reversar'),
     # VTA-08 · Vender a crédito y controlar la cartera: GET /api/v1/comercial/cartera/
     path('cartera/', PorConstruir.as_view(caso_de_uso='VTA-08', metodo='GET'), name='vta-08-cartera'),
     # --- Rutas anidadas: los hijos de un registro; el padre llega en la ruta y se fija al crear

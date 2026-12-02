@@ -7190,6 +7190,17 @@ declare v_delta numeric := 0;
 begin
   if new.estado = 'confirmado' and nucleo.agente_actual() is not null then raise exception 'Un agente no puede confirmar pagos'; end if;
   if new.medio = 'pasarela' and new.proveedor_pasarela is null then raise exception 'Indique la pasarela de pago'; end if;
+  -- VTA-07: pendiente -> confirmado -> reversado, y lo confirmado o reversado no se edita (el saldo dejaría de cuadrar)
+  if tg_op = 'INSERT' and new.estado = 'reversado' then raise exception 'Un pago no nace reversado'; end if;
+  if tg_op = 'UPDATE' then
+    if new.estado <> old.estado and (old.estado, new.estado) not in (('pendiente', 'confirmado'), ('confirmado', 'reversado')) then
+      raise exception 'Un pago % no pasa a %', old.estado, new.estado;
+    end if;
+    if old.estado <> 'pendiente' and (new.valor, new.factura_id, new.pedido_id, new.medio, new.fecha)
+                                     is distinct from (old.valor, old.factura_id, old.pedido_id, old.medio, old.fecha) then
+      raise exception 'El pago % ya está %: no se edita; se reversa y se registra otro', old.id, old.estado;
+    end if;
+  end if;
   if new.factura_id is null then return new; end if;
   if new.estado = 'confirmado' and (tg_op = 'INSERT' or old.estado <> 'confirmado') then v_delta := -new.valor;
   elsif tg_op = 'UPDATE' and old.estado = 'confirmado' and new.estado <> 'confirmado' then v_delta := old.valor; end if;

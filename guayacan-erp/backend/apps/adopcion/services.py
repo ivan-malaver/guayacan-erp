@@ -25,6 +25,7 @@ from django.db import Error, connection, transaction  # noqa: F401
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 
+from apps.comercial import services as comercial
 from apps.comercial.models import Factura, Pago, PedidoDetalle
 from apps.personal.models import EvidenciaTarea
 from apps.terceros.models import Cliente, ConsentimientoDatos, Tercero
@@ -159,9 +160,12 @@ def ado_02_confirmar_pago(*, referencia, estado, id_transaccion, valor):
 
 
 def confirmar_pago(**aviso):
-    """Aviso de la pasarela (webhook) ya verificado: la referencia dice si es una compra (ADO-) o una cuota (CUO-).
-    Devuelve (documento, estado) para la respuesta."""
+    """Aviso de la pasarela (webhook) ya verificado: la referencia dice si es una compra (ADO-), una cuota (CUO-) o un
+    pedido de venta (PED-, VTA-07). Devuelve (documento, estado) para la respuesta."""
     documento = aviso['referencia'].split(':', 1)[1]
+    if documento.startswith('PED-'):
+        pago = comercial.confirmar_pago_pasarela(**aviso)
+        return documento, pago.estado if pago else 'rechazado'
     if documento.startswith('CUO-'):
         return documento, ado_05_confirmar_pago_cuota(**aviso).estado
     return documento, ado_02_confirmar_pago(**aviso).estado

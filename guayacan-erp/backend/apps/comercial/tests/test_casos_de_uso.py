@@ -9,10 +9,12 @@ from decimal import Decimal
 
 import pytest
 from django.contrib.auth import get_user_model
-from django.db import connection
+from django.db import connection, transaction
 from rest_framework.test import APIClient
 
 from guayacan.autenticacion import emitir_tokens
+from guayacan.contexto import Contexto, fijar
+from guayacan.pasarela import PasarelaSimulada
 
 
 @pytest.mark.skip(reason='VTA-01: por construir')
@@ -255,9 +257,118 @@ def test_vta_06_facturar_electronicamente_flujo_principal():
     """VTA-06 · Facturar electrónicamente"""
 
 
-@pytest.mark.skip(reason='VTA-07: por construir')
-def test_vta_07_registrar_confirmar_pago_flujo_principal():
-    """VTA-07 · Registrar y confirmar un pago"""
+@pytest.fixture
+def vta_07(vta_05):
+    """El pedido de 60 huevos de VTA-05, despachado por la API, con su factura a crédito ya vencida (el cliente queda
+    bloqueado por mora) y un contador que confirma pagos."""
+    vendedor, pedido, _, predio_id = vta_05
+    assert _despachar(vendedor, pedido).status_code == 200
+    total, cliente = _fila('select total, cliente_id from comercial.pedido where id = %s', pedido['id'])
+    factura = vendedor.post('/api/v1/comercial/facturas/', {
+        'prefijo': 'PRB', 'numero': 7, 'pedido': pedido['id'], 'cliente': cliente, 'fecha_emision': '2026-01-05T10:00:00-05:00',
+        'subtotal': str(total), 'iva': '0', 'total': str(total), 'forma_pago': 'credito', 'fecha_vencimiento': '2026-02-05'},
+        format='json')
+    assert factura.status_code == 201, factura.data
+    _fila('select comercial.actualizar_mora()')
+    assert _bloqueado(cliente)
+    contador = _api('contador', 'contador-vta07@prueba.local', predio_id)
+    pago = {'pedido': pedido['id'], 'factura': factura.data['id'], 'fecha': '2026-03-01T09:00:00-05:00', 'valor': str(total),
+            'medio': 'transferencia', 'referencia': 'TRF-0001'}
+    return vendedor, contador, pedido, factura.data['id'], cliente, pago, total, predio_id
+
+
+def _bloqueado(cliente):
+    return _fila('select bloqueado_por_mora from terceros.cliente where id = %s', cliente)[0]
+
+
+def _saldo(factura):
+    return _fila('select saldo from comercial.factura where id = %s', factura)[0]
+
+
+def test_vta_07_registrar_confirmar_pago_flujo_principal(vta_07):
+    """VTA-07 · De punta a punta por la API: pedido tomado y confirmado (VTA-03), despachado (VTA-05) y facturado; el
+    vendedor registra el pago (nace pendiente aunque diga confirmado y no toca el saldo), el contador lo confirma, el
+    saldo queda en cero y se le levanta al cliente el bloqueo por mora; 3a: al reversarlo el saldo vuelve, el cliente
+    se bloquea otra vez y se avisa al vendedor"""
+    vendedor, contador, _, factura, cliente, pago, total, _ = vta_07
+    r = vendedor.post('/api/v1/comercial/pagos/', {**pago, 'estado': 'confirmado'}, format='json')
+    assert (r.status_code, r.data['estado']) == (201, 'pendiente'), r.data
+    assert _saldo(factura) == total
+    c = contador.post(f"/api/v1/comercial/pagos/{r.data['id']}/confirmar/")
+    assert (c.status_code, c.data['estado'], c.data['confirmado_por'] is not None) == (200, 'confirmado', True), c.data
+    assert (_saldo(factura), _bloqueado(cliente)) == (0, False)
+    v = contador.post(f"/api/v1/comercial/pagos/{r.data['id']}/reversar/", {'motivo': 'Transferencia devuelta por el banco'}, format='json')
+    assert (v.status_code, v.data['estado']) == (200, 'reversado'), v.data
+    assert (_saldo(factura), _bloqueado(cliente)) == (total, True)
+    assert _fila("select carga->>'motivo' from nucleo.evento_salida where tipo_evento = 'comercial.pago_reversado' and entidad_id = %s",
+                 r.data['id']) == ('Transferencia devuelta por el banco',)
+
+
+def test_vta_07_pago_confirmado_no_se_edita_ni_cambia_de_estado(vta_07):
+    """Lo confirmado no se edita por PATCH (el saldo dejaría de cuadrar: 422 de la base, migración 018), no se confirma
+    ni reversa dos veces, un pendiente no se reversa y uno reversado no vuelve (400 del servicio); la base también
+    rechaza el cambio de estado inválido si llega por otra vía"""
+    vendedor, contador, _, factura, _, pago, total, _ = vta_07
+    pendiente = vendedor.post('/api/v1/comercial/pagos/', {**pago, 'valor': '1000'}, format='json').data
+    r = contador.post(f"/api/v1/comercial/pagos/{pendiente['id']}/reversar/", {'motivo': 'x'}, format='json')
+    assert r.status_code == 400 and 'Solo se reversa un pago confirmado' in str(r.data['estado']), r.data
+    with pytest.raises(Exception, match='pendiente no pasa a reversado'), transaction.atomic():
+        _fila("update comercial.pago set estado = 'reversado' where id = %s returning id", pendiente['id'])
+    assert contador.post(f"/api/v1/comercial/pagos/{pendiente['id']}/confirmar/").status_code == 200
+    r = vendedor.patch(f"/api/v1/comercial/pagos/{pendiente['id']}/", {'valor': '5000'}, format='json')
+    assert r.status_code == 422 and 'no se edita' in r.data['detalle'], r.data
+    assert (_fila('select valor from comercial.pago where id = %s', pendiente['id'])[0], _saldo(factura)) == (1000, total - 1000)
+    assert contador.post(f"/api/v1/comercial/pagos/{pendiente['id']}/confirmar/").status_code == 400
+    assert contador.post(f"/api/v1/comercial/pagos/{pendiente['id']}/reversar/", {'motivo': 'x'}, format='json').status_code == 200
+    assert contador.post(f"/api/v1/comercial/pagos/{pendiente['id']}/reversar/", {'motivo': 'x'}, format='json').status_code == 400
+    assert contador.post(f"/api/v1/comercial/pagos/{pendiente['id']}/confirmar/").status_code == 400
+    with pytest.raises(Exception, match='reversado no pasa a confirmado'), transaction.atomic():
+        _fila("update comercial.pago set estado = 'confirmado' where id = %s returning id", pendiente['id'])
+    assert _saldo(factura) == total
+    assert _fila("select count(*) from nucleo.evento_salida where tipo_evento = 'comercial.pago_reversado' and entidad_id = %s",
+                 pendiente['id']) == (1,)
+
+
+def test_vta_07_pago_mayor_que_el_saldo(vta_07):
+    """Un pago que supera el saldo de la factura no se confirma y el saldo no cambia"""
+    vendedor, contador, _, factura, _, pago, total, _ = vta_07
+    p = vendedor.post('/api/v1/comercial/pagos/', {**pago, 'valor': str(total + 1)}, format='json').data
+    r = contador.post(f"/api/v1/comercial/pagos/{p['id']}/confirmar/")
+    assert r.status_code == 422 and 'supera el saldo' in r.data['detalle'], r.data
+    assert _saldo(factura) == total
+
+
+def test_vta_07_confirma_quien_tiene_el_permiso(vta_07):
+    """Confirmar y reversar exigen comercial.confirmar_pago (contador o administrador): el vendedor registra pero no
+    confirma; 2a: la base tampoco deja que un agente confirme"""
+    vendedor, _, _, _, _, pago, _, predio_id = vta_07
+    p = vendedor.post('/api/v1/comercial/pagos/', pago, format='json').data
+    assert vendedor.post(f"/api/v1/comercial/pagos/{p['id']}/confirmar/").status_code == 403
+    assert vendedor.post(f"/api/v1/comercial/pagos/{p['id']}/reversar/", {'motivo': 'x'}, format='json').status_code == 403
+    fijar(Contexto(usuario_id=_fila('select min(id) from nucleo.usuario')[0], predio_id=predio_id,
+                   agente_id=_fila('select min(id) from ia.agente')[0]))
+    with pytest.raises(Exception, match='Un agente no puede confirmar pagos'), transaction.atomic():
+        _fila("update comercial.pago set estado = 'confirmado' where id = %s returning id", p['id'])
+
+
+def _aviso(pedido, predio_id, estado='aprobado', valor='1000.00', transaccion='SIM-PED-1'):
+    aviso = {'referencia': f"{predio_id}:{pedido['numero']}", 'estado': estado, 'id_transaccion': transaccion, 'valor': valor}
+    return APIClient().post('/api/v1/pagos/webhook/', aviso, format='json', HTTP_X_PASARELA_FIRMA=PasarelaSimulada().firmar(aviso))
+
+
+def test_vta_07_pago_en_linea_por_la_pasarela(vta_07):
+    """1a: la pasarela avisa (webhook firmado) y el pago del pedido queda confirmado sin intervención, aplicado a su
+    factura; un aviso repetido no crea otro pago y uno rechazado avisa al vendedor"""
+    _, _, pedido, factura, _, _, total, predio_id = vta_07
+    r = _aviso(pedido, predio_id)
+    assert (r.status_code, r.data['estado']) == (200, 'confirmado'), r.data
+    assert _aviso(pedido, predio_id).status_code == 200
+    assert _fila('select count(*), sum(valor) from comercial.pago where pedido_id = %s', pedido['id']) == (1, 1000)
+    assert _saldo(factura) == total - 1000
+    r = _aviso(pedido, predio_id, estado='rechazado', transaccion='SIM-PED-2')
+    assert (r.status_code, r.data['estado']) == (200, 'rechazado'), r.data
+    assert _fila("select count(*) from nucleo.evento_salida where tipo_evento = 'comercial.pago_rechazado' and entidad_id = %s",
+                 pedido['id']) == (1,)
 
 
 @pytest.mark.skip(reason='VTA-08: por construir')

@@ -66,7 +66,9 @@ class FacturaSerializer(serializers.ModelSerializer):
     class Meta:
         model = models.Factura  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # El saldo lo pone la base (nace igual al total) y solo lo mueven los pagos confirmados (VTA-07)
+        read_only_fields = SOLO_LECTURA + ('saldo',)
+        extra_kwargs = {'estado_dian': {'required': False}}  # la base pone 'pendiente'
 
 
 # comercial.pago <-> JSON en /api/v1/comercial/pagos/
@@ -74,7 +76,13 @@ class PagoSerializer(serializers.ModelSerializer):
     class Meta:
         model = models.Pago  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # El pago nace pendiente; se confirma o reversa con POST /pagos/{id}/confirmar/ o /reversar/ (VTA-07)
+        read_only_fields = SOLO_LECTURA + ('estado', 'confirmado_por')
+
+
+class ReversoSerializer(serializers.Serializer):
+    """VTA-07 3a: por qué se reversa el pago (se le avisa al vendedor)."""
+    motivo = serializers.CharField(max_length=300)
 
 
 # comercial.entrega <-> JSON en /api/v1/comercial/entregas/

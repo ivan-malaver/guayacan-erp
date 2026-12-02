@@ -125,6 +125,27 @@ class EstadoEntrega(APIView):
         return Response(serializers.EntregaSerializer(entrega).data)
 
 
+class ConfirmarPago(APIView):
+    """VTA-07 · POST /api/v1/comercial/pagos/{id}/confirmar/: el contador lo vio en la cuenta y baja el saldo."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('comercial.confirmar_pago')]  # 2a: un agente no confirma
+
+    def post(self, request, id):
+        return Response(serializers.PagoSerializer(services.vta_07_registrar_confirmar_pago(usuario=request.user, pago_id=id)).data)
+
+
+class ReversarPago(APIView):
+    """VTA-07 3a · POST /api/v1/comercial/pagos/{id}/reversar/ {motivo}: el saldo vuelve y se avisa al vendedor."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('comercial.confirmar_pago')]
+
+    def post(self, request, id):
+        datos = serializers.ReversoSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        pago = services.reversar_pago(usuario=request.user, pago_id=id, **datos.validated_data)
+        return Response(serializers.PagoSerializer(pago).data)
+
+
 # CRUD de comercial.factura en /api/v1/comercial/facturas/
 class FacturaViewSet(VistaModelo):
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
