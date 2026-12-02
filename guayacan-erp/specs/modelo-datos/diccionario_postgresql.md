@@ -1022,6 +1022,7 @@ Despacho de un pedido.
 | `estado` | text (lista) | no |  | Situación · valores: programada, en_ruta, entregada, fallida |
 | `evidencia_url` | varchar(300) | sí |  | Foto o firma |
 | `calificacion_cliente` | smallint | sí |  | De 1 a 5 |
+| `motivo_falla` | varchar(300) | sí |  | Por qué no se pudo entregar (entrega fallida; se reprograma) |
 
 ### `comercial.reserva_lote` · Fase 1 · por finca
 

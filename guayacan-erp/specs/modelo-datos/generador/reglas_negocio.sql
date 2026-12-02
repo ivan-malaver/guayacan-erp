@@ -486,6 +486,10 @@ begin
   return null;
 end $$;
 create trigger tg_reserva_huella after update on comercial.reserva_lote for each row execute function comercial.huella_despacho();
+-- VTA-05: la entrega se cierra con prueba: entregada con foto o firma y hora de recepción; fallida con el motivo
+alter table comercial.entrega add constraint ck_entrega_cierre check (
+  (estado <> 'entregada' or (evidencia_url is not null and fecha_entrega is not null))
+  and (estado <> 'fallida' or motivo_falla is not null));
 
 -- 8.1 Bloqueo de lotes: lo pone una regla o una persona; solo una persona lo libera o lo descarta
 create or replace function inventario.aplicar_bloqueo() returns trigger language plpgsql as $$

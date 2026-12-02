@@ -592,6 +592,7 @@ comercial,entrega,Fase 1,vehiculo_id,bigint,sí,,,inventario.vehiculo,Vehículo 
 comercial,entrega,Fase 1,estado,text (lista),no,programada,"valores: programada, en_ruta, entregada, fallida",,Situación
 comercial,entrega,Fase 1,evidencia_url,varchar(300),sí,,,,Foto o firma
 comercial,entrega,Fase 1,calificacion_cliente,smallint,sí,,,,De 1 a 5
+comercial,entrega,Fase 1,motivo_falla,varchar(300),sí,,,,Por qué no se pudo entregar (entrega fallida; se reprograma)
 comercial,entrega,Fase 1,id_cliente,uuid,sí,,único,,"Identificador UUIDv7 que genera el celular al capturar sin conexión; si llega dos veces, la segunda se ignora (sincronización idempotente)"
 comercial,entrega,Fase 1,capturado_en,timestamptz,sí,,,,Momento en que se registró en el celular (puede ser horas antes de llegar al servidor)
 comercial,entrega,Fase 1,dispositivo_captura_id,bigint,sí,,,nucleo.dispositivo_captura,"Celular, lector o báscula con que se capturó"

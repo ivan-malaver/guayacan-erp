@@ -9,6 +9,8 @@ Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros cam
 aquí mismo, debajo de los generados."""
 from rest_framework import serializers
 
+from apps.inventario.models import Vehiculo
+
 from . import models
 
 # Campos que pone la base (identificador, finca, fechas de control): el usuario puede verlos pero no enviarlos
@@ -80,7 +82,22 @@ class EntregaSerializer(serializers.ModelSerializer):
     class Meta:
         model = models.Entrega  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # El estado y sus fechas solo cambian con POST /entregas/{id}/estado/ (VTA-05)
+        read_only_fields = SOLO_LECTURA + ('estado', 'fecha_salida', 'fecha_entrega', 'motivo_falla')
+
+
+class DespachoSerializer(serializers.Serializer):
+    """VTA-05: los lotes que escaneó el operario al empacar y quién lleva el pedido."""
+    lotes = serializers.ListField(child=serializers.CharField(max_length=30), min_length=1)  # códigos de lote leídos
+    responsable = serializers.CharField(max_length=120)
+    vehiculo = serializers.PrimaryKeyRelatedField(queryset=Vehiculo.objects.all(), required=False)
+
+
+class EstadoEntregaSerializer(serializers.Serializer):
+    """VTA-05: el conductor marca en ruta, entregada (con foto o firma) o fallida (con el motivo)."""
+    estado = serializers.ChoiceField(choices=['en_ruta', 'entregada', 'fallida'])
+    evidencia_url = serializers.CharField(max_length=300, required=False)
+    motivo_falla = serializers.CharField(max_length=300, required=False)
 
 
 # comercial.reserva_lote <-> JSON en /api/v1/comercial/reservas-lote/

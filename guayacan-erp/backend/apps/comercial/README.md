@@ -10,7 +10,7 @@ Precios con vigencia, propuestas de precio, pedidos, facturas, pagos y entregas.
 | VTA-02 | Proponer y aprobar un cambio de precio | 1 | Administrador | `POST /api/v1/comercial/propuestas-precio/{id}/aprobar/` |
 | VTA-03 | Tomar y confirmar un pedido | 1 | Vendedor, Cliente | CRUD de pedidos y `/pedidos/{id}/lineas/` (borrador, precio vigente)<br>`POST /api/v1/comercial/pedidos/{id}/confirmar/`<br>`POST /api/v1/comercial/pedidos/{id}/cancelar/` |
 | VTA-04 | Vender en la finca o en la feria sin conexión | 2 | Vendedor | CRUD |
-| VTA-05 | Despachar y entregar un pedido | 1 | Operario de campo, Vendedor | `POST /api/v1/comercial/pedidos/{id}/despachar/` |
+| VTA-05 | Despachar y entregar un pedido | 1 | Operario de campo, Vendedor | `POST /api/v1/comercial/pedidos/{id}/despachar/` (lotes escaneados)<br>`POST /api/v1/comercial/entregas/{id}/estado/` (en ruta, entregada, fallida) |
 | VTA-06 | Facturar electrónicamente | 1 | Tareas programadas | `POST /api/v1/comercial/pedidos/{id}/facturar/` |
 | VTA-07 | Registrar y confirmar un pago | 1 | Vendedor, Contador | `POST /api/v1/comercial/pagos/{id}/confirmar/`<br>`POST /api/v1/pagos/webhook/` |
 | VTA-08 | Vender a crédito y controlar la cartera | 2 · `venta_credito` | Contador, Vendedor | `GET /api/v1/comercial/cartera/` |

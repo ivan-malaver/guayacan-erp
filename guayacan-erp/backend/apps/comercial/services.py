@@ -19,6 +19,7 @@ Especificación completa: documento técnico (pestaña de casos de uso) y docs/c
 import uuid
 
 from django.db import connection, transaction
+from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 
 from guayacan.eventos import publicar  # noqa: F401
@@ -174,24 +175,67 @@ def vta_04_vender_finca_feria_sin_conexion(*, usuario, **datos):
     raise NotImplementedError('VTA-04: por construir')
 
 
-def vta_05_despachar_entregar_pedido(*, usuario, **datos):
+def vta_05_despachar_entregar_pedido(*, usuario, pedido_id, lotes, responsable, vehiculo=None):
     """VTA-05 · Despachar y entregar un pedido
 
     Actores: Operario de campo, Vendedor; secundarios: Pasarela IoT local
     Fase 1
     Tablas: comercial.entrega, comercial.reserva_lote, inventario.movimiento_inventario
-    Reglas en la base: comercial.despachar_pedido()
-    Endpoints: POST /api/v1/comercial/pedidos/{id}/despachar/
+    Reglas en la base: comercial.despachar_pedido(), comercial.huella_despacho(), ck_entrega_cierre (migración 017)
+    Endpoints: POST /api/v1/comercial/pedidos/{id}/despachar/; POST /api/v1/comercial/entregas/{id}/estado/
     Requerimientos: RF-10, RQ-27
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Parámetros: usuario, pedido_id, lotes (códigos de lote que escaneó el operario al empacar), responsable y vehiculo.
+    Sale exactamente lo reservado: si sobra o falta un lote escaneado, no se despacha (1a). La base descuenta las
+    reservas en el kardex, deja la huella de cada lote y pasa el pedido a despachado (solo si estaba confirmado).
+    Devuelve (pedido, entrega): la entrega queda programada; la siguen cambiar_estado_entrega().
     """
-    # Por construir. Pasos sugeridos para VTA-05:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: comercial.despachar_pedido()
-    # 4. publicar('comercial.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('VTA-05: por construir')
+    with transaction.atomic():
+        pedido = models.Pedido.objects.select_for_update().filter(pk=pedido_id).first()
+        if not pedido:
+            raise NotFound(f'No hay pedido {pedido_id}')
+        if pedido.estado in ('confirmado', 'en_preparacion'):  # en otro estado la base explica por qué no sale
+            reservados = set(models.ReservaLote.objects.filter(pedido_detalle__pedido=pedido, estado='reservada')
+                             .values_list('lote_inventario__codigo_lote', flat=True))
+            sobran, faltan = sorted(set(lotes) - reservados), sorted(reservados - set(lotes))
+            if sobran or faltan:
+                raise ValidationError({'lotes': f'No coincide con lo reservado. Sobran: {", ".join(sobran) or "ninguno"}; '
+                                                f'faltan: {", ".join(faltan) or "ninguno"}'})
+        with connection.cursor() as cur:
+            cur.execute('select comercial.despachar_pedido(%s)', [pedido_id])
+        entrega = models.Entrega.objects.create(pedido=pedido, responsable=responsable, vehiculo=vehiculo)
+        pedido.refresh_from_db()
+    return pedido, entrega
+
+
+# Cómo sigue una entrega: programada -> en_ruta -> entregada o fallida (la fallida se reprograma con otra entrega)
+SIGUIENTE_ENTREGA = {'programada': ('en_ruta',), 'en_ruta': ('entregada', 'fallida')}
+
+
+def cambiar_estado_entrega(*, usuario, entrega_id, estado, evidencia_url=None, motivo_falla=None):
+    """VTA-05 paso 3 · El conductor marca la entrega en ruta y luego entregada (el pedido queda entregado) o fallida (3a:
+    se reprograma con una entrega nueva). La base exige la foto o firma al entregar y el motivo al fallar.
+    Devuelve la entrega."""
+    with transaction.atomic():
+        entrega = models.Entrega.objects.select_for_update().filter(pk=entrega_id).first()
+        if not entrega:
+            raise NotFound(f'No hay entrega {entrega_id}')
+        if estado not in SIGUIENTE_ENTREGA.get(entrega.estado, ()):
+            raise ValidationError({'estado': f'Una entrega {entrega.estado} no pasa a {estado}'})
+        ahora = timezone.now()
+        entrega.estado = estado
+        if estado == 'en_ruta':
+            entrega.fecha_salida = ahora
+        elif estado == 'entregada':
+            entrega.fecha_entrega, entrega.evidencia_url = ahora, evidencia_url
+        else:
+            entrega.motivo_falla = motivo_falla
+        entrega.save()
+        if estado == 'entregada':
+            models.Pedido.objects.filter(pk=entrega.pedido_id).update(estado='entregado')
+        elif estado == 'fallida':
+            models.Entrega.objects.create(pedido_id=entrega.pedido_id, responsable=entrega.responsable, vehiculo_id=entrega.vehiculo_id)
+    return entrega
 
 
 def vta_06_facturar_electronicamente(*, usuario, **datos):

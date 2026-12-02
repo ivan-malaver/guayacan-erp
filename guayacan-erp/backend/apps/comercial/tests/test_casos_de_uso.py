@@ -165,9 +165,89 @@ def test_vta_04_vender_finca_feria_sin_conexion_flujo_principal():
     """VTA-04 · Vender en la finca o en la feria sin conexión"""
 
 
-@pytest.mark.skip(reason='VTA-05: por construir')
-def test_vta_05_despachar_entregar_pedido_flujo_principal():
-    """VTA-05 · Despachar y entregar un pedido"""
+@pytest.fixture
+def vta_05(vta_03):
+    """El pedido de VTA-03 con 60 huevos confirmado: reservados 50 de PRB-HUE-A y 10 de PRB-HUE-B."""
+    vendedor, pedido, producto, _, lotes, predio_id = vta_03
+    _linea(vendedor, pedido, producto, 60)
+    assert _confirmar(vendedor, pedido).status_code == 200
+    return vendedor, pedido, lotes, predio_id
+
+
+def _despachar(api, pedido, lotes=('PRB-HUE-A', 'PRB-HUE-B')):
+    return api.post(f"/api/v1/comercial/pedidos/{pedido['id']}/despachar/", {'lotes': list(lotes), 'responsable': 'Conductor de prueba'},
+                    format='json')
+
+
+def _marcar(api, entrega, estado, **datos):
+    return api.post(f'/api/v1/comercial/entregas/{entrega}/estado/', {'estado': estado, **datos}, format='json')
+
+
+def test_vta_05_despachar_entregar_pedido_flujo_principal(vta_05):
+    """VTA-05 · El operario escanea los dos lotes reservados y despacha: salen del kardex, queda la huella de cada lote y
+    la entrega programada; el conductor la marca en ruta y entregada con la foto, y el pedido queda entregado"""
+    vendedor, pedido, lotes, predio_id = vta_05
+    operario = _api('operario_granja', 'operario-vta05@prueba.local', predio_id)
+    r = _despachar(operario, pedido)
+    assert r.status_code == 200, r.data
+    assert (r.data['estado'], r.data['entrega']['estado']) == ('despachado', 'programada')
+    assert [e for _, _, e in _reservas(pedido['id'])] == ['despachada', 'despachada']
+    assert _fila("select sum(cantidad) from inventario.movimiento_inventario where tipo = 'salida_venta' and documento_tipo = 'pedido' "
+                 "and documento_id = %s", pedido['id']) == (60,)
+    assert _fila("select count(*) from comercial.huella_trazabilidad where lote_inventario_id = any(%s) and hecho = 'despachado'",
+                 list(lotes.values())) == (2,)
+    entrega = r.data['entrega']['id']
+    assert _marcar(operario, entrega, 'en_ruta').data['fecha_salida'] is not None
+    e = _marcar(operario, entrega, 'entregada', evidencia_url='https://fotos.local/entrega.jpg')
+    assert (e.status_code, e.data['estado'], e.data['fecha_entrega'] is not None) == (200, 'entregada', True), e.data
+    assert vendedor.get(f"/api/v1/comercial/pedidos/{pedido['id']}/").data['estado'] == 'entregado'
+
+
+def test_vta_05_lote_distinto_al_reservado_no_sale(vta_05):
+    """1a: si se escanea un lote que no está reservado o falta uno, no se despacha nada y se dice cuál"""
+    vendedor, pedido, _, _ = vta_05
+    r = _despachar(vendedor, pedido, ('PRB-HUE-A', 'PRB-OTRO'))
+    assert r.status_code == 400 and 'Sobran: PRB-OTRO; faltan: PRB-HUE-B' in str(r.data['lotes']), r.data
+    assert [e for _, _, e in _reservas(pedido['id'])] == ['reservada', 'reservada']
+
+
+def test_vta_05_solo_sale_un_pedido_confirmado(vta_03):
+    """Un pedido en borrador no se despacha: lo rechaza comercial.despachar_pedido()"""
+    vendedor, pedido, _, _, _, _ = vta_03
+    r = _despachar(vendedor, pedido)
+    assert (r.status_code, r.data['codigo']) == (422, 'regla_negocio'), r.data
+
+
+def test_vta_05_entrega_fallida_se_reprograma(vta_05):
+    """3a: la entrega fallida exige el motivo; queda una entrega nueva programada para el mismo pedido, que sigue despachado"""
+    vendedor, pedido, _, _ = vta_05
+    entrega = _despachar(vendedor, pedido).data['entrega']['id']
+    assert _marcar(vendedor, entrega, 'en_ruta').status_code == 200
+    assert _marcar(vendedor, entrega, 'fallida').status_code == 422  # sin motivo: ck_entrega_cierre
+    r = _marcar(vendedor, entrega, 'fallida', motivo_falla='Cliente ausente')
+    assert (r.status_code, r.data['motivo_falla']) == (200, 'Cliente ausente'), r.data
+    assert _fila("select count(*) filter (where estado = 'programada'), count(*) from comercial.entrega where pedido_id = %s",
+                 pedido['id']) == (1, 2)
+    assert vendedor.get(f"/api/v1/comercial/pedidos/{pedido['id']}/").data['estado'] == 'despachado'
+
+
+def test_vta_05_entrega_sin_foto_o_fuera_de_orden(vta_05):
+    """No se entrega sin foto o firma, ni se salta de programada a entregada, ni se cambia el estado por el CRUD"""
+    vendedor, pedido, _, _ = vta_05
+    entrega = _despachar(vendedor, pedido).data['entrega']['id']
+    r = _marcar(vendedor, entrega, 'entregada', evidencia_url='https://fotos.local/x.jpg')
+    assert r.status_code == 400 and 'programada no pasa a entregada' in str(r.data['estado']), r.data
+    _marcar(vendedor, entrega, 'en_ruta')
+    assert _marcar(vendedor, entrega, 'entregada').status_code == 422
+    vendedor.patch(f'/api/v1/comercial/entregas/{entrega}/', {'estado': 'entregada'}, format='json')
+    assert _fila('select estado from comercial.entrega where id = %s', entrega) == ('en_ruta',)
+
+
+def test_vta_05_sin_permiso_de_despacho(vta_05):
+    """Despacha quien tiene comercial.despachar_pedido (operario de granja, vendedor, administrador); un contador no"""
+    _, pedido, _, predio_id = vta_05
+    contador = _api('contador', 'contador-vta05@prueba.local', predio_id)
+    assert _despachar(contador, pedido).status_code == 403
 
 
 @pytest.mark.skip(reason='VTA-06: por construir')

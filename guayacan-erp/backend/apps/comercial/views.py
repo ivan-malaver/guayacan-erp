@@ -97,6 +97,34 @@ class CancelarPedido(APIView):
         return Response(serializers.PedidoSerializer(services.cancelar_pedido(usuario=request.user, pedido_id=id)).data)
 
 
+class DespacharPedido(APIView):
+    """VTA-05 · POST /api/v1/comercial/pedidos/{id}/despachar/ {lotes, responsable, vehiculo}: sale lo reservado.
+
+    Responde con el pedido despachado y su entrega programada.
+    """
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('comercial.despachar_pedido')]
+
+    def post(self, request, id):
+        datos = serializers.DespachoSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        pedido, entrega = services.vta_05_despachar_entregar_pedido(usuario=request.user, pedido_id=id, **datos.validated_data)
+        return Response({**serializers.PedidoSerializer(pedido).data, 'entrega': serializers.EntregaSerializer(entrega).data})
+
+
+class EstadoEntrega(APIView):
+    """VTA-05 · POST /api/v1/comercial/entregas/{id}/estado/ {estado, evidencia_url, motivo_falla}: en ruta, entregada
+    o fallida."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('comercial.despachar_pedido')]
+
+    def post(self, request, id):
+        datos = serializers.EstadoEntregaSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        entrega = services.cambiar_estado_entrega(usuario=request.user, entrega_id=id, **datos.validated_data)
+        return Response(serializers.EntregaSerializer(entrega).data)
+
+
 # CRUD de comercial.factura en /api/v1/comercial/facturas/
 class FacturaViewSet(VistaModelo):
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)

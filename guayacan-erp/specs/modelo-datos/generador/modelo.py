@@ -533,6 +533,7 @@ tabla('comercial', 'entrega', 1, 'Despacho de un pedido.', [
     ('estado', "enum:programada,en_ruta,entregada,fallida", "not null default 'programada'", 'Situación'),
     ('evidencia_url', 'varchar(300)', '', 'Foto o firma'),
     ('calificacion_cliente', 'smallint', '', 'De 1 a 5'),
+    ('motivo_falla', 'varchar(300)', '', 'Por qué no se pudo entregar (entrega fallida; se reprograma)'),
 ])
 
 # ---------------------------------------------------------------- compras

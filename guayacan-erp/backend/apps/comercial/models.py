@@ -309,6 +309,7 @@ class Entrega(models.Model):
     estado = models.CharField(max_length=10, choices=[('programada', 'programada'), ('en_ruta', 'en_ruta'), ('entregada', 'entregada'), ('fallida', 'fallida')], db_default='programada', db_comment='Situación')
     evidencia_url = models.CharField(max_length=300, null=True, blank=True, db_comment='Foto o firma')
     calificacion_cliente = models.SmallIntegerField(null=True, blank=True, db_comment='De 1 a 5')
+    motivo_falla = models.CharField(max_length=300, null=True, blank=True, db_comment='Por qué no se pudo entregar (entrega fallida; se reprograma)')
     # Captura sin conexión: el celular genera id_cliente (UUIDv7); si el mismo registro llega dos veces,
     # la base lo detecta por este campo único y no lo duplica (ver guayacan/sincronizacion.py)
     id_cliente = models.UUIDField(null=True, blank=True, unique=True, db_comment='UUIDv7 del celular (sincronización idempotente)')

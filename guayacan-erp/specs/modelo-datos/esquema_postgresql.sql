@@ -895,6 +895,7 @@ create table comercial.entrega (
     estado text not null default 'programada' constraint ck_entrega_estado check (estado in ('programada', 'en_ruta', 'entregada', 'fallida')),
     evidencia_url varchar(300),
     calificacion_cliente smallint,
+    motivo_falla varchar(300),
     id_cliente uuid unique,
     capturado_en timestamptz,
     dispositivo_captura_id bigint,
@@ -7051,6 +7052,10 @@ begin
   return null;
 end $$;
 create trigger tg_reserva_huella after update on comercial.reserva_lote for each row execute function comercial.huella_despacho();
+-- VTA-05: la entrega se cierra con prueba: entregada con foto o firma y hora de recepción; fallida con el motivo
+alter table comercial.entrega add constraint ck_entrega_cierre check (
+  (estado <> 'entregada' or (evidencia_url is not null and fecha_entrega is not null))
+  and (estado <> 'fallida' or motivo_falla is not null));
 
 -- 8.1 Bloqueo de lotes: lo pone una regla o una persona; solo una persona lo libera o lo descarta
 create or replace function inventario.aplicar_bloqueo() returns trigger language plpgsql as $$
@@ -10132,6 +10137,7 @@ comment on column comercial.entrega.vehiculo_id is 'Vehículo usado (su registra
 comment on column comercial.entrega.estado is 'Situación (valores: programada, en_ruta, entregada, fallida)';
 comment on column comercial.entrega.evidencia_url is 'Foto o firma';
 comment on column comercial.entrega.calificacion_cliente is 'De 1 a 5';
+comment on column comercial.entrega.motivo_falla is 'Por qué no se pudo entregar (entrega fallida; se reprograma)';
 comment on column comercial.entrega.id_cliente is 'Identificador UUIDv7 que genera el celular al capturar sin conexión; si llega dos veces, la segunda se ignora (sincronización idempotente)';
 comment on column comercial.entrega.capturado_en is 'Momento en que se registró en el celular (puede ser horas antes de llegar al servidor)';
 comment on column comercial.entrega.dispositivo_captura_id is 'Celular, lector o báscula con que se capturó';
