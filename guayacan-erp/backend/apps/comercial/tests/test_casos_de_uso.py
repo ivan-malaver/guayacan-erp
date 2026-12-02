@@ -203,6 +203,8 @@ def test_vta_05_despachar_entregar_pedido_flujo_principal(vta_05):
     e = _marcar(operario, entrega, 'entregada', evidencia_url='https://fotos.local/entrega.jpg')
     assert (e.status_code, e.data['estado'], e.data['fecha_entrega'] is not None) == (200, 'entregada', True), e.data
     assert vendedor.get(f"/api/v1/comercial/pedidos/{pedido['id']}/").data['estado'] == 'entregado'
+    assert _fila("select carga->>'entrega_id' from nucleo.evento_salida where tipo_evento = 'comercial.pedido_entregado' "
+                 "and entidad_id = %s", pedido['id']) == (str(entrega),)
 
 
 def test_vta_05_lote_distinto_al_reservado_no_sale(vta_05):

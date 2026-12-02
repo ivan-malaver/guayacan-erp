@@ -214,7 +214,8 @@ SIGUIENTE_ENTREGA = {'programada': ('en_ruta',), 'en_ruta': ('entregada', 'falli
 
 
 def cambiar_estado_entrega(*, usuario, entrega_id, estado, evidencia_url=None, motivo_falla=None):
-    """VTA-05 paso 3 · El conductor marca la entrega en ruta y luego entregada (el pedido queda entregado) o fallida (3a:
+    """VTA-05 paso 3 · El conductor marca la entrega en ruta y luego entregada (el pedido queda entregado y se publica
+    comercial.pedido_entregado) o fallida (3a:
     se reprograma con una entrega nueva). La base exige la foto o firma al entregar y el motivo al fallar.
     Devuelve la entrega."""
     with transaction.atomic():
@@ -234,6 +235,9 @@ def cambiar_estado_entrega(*, usuario, entrega_id, estado, evidencia_url=None, m
         entrega.save()
         if estado == 'entregada':
             models.Pedido.objects.filter(pk=entrega.pedido_id).update(estado='entregado')
+            # VTA-06 (facturar) y el aviso al cliente escuchan este evento
+            publicar('comercial.pedido_entregado', 'comercial.pedido', entrega.pedido_id,
+                     {'entrega_id': entrega.id, 'fecha_entrega': entrega.fecha_entrega.isoformat(), 'evidencia_url': entrega.evidencia_url})
         elif estado == 'fallida':
             models.Entrega.objects.create(pedido_id=entrega.pedido_id, responsable=entrega.responsable, vehiculo_id=entrega.vehiculo_id)
     return entrega

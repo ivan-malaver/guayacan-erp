@@ -59,13 +59,6 @@ Precios con vigencia, propuestas de precio, pedidos, facturas, pagos y entregas.
 - `regla fija, no IA`
 - `un agente no confirma pagos`
 
-## Pendientes
-
-- **VTA-05 → VTA-06: aviso al entregar el pedido.** Cuando el conductor marca la entrega como entregada
-  (`services.cambiar_estado_entrega`), el pedido pasa a `entregado` pero no se publica ningún evento. Al construir
-  VTA-06, publicar ahí `comercial.pedido_entregado` (`guayacan.eventos.publicar`) si la factura o el aviso al cliente
-  dependen de la entrega.
-
 ## Archivos de esta carpeta
 
 | Archivo | Qué hace |
