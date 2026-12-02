@@ -715,9 +715,65 @@ def test_ado_08_si_otro_paga_primero_se_cancela_y_se_devuelve(ado_08):
     assert _avisos('adopcion.pago_sin_bien', segundo['id']) == 1
 
 
-@pytest.mark.skip(reason='ADO-09: por construir')
-def test_ado_09_registrar_vender_productos_bien_flujo_principal():
-    """ADO-09 · Registrar y vender productos del bien"""
+@pytest.fixture
+def ado_09(ado_05):
+    """El aguacate sembrado de ADO-05 (contrato activo), plátano como producto y un cliente de la finca que compra."""
+    api, cuota, _ = ado_05
+    contrato, bien = _fila('select c.id, c.bien_id from adopcion.cuota q join adopcion.contrato c on c.id = q.contrato_id '
+                           'where q.id = %s', cuota)
+    producto = _fila("select id from inventario.producto where sku = 'PLA-KG'")[0]
+    tercero = _fila("insert into terceros.tercero (tipo_persona, nombres, es_cliente) values ('natural', 'Tienda ADO-09', true) returning id")[0]
+    cliente = _fila("insert into terceros.cliente (tercero_id, segmento) values (%s, 'tienda') returning id", tercero)[0]
+    cosecha = {'bien': bien, 'tipo': 'cosecha', 'producto': producto, 'cantidad': '12', 'descripcion': 'Primera cosecha'}
+    return api, contrato, cosecha, cliente
+
+
+def _pedido_con(api, cliente, producto):
+    """Un pedido en borrador (VTA-03) con una línea de ese producto."""
+    pedido = api.post('/api/v1/comercial/pedidos/', {'cliente': cliente, 'canal': 'finca'}, format='json').data
+    assert api.post(f"/api/v1/comercial/pedidos/{pedido['id']}/lineas/", {'producto': producto, 'cantidad': 12},
+                    format='json').status_code == 201
+    return pedido
+
+
+def test_ado_09_registrar_vender_productos_bien_flujo_principal(ado_09):
+    """ADO-09 · El operario anota la cosecha en la bitácora (el adoptante la ve con producto y cantidad) y, al venderla
+    con un pedido normal, la cosecha queda ligada a ese pedido"""
+    api, contrato, cosecha, cliente = ado_09
+    r = api.post('/api/v1/adopcion/seguimientos/', cosecha, format='json')
+    assert r.status_code == 201, r.data
+    ficha = services.ado_06_seguir_mi_arbol_mi_animal(contrato=services.models.Contrato.objects.get(pk=contrato))
+    assert (ficha['seguimiento'][0]['tipo'], ficha['seguimiento'][0]['producto__nombre'], ficha['seguimiento'][0]['cantidad']) \
+        == ('cosecha', 'Plátano (kg)', 12)
+    pedido = _pedido_con(api, cliente, cosecha['producto'])
+    v = api.patch(f"/api/v1/adopcion/seguimientos/{r.data['id']}/", {'pedido': pedido['id']}, format='json')
+    assert (v.status_code, v.data['pedido']) == (200, pedido['id']), v.data
+
+
+def test_ado_09_cosecha_sin_producto_o_registro_con_cantidad(ado_09):
+    """La base exige producto y cantidad en la cosecha, y no los acepta en otros registros (ck_seguimiento_cosecha)"""
+    api, _, cosecha, _ = ado_09
+    r = api.post('/api/v1/adopcion/seguimientos/', {**cosecha, 'producto': None}, format='json')
+    assert (r.status_code, r.data['codigo']) == (422, 'valor_invalido'), r.data
+    r = api.post('/api/v1/adopcion/seguimientos/', {**cosecha, 'tipo': 'foto'}, format='json')
+    assert (r.status_code, r.data['codigo']) == (422, 'valor_invalido'), r.data
+
+
+def test_ado_09_pedido_sin_ese_producto(ado_09):
+    """La cosecha solo se liga a un pedido que vende ese producto"""
+    api, _, cosecha, cliente = ado_09
+    seg = api.post('/api/v1/adopcion/seguimientos/', cosecha, format='json').data
+    pedido = _pedido_con(api, cliente, _fila("select id from inventario.producto where sku = 'MAI-KG'")[0])
+    r = api.patch(f"/api/v1/adopcion/seguimientos/{seg['id']}/", {'pedido': pedido['id']}, format='json')
+    assert r.status_code == 400 and 'no tiene' in str(r.data['pedido']), r.data
+
+
+def test_ado_09_bien_sin_dueno_no_cosecha(ado_09):
+    """Un bien en readopción (sin dueño activo) no registra cosechas para liquidar"""
+    api, _, cosecha, _ = ado_09
+    _fila("update adopcion.bien set estado = 'en_readopcion' where id = %s returning id", cosecha['bien'])
+    r = api.post('/api/v1/adopcion/seguimientos/', cosecha, format='json')
+    assert r.status_code == 400 and 'no tiene dueño' in str(r.data['bien']), r.data
 
 
 @pytest.mark.skip(reason='ADO-10: por construir')

@@ -141,12 +141,16 @@ create table adopcion.seguimiento (
     id bigint generated always as identity primary key,
     predio_id bigint not null default nucleo.predio_actual(),
     bien_id bigint not null,
-    tipo text not null constraint ck_seguimiento_tipo check (tipo in ('siembra', 'video_siembra', 'foto', 'visita', 'sanidad', 'medicion', 'muerte', 'reposicion', 'aviso_mora')),
+    tipo text not null constraint ck_seguimiento_tipo check (tipo in ('siembra', 'video_siembra', 'foto', 'visita', 'sanidad', 'medicion', 'muerte', 'reposicion', 'aviso_mora', 'cosecha')),
     fecha timestamptz not null default now(),
     descripcion text,
     evidencia_url varchar(300),
     tarea_id bigint,
     enviado_al_adoptante boolean not null default false,
+    -- ADO-09: lo que produjo el bien; se vende con un pedido normal (VTA-03) y ADO-10 lo liquida
+    producto_id bigint,
+    cantidad numeric(12,2),
+    pedido_id bigint,
     id_cliente uuid unique,
     capturado_en timestamptz,
     dispositivo_captura_id bigint,
@@ -155,9 +159,17 @@ create table adopcion.seguimiento (
     unique (predio_id, id),
     foreign key (predio_id, bien_id) references adopcion.bien(predio_id, id),
     foreign key (predio_id, tarea_id) references personal.tarea(predio_id, id),
-    foreign key (predio_id, dispositivo_captura_id) references nucleo.dispositivo_captura(predio_id, id)
+    foreign key (predio_id, dispositivo_captura_id) references nucleo.dispositivo_captura(predio_id, id),
+    constraint fk_seguimiento_producto foreign key (predio_id, producto_id) references inventario.producto(predio_id, id),
+    constraint fk_seguimiento_pedido foreign key (predio_id, pedido_id) references comercial.pedido(predio_id, id),
+    -- La cosecha lleva producto y cantidad; los demás registros no llevan ni producto, ni cantidad, ni pedido
+    constraint ck_seguimiento_cosecha check ((tipo = 'cosecha' and producto_id is not null and cantidad > 0)
+      or (tipo <> 'cosecha' and producto_id is null and cantidad is null and pedido_id is null))
 );
-comment on table adopcion.seguimiento is 'Bitácora que ve el adoptante: siembra, video, fotos, sanidad, mediciones. Se captura sin conexión';
+comment on table adopcion.seguimiento is 'Bitácora que ve el adoptante: siembra, video, fotos, sanidad, mediciones y cosechas. Se captura sin conexión';
+comment on column adopcion.seguimiento.producto_id is 'Producto cosechado (solo cosecha)';
+comment on column adopcion.seguimiento.cantidad is 'Cantidad cosechada en la unidad del producto (solo cosecha)';
+comment on column adopcion.seguimiento.pedido_id is 'Pedido con que se vendió la cosecha, si ya se vendió';
 
 create table adopcion.liquidacion (
     id bigint generated always as identity primary key,

@@ -95,6 +95,18 @@ class SeguimientoViewSet(VistaModelo):
     # Cómo se convierten y validan los datos
     serializer_class = serializers.SeguimientoSerializer
 
+    # ADO-09: la cosecha (y su venta) pasa por el servicio; los demás registros, por el CRUD de siempre
+    def perform_create(self, serializer):
+        if serializer.validated_data.get('tipo') != 'cosecha':
+            return super().perform_create(serializer)
+        serializer.instance = services.ado_09_registrar_vender_productos_bien(usuario=self.request.user, **serializer.validated_data)
+
+    def perform_update(self, serializer):
+        if serializer.validated_data.get('tipo', serializer.instance.tipo) != 'cosecha':
+            return super().perform_update(serializer)
+        serializer.instance = services.ado_09_registrar_vender_productos_bien(
+            usuario=self.request.user, seguimiento=serializer.instance, **serializer.validated_data)
+
 
 # CRUD de adopcion.liquidacion en /api/v1/adopcion/liquidaciones/  (el alta del borrador es ADO-12)
 class LiquidacionViewSet(VistaModelo):

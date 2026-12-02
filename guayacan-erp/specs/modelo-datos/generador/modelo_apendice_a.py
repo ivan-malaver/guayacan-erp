@@ -83,12 +83,15 @@ T_A.append(('adopcion', 'cuota', 3, 'Cuota mensual de cuidado; vence el día 10,
 
 T_A.append(('adopcion', 'seguimiento', 3, 'Bitácora que ve el adoptante: siembra, video, fotos, visitas, sanidad, mediciones, muerte, reposición y avisos de mora. Se captura sin conexión.', [
     ('bien_id', 'fk:adopcion.bien', 'not null', 'Bien seguido'),
-    ('tipo', 'enum:siembra,video_siembra,foto,visita,sanidad,medicion,muerte,reposicion,aviso_mora', 'not null', 'Clase de registro'),
+    ('tipo', 'enum:siembra,video_siembra,foto,visita,sanidad,medicion,muerte,reposicion,aviso_mora,cosecha', 'not null', 'Clase de registro'),
     ('fecha', 'timestamptz', 'not null default now()', 'Fecha y hora del registro'),
     ('descripcion', 'text', '', 'Descripción'),
     ('evidencia_url', 'varchar(300)', '', 'Foto o video en el almacén de objetos'),
     ('tarea_id', 'fk:personal.tarea', '', 'Tarea de campo que lo originó'),
     ('enviado_al_adoptante', 'boolean', 'not null default false', 'Ya se envió al adoptante'),
+    ('producto_id', 'fk:inventario.producto', '', 'Producto cosechado (solo cosecha)'),
+    ('cantidad', 'numeric(12,2)', '', 'Cantidad cosechada en la unidad del producto (solo cosecha)'),
+    ('pedido_id', 'fk:comercial.pedido', '', 'Pedido con que se vendió la cosecha, si ya se vendió'),
 ], [], True))
 
 T_A.append(('adopcion', 'liquidacion', 3, 'Venta de productos o liquidación final (tala, sacrificio, venta en pie): ingresos menos gastos = utilidad neta; la finca cobra el % de administración solo si hay utilidad.', [

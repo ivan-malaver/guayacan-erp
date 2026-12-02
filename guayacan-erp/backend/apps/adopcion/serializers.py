@@ -65,6 +65,7 @@ class SeguimientoSerializer(serializers.ModelSerializer):
         fields = '__all__'  # expone todas sus columnas
         # enviado_al_adoptante solo lo pone POST /seguimientos/{id}/marcar-enviado/ (ADO-07: de él depende el abandono)
         read_only_fields = SOLO_LECTURA + ('enviado_al_adoptante',)
+        extra_kwargs = {'fecha': {'required': False}}  # la base pone now()
 
 
 # adopcion.liquidacion <-> JSON en /api/v1/adopcion/liquidaciones/

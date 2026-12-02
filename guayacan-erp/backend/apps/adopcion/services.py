@@ -24,7 +24,7 @@ from django.db import Error, connection, transaction  # noqa: F401
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 
-from apps.comercial.models import Factura, Pago
+from apps.comercial.models import Factura, Pago, PedidoDetalle
 from apps.personal.models import EvidenciaTarea
 from apps.terceros.models import Cliente, ConsentimientoDatos, Tercero
 from guayacan.db import consultar
@@ -353,7 +353,7 @@ def ado_06_seguir_mi_arbol_mi_animal(*, contrato):
                  'tipo': bien.plan.tipo, 'estado': bien.estado, 'sembrado_en': bien.fecha_inicio,
                  'sitio': bien.sitio and bien.sitio.codigo},
         'seguimiento': list(models.Seguimiento.objects.filter(bien=bien).order_by('-fecha')
-                            .values('tipo', 'fecha', 'descripcion', 'evidencia_url')),
+                            .values('tipo', 'fecha', 'descripcion', 'evidencia_url', 'producto__nombre', 'cantidad')),
         'cuotas': list(models.Cuota.objects.filter(contrato=contrato).order_by('-periodo')
                        .values('periodo', 'valor', 'estado', 'vence_en', 'pagada_en')),
         'saldo_a_favor': saldo,
@@ -468,25 +468,36 @@ def ado_08_readoptar(*, usuario, **datos):
     return _contratar(tipo='readopcion', precio=bien.plan.precio_readopcion, modalidad='no_aplica', **datos)
 
 
-def ado_09_registrar_vender_productos_bien(*, usuario, **datos):
+def ado_09_registrar_vender_productos_bien(*, usuario, seguimiento=None, **datos):
     """ADO-09 · Registrar y vender productos del bien
 
     Actores: Operario de campo; secundarios: Vendedor
     Fase 3 · función adopcion
     Tablas: adopcion.seguimiento, comercial.pedido
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: CRUD de sus tablas
+    Reglas en la base: ck_seguimiento_cosecha (migración 015: la cosecha lleva producto y cantidad)
+    Endpoints: POST /api/v1/adopcion/seguimientos/ con tipo cosecha; PATCH /api/v1/adopcion/seguimientos/{id}/ con el pedido
     Requerimientos: RQ-47
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Parámetros: usuario, seguimiento (al editar una cosecha) y **datos (lo que validó SeguimientoSerializer): bien,
+    producto, cantidad y, cuando se vendió con un pedido normal (VTA-03), pedido.
+    El operario registra la cosecha en la bitácora (el adoptante la ve en ADO-06); solo produce un bien con dueño
+    (activo o maduro). El pedido debe tener una línea de ese producto. ADO-10 liquida el periodo con estas cosechas.
+    Devuelve el seguimiento.
     """
-    # Por construir. Pasos sugeridos para ADO-09:
-    # 1. with transaction.atomic():
-    # 2. La función «adopcion» debe estar encendida en la finca (la base lo exige con nucleo.exigir_funcion)
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('adopcion.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('ADO-09: por construir')
+    with connection.cursor() as cur:
+        cur.execute("select nucleo.exigir_funcion('adopcion')")
+    bien = datos.get('bien') or seguimiento.bien
+    if bien.estado not in ('activo', 'maduro'):
+        raise ValidationError({'bien': f'El bien {bien.codigo} está {bien.estado}: no tiene dueño a quien liquidarle la cosecha'})
+    pedido, producto = datos.get('pedido'), datos.get('producto') or (seguimiento and seguimiento.producto)
+    if pedido and not PedidoDetalle.objects.filter(pedido=pedido, producto=producto).exists():
+        raise ValidationError({'pedido': f'El pedido {pedido.numero} no tiene {producto.nombre}'})
+    if seguimiento is None:
+        return models.Seguimiento.objects.create(**datos)
+    for campo, valor in datos.items():
+        setattr(seguimiento, campo, valor)
+    seguimiento.save()
+    return seguimiento
 
 
 def ado_10_liquidar_productos_5(*, usuario, **datos):
