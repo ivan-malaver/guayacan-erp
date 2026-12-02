@@ -776,9 +776,63 @@ def test_ado_09_bien_sin_dueno_no_cosecha(ado_09):
     assert r.status_code == 400 and 'no tiene dueño' in str(r.data['bien']), r.data
 
 
-@pytest.mark.skip(reason='ADO-10: por construir')
-def test_ado_10_liquidar_productos_5_flujo_principal():
-    """ADO-10 · Liquidar productos con el 5 %"""
+@pytest.fixture
+def ado_10(ado_09):
+    """La cosecha de ADO-09 vendida con un pedido confirmado, el periodo de hoy y una segunda administradora que aprueba."""
+    api, contrato, cosecha, cliente = ado_09
+    seg = api.post('/api/v1/adopcion/seguimientos/', cosecha, format='json').data
+    pedido = _pedido_con(api, cliente, cosecha['producto'])
+    assert api.patch(f"/api/v1/adopcion/seguimientos/{seg['id']}/", {'pedido': pedido['id']}, format='json').status_code == 200
+    hoy = _fila('select current_date')[0].isoformat()
+    productos = {'contrato': contrato, 'tipo': 'productos', 'periodo_desde': hoy, 'periodo_hasta': hoy, 'gastos': '0'}
+    return api, _revisora(cosecha['bien']), contrato, pedido, productos
+
+
+def _confirmado(pedido):
+    _fila("update comercial.pedido set estado = 'confirmado' where id = %s returning id", pedido['id'])
+
+
+def test_ado_10_liquidar_productos_5_flujo_principal(ado_10):
+    """ADO-10 · Los ingresos son las cosechas vendidas del periodo (los enviados se ignoran) con su detalle; la finca
+    cobra el 5 %, otra persona aprueba, el abono va al saldo del adoptante, el contrato sigue y se le paga el saldo"""
+    api, otra, contrato, pedido, productos = ado_10
+    _confirmado(pedido)
+    precio = _fila('select precio_unitario from comercial.pedido_detalle where pedido_id = %s', pedido['id'])[0]
+    r = api.post('/api/v1/adopcion/liquidaciones/', {**productos, 'ingresos': '999999999'}, format='json')
+    assert r.status_code == 201, r.data
+    ingresos = 12 * precio
+    assert (r.data['ingresos'], r.data['comision'], r.data['abono_adoptante']) == \
+        (f'{ingresos:.2f}', f'{round(ingresos * 5 / 100):.2f}', f'{ingresos - round(ingresos * 5 / 100):.2f}')
+    assert [(d['cantidad'], d['pedido']) for d in r.data['detalle']] == [('12.00', pedido['numero'])]
+    assert (_aprobar(otra, r.data['id']).status_code,) == (200,)
+    assert _fila('select estado from adopcion.contrato where id = %s', contrato) == ('activo',)
+    adoptante = _fila('select adoptante_id from adopcion.contrato where id = %s', contrato)[0]
+    saldo = _fila('select adopcion.saldo(%s)', adoptante)[0]
+    assert _fila("select valor from adopcion.movimiento_saldo where liquidacion_id = %s", r.data['id']) == (ingresos - round(ingresos * 5 / 100),)
+    p = otra.post(f'/api/v1/adopcion/adoptantes/{adoptante}/pagar-saldo/', {'valor': '1000', 'referencia': 'TRF-1'}, format='json')
+    assert (p.status_code, p.data['tipo']) == (201, 'pago_al_adoptante'), p.data
+    assert _fila('select adopcion.saldo(%s)', adoptante) == (saldo - 1000,)
+    # No se le paga más de lo que tiene
+    p = otra.post(f'/api/v1/adopcion/adoptantes/{adoptante}/pagar-saldo/', {'valor': str(saldo), 'referencia': 'TRF-2'}, format='json')
+    assert p.status_code == 422, p.data
+
+
+def test_ado_10_pedido_en_borrador_no_cuenta(ado_10):
+    """Una cosecha ligada a un pedido que no se ha confirmado todavía no se liquida"""
+    api, _, _, _, productos = ado_10
+    r = api.post('/api/v1/adopcion/liquidaciones/', productos, format='json')
+    assert r.status_code == 400 and 'No hay cosechas vendidas' in str(r.data['periodo_desde']), r.data
+
+
+def test_ado_10_periodo_ya_liquidado_o_al_reves(ado_10):
+    """Dos liquidaciones de productos del mismo contrato no se cruzan, y el periodo va de desde a hasta"""
+    api, _, _, pedido, productos = ado_10
+    _confirmado(pedido)
+    assert api.post('/api/v1/adopcion/liquidaciones/', productos, format='json').status_code == 201
+    r = api.post('/api/v1/adopcion/liquidaciones/', productos, format='json')
+    assert r.status_code == 400 and 'Ya hay una liquidación' in str(r.data['periodo_desde']), r.data
+    r = api.post('/api/v1/adopcion/liquidaciones/', {**productos, 'periodo_desde': '2099-01-01'}, format='json')
+    assert r.status_code == 400 and 'periodo_hasta' in r.data, r.data
 
 
 @pytest.fixture
@@ -842,14 +896,19 @@ def ado_12(ado_11):
     api, contrato, bien, madurar = ado_11
     madurar()
     assert _decidir(api, contrato, 'liquidar').status_code == 200
+    tala = {'contrato': contrato, 'tipo': 'tala', 'ingresos': '1000000', 'gastos': '300000'}
+    return api, _revisora(bien), contrato, bien, tala
+
+
+def _revisora(bien):
+    """Cliente de API de una segunda administradora de la finca del bien: aprueba lo que registró la primera."""
     predio = _fila('select predio_id from adopcion.bien where id = %s', bien)[0]
     revisora = _fila("insert into nucleo.usuario (nombre_completo, correo, contrasena_hash) "
                      "values ('Revisora de prueba', 'revisora-prb@example.com', 'x') returning id")[0]
     _fila("insert into nucleo.usuario_rol (usuario_id, rol_id) select %s, id from nucleo.rol where codigo = 'administrador' returning id", revisora)
     otra = APIClient()
     otra.credentials(HTTP_AUTHORIZATION=f"Bearer {emitir_tokens(get_user_model().objects.get(pk=revisora), predio)['acceso']}")
-    tala = {'contrato': contrato, 'tipo': 'tala', 'ingresos': '1000000', 'gastos': '300000'}
-    return api, otra, contrato, bien, tala
+    return otra
 
 
 def _aprobar(api, liquidacion):

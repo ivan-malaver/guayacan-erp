@@ -48,7 +48,7 @@ urlpatterns = [
     # ADO-12 (y ADO-10) · Aprobar una liquidación: POST /api/v1/adopcion/liquidaciones/{id}/aprobar/ (el borrador es el CRUD)
     path('liquidaciones/<int:id>/aprobar/', views.AprobarLiquidacion.as_view(), name='ado-10-liquidaciones-id-aprobar'),
     # ADO-10 · Liquidar productos con el 5 %: POST /api/v1/adopcion/adoptantes/{id}/pagar-saldo/
-    path('adoptantes/<int:id>/pagar-saldo/', PorConstruir.as_view(caso_de_uso='ADO-10', metodo='POST'), name='ado-10-adoptantes-id-pagar-saldo'),
+    path('adoptantes/<int:id>/pagar-saldo/', views.PagarSaldo.as_view(), name='ado-10-adoptantes-id-pagar-saldo'),
     # ADO-11 · Decidir en la madurez: mantener o liquidar: POST /api/v1/adopcion/contratos/{id}/decision/
     path('contratos/<int:id>/decision/', views.Decision.as_view(), name='ado-11-contratos-id-decision'),
     # ADO-13 · Reponer un bien muerto en garantía: POST /api/v1/adopcion/bienes/{id}/muerte/

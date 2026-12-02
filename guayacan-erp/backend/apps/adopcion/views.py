@@ -116,7 +116,10 @@ class LiquidacionViewSet(VistaModelo):
     serializer_class = serializers.LiquidacionSerializer
 
     def perform_create(self, serializer):
-        serializer.instance = services.ado_12_talar_sacrificar_liquidar(usuario=self.request.user, **serializer.validated_data)
+        # La de productos es ADO-10 (los ingresos salen de las cosechas vendidas); tala, sacrificio y venta en pie, ADO-12
+        caso = (services.ado_10_liquidar_productos_5 if serializer.validated_data['tipo'] == 'productos'
+                else services.ado_12_talar_sacrificar_liquidar)
+        serializer.instance = caso(usuario=self.request.user, **serializer.validated_data)
 
 
 class AprobarLiquidacion(APIView):
@@ -127,6 +130,19 @@ class AprobarLiquidacion(APIView):
     def post(self, request, id):
         liquidacion = services.aprobar_liquidacion(usuario=request.user, liquidacion_id=id)
         return Response(serializers.LiquidacionSerializer(liquidacion).data)
+
+
+class PagarSaldo(APIView):
+    """ADO-10 · POST /api/v1/adopcion/adoptantes/{id}/pagar-saldo/ {valor, referencia}: se le paga al adoptante su saldo."""
+
+    # shortcut: reutiliza el permiso de aprobar liquidaciones; si el contador necesita pagar sin aprobar, crear adopcion.pagar_saldo
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('adopcion.aprobar_liquidacion')]
+
+    def post(self, request, id):
+        datos = serializers.PagoSaldoSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        movimiento = services.pagar_saldo_adoptante(usuario=request.user, adoptante_id=id, **datos.validated_data)
+        return Response(serializers.MovimientoSaldoSerializer(movimiento).data, status=status.HTTP_201_CREATED)
 
 
 # CRUD de adopcion.movimiento_saldo en /api/v1/adopcion/movimientos-saldo/

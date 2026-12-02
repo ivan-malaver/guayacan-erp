@@ -19,6 +19,7 @@ Especificación completa: documento técnico (pestaña de casos de uso) y docs/c
 import hashlib
 import secrets
 from datetime import timedelta
+from decimal import Decimal
 
 from django.db import Error, connection, transaction  # noqa: F401
 from django.utils import timezone
@@ -507,18 +508,54 @@ def ado_10_liquidar_productos_5(*, usuario, **datos):
     Fase 3 · función adopcion
     Tablas: adopcion.liquidacion, adopcion.movimiento_saldo
     Reglas en la base: adopcion.validar_liquidacion(), adopcion.aplicar_liquidacion()
-    Endpoints: POST /api/v1/adopcion/liquidaciones/{id}/aprobar/; POST /api/v1/adopcion/adoptantes/{id}/pagar-saldo/
+    Endpoints: POST /api/v1/adopcion/liquidaciones/ (borrador, tipo productos); POST /api/v1/adopcion/liquidaciones/{id}/aprobar/;
+    POST /api/v1/adopcion/adoptantes/{id}/pagar-saldo/
     Requerimientos: RQ-47
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Parámetros: usuario (el administrador) y **datos (lo que validó LiquidacionSerializer): contrato, tipo productos,
+    periodo_desde, periodo_hasta y gastos. Los ingresos no se aceptan del usuario: son las cosechas del bien en el
+    periodo ya vendidas (ADO-09) con un pedido confirmado o posterior, cada una a su cantidad por el precio de la línea
+    del pedido; quedan una por una en el detalle. Dos liquidaciones de productos del mismo contrato no se cruzan.
+    Devuelve la liquidación en borrador; la aprueba otra persona con aprobar_liquidacion() y el abono va al saldo a
+    favor del adoptante (el contrato sigue). El saldo se le paga con pagar_saldo_adoptante().
     """
-    # Por construir. Pasos sugeridos para ADO-10:
-    # 1. with transaction.atomic():
-    # 2. La función «adopcion» debe estar encendida en la finca (la base lo exige con nucleo.exigir_funcion)
-    # 3. Llamar a la base: adopcion.validar_liquidacion(), adopcion.aplicar_liquidacion()
-    # 4. publicar('adopcion.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('ADO-10: por construir')
+    with connection.cursor() as cur:
+        cur.execute("select nucleo.exigir_funcion('adopcion')")
+    contrato, desde, hasta = datos['contrato'], datos.get('periodo_desde'), datos.get('periodo_hasta')
+    if contrato.estado != 'activo':
+        raise ValidationError({'contrato': f'El contrato {contrato.numero} no está activo ({contrato.estado})'})
+    if not desde or not hasta or desde > hasta:
+        raise ValidationError({'periodo_hasta': 'Indique el periodo a liquidar (desde y hasta, en ese orden)'})
+    if models.Liquidacion.objects.filter(contrato=contrato, tipo='productos', periodo_desde__lte=hasta,
+                                         periodo_hasta__gte=desde).exclude(estado='anulada').exists():
+        raise ValidationError({'periodo_desde': 'Ya hay una liquidación de productos de este contrato en ese periodo'})
+    detalle = []
+    for c in models.Seguimiento.objects.filter(
+            bien=contrato.bien, tipo='cosecha', fecha__date__range=(desde, hasta), pedido__isnull=False,
+            pedido__estado__in=('confirmado', 'en_preparacion', 'despachado', 'entregado')
+    ).select_related('producto', 'pedido').order_by('fecha'):
+        linea = PedidoDetalle.objects.filter(pedido=c.pedido, producto=c.producto).first()
+        detalle.append({'seguimiento': c.id, 'producto': c.producto.nombre, 'cantidad': str(c.cantidad),
+                        'pedido': c.pedido.numero, 'precio_unitario': str(linea.precio_unitario),
+                        'valor': str(c.cantidad * linea.precio_unitario)})
+    if not detalle:
+        raise ValidationError({'periodo_desde': 'No hay cosechas vendidas del bien en ese periodo'})
+    ingresos = sum(Decimal(d['valor']) for d in detalle)
+    liquidacion = models.Liquidacion.objects.create(**{**datos, 'ingresos': ingresos, 'detalle': detalle})
+    liquidacion.refresh_from_db()  # utilidad, comisión (5 %) y abono los pone el disparador de la base
+    return liquidacion
+
+
+def pagar_saldo_adoptante(*, usuario, adoptante_id, valor, referencia):
+    """ADO-10 · Pagarle al adoptante (todo o parte de) su saldo a favor: un movimiento pago_al_adoptante.
+
+    La base exige que lo registre una persona y que el saldo alcance (adopcion.validar_movimiento).
+    Devuelve el movimiento.
+    """
+    if not models.Contrato.objects.filter(adoptante_id=adoptante_id).exists():
+        raise NotFound(f'No hay adoptante {adoptante_id}')
+    return models.MovimientoSaldo.objects.create(adoptante_id=adoptante_id, tipo='pago_al_adoptante', valor=valor,
+                                                 referencia=referencia)
 
 
 def ado_11_decidir_madurez_mantener_liquidar(*, usuario, contrato_id, decision):

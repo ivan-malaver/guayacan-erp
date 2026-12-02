@@ -7,6 +7,8 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from apps.agenda.models import Visita
@@ -76,7 +78,8 @@ class LiquidacionSerializer(serializers.ModelSerializer):
         # Las cifras las calcula la base y la aprobación es una acción aparte (POST /liquidaciones/{id}/aprobar/, ADO-12)
         read_only_fields = SOLO_LECTURA + ('estado', 'utilidad_neta', 'comision_pct', 'comision', 'abono_adoptante',
                                            'registrada_por', 'aprobada_por', 'aprobada_en')
-        extra_kwargs = {'detalle': {'required': False}}  # la base pone '[]' si no llegan las líneas
+        # La base pone '[]' y 0 si no llegan; en la de productos (ADO-10) los ingresos y el detalle salen de las cosechas
+        extra_kwargs = {'detalle': {'required': False}, 'ingresos': {'required': False}}
 
 
 # adopcion.movimiento_saldo <-> JSON en /api/v1/adopcion/movimientos-saldo/
@@ -85,6 +88,12 @@ class MovimientoSaldoSerializer(serializers.ModelSerializer):
         model = models.MovimientoSaldo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
         read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+
+
+class PagoSaldoSerializer(serializers.Serializer):
+    """ADO-10: cuánto se le paga al adoptante y con qué soporte (transferencia, comprobante)."""
+    valor = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
+    referencia = serializers.CharField(max_length=80)
 
 
 class AdoptanteSerializer(serializers.Serializer):
