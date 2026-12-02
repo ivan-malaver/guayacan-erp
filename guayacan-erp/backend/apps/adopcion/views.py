@@ -135,8 +135,8 @@ class AprobarLiquidacion(APIView):
 class PagarSaldo(APIView):
     """ADO-10 · POST /api/v1/adopcion/adoptantes/{id}/pagar-saldo/ {valor, referencia}: se le paga al adoptante su saldo."""
 
-    # shortcut: reutiliza el permiso de aprobar liquidaciones; si el contador necesita pagar sin aprobar, crear adopcion.pagar_saldo
-    permission_classes = [IsAuthenticated, SoloPersonas, requiere('adopcion.aprobar_liquidacion')]
+    # Pagar es un permiso aparte de aprobar (migración 016): el contador paga sin poder aprobar
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('adopcion.pagar_liquidacion')]
 
     def post(self, request, id):
         datos = serializers.PagoSaldoSerializer(data=request.data)

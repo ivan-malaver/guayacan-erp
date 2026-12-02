@@ -817,6 +817,36 @@ def test_ado_10_liquidar_productos_5_flujo_principal(ado_10):
     assert p.status_code == 422, p.data
 
 
+def test_ado_10_pagar_y_aprobar_son_permisos_distintos(ado_10):
+    """El contador paga el saldo pero no aprueba liquidaciones; la familia aprueba pero no paga"""
+    api, otra, contrato, pedido, productos = ado_10
+    _confirmado(pedido)
+    liq = api.post('/api/v1/adopcion/liquidaciones/', productos, format='json').data
+    bien = _fila('select bien_id from adopcion.contrato where id = %s', contrato)[0]
+    contador, familia = _revisora(bien, 'contador'), _revisora(bien, 'familia')
+    assert _aprobar(contador, liq['id']).status_code == 403
+    assert _aprobar(familia, liq['id']).status_code == 200
+    adoptante = _fila('select adoptante_id from adopcion.contrato where id = %s', contrato)[0]
+    pago = {'valor': '1000', 'referencia': 'TRF-1'}
+    assert familia.post(f'/api/v1/adopcion/adoptantes/{adoptante}/pagar-saldo/', pago, format='json').status_code == 403
+    assert contador.post(f'/api/v1/adopcion/adoptantes/{adoptante}/pagar-saldo/', pago, format='json').status_code == 201
+
+
+@pytest.mark.parametrize('estado', ['aprobada', 'anulada'])
+def test_ado_10_solo_se_edita_el_borrador(ado_10, estado):
+    """Una liquidación aprobada o anulada ya no se edita por el CRUD: la base lo rechaza (adopcion.validar_liquidacion)"""
+    api, otra, _, pedido, productos = ado_10
+    _confirmado(pedido)
+    liq = api.post('/api/v1/adopcion/liquidaciones/', productos, format='json').data
+    if estado == 'aprobada':
+        assert _aprobar(otra, liq['id']).status_code == 200
+    else:
+        _fila("update adopcion.liquidacion set estado = 'anulada' where id = %s returning id", liq['id'])
+    r = api.patch(f"/api/v1/adopcion/liquidaciones/{liq['id']}/", {'gastos': '1'}, format='json')
+    assert r.status_code == 422, r.data
+    assert _fila('select gastos, estado from adopcion.liquidacion where id = %s', liq['id']) == (0, estado)
+
+
 def test_ado_10_pedido_en_borrador_no_cuenta(ado_10):
     """Una cosecha ligada a un pedido que no se ha confirmado todavía no se liquida"""
     api, _, _, _, productos = ado_10
@@ -900,12 +930,13 @@ def ado_12(ado_11):
     return api, _revisora(bien), contrato, bien, tala
 
 
-def _revisora(bien):
-    """Cliente de API de una segunda administradora de la finca del bien: aprueba lo que registró la primera."""
+def _revisora(bien, rol='administrador'):
+    """Cliente de API de una segunda persona de la finca del bien (por defecto administradora: aprueba lo que registró
+    la primera)."""
     predio = _fila('select predio_id from adopcion.bien where id = %s', bien)[0]
     revisora = _fila("insert into nucleo.usuario (nombre_completo, correo, contrasena_hash) "
-                     "values ('Revisora de prueba', 'revisora-prb@example.com', 'x') returning id")[0]
-    _fila("insert into nucleo.usuario_rol (usuario_id, rol_id) select %s, id from nucleo.rol where codigo = 'administrador' returning id", revisora)
+                     "values ('Revisora de prueba', %s, 'x') returning id", f'{rol}-prb@example.com')[0]
+    _fila("insert into nucleo.usuario_rol (usuario_id, rol_id) select %s, id from nucleo.rol where codigo = %s returning id", revisora, rol)
     otra = APIClient()
     otra.credentials(HTTP_AUTHORIZATION=f"Bearer {emitir_tokens(get_user_model().objects.get(pk=revisora), predio)['acceso']}")
     return otra

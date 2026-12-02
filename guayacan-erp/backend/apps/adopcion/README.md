@@ -15,7 +15,7 @@ Adopción de árboles y animales: catálogo, sitios, bienes, contratos de compra
 | ADO-07 | Detectar abandono y poner en readopción | 3 · `adopcion` | Tareas programadas | `POST /api/v1/adopcion/seguimientos/{id}/marcar-enviado/` |
 | ADO-08 | Readoptar | 3 · `adopcion` | Adoptante | `POST /api/v1/adopcion/contratos/readopcion/` |
 | ADO-09 | Registrar y vender productos del bien | 3 · `adopcion` | Operario de campo | `POST /api/v1/adopcion/seguimientos/` (tipo cosecha)<br>`PATCH /api/v1/adopcion/seguimientos/{id}/` (pedido) |
-| ADO-10 | Liquidar productos con el 5 % | 3 · `adopcion` | Administrador | `POST /api/v1/adopcion/liquidaciones/` (tipo productos)<br>`POST /api/v1/adopcion/liquidaciones/{id}/aprobar/` (otra persona)<br>`POST /api/v1/adopcion/adoptantes/{id}/pagar-saldo/` |
+| ADO-10 | Liquidar productos con el 5 % | 3 · `adopcion` | Administrador | `POST /api/v1/adopcion/liquidaciones/` (tipo productos)<br>`POST /api/v1/adopcion/liquidaciones/{id}/aprobar/` (otra persona)<br>`POST /api/v1/adopcion/adoptantes/{id}/pagar-saldo/` (permiso `adopcion.pagar_liquidacion`) |
 | ADO-11 | Decidir en la madurez: mantener o liquidar | 3 · `adopcion` | Adoptante | `POST /api/v1/adopcion/contratos/{id}/decision/` |
 | ADO-12 | Talar o sacrificar y liquidar | 3 · `adopcion` | Administrador | `POST /api/v1/adopcion/liquidaciones/` (borrador)<br>`POST /api/v1/adopcion/liquidaciones/{id}/aprobar/` (otra persona) |
 | ADO-13 | Reponer un bien muerto en garantía | 3 · `adopcion` | Encargado de finca | `POST /api/v1/adopcion/bienes/{id}/muerte/` |
@@ -63,6 +63,13 @@ Adopción de árboles y animales: catálogo, sitios, bienes, contratos de compra
 | `urls.py` | Rutas: acciones de los casos de uso (501 mientras se construyen) y CRUD |
 | `services.py` | Una función por caso de uso, vacía, con los pasos para construirla |
 | `tests/test_casos_de_uso.py` | Una prueba por caso de uso, marcada como pendiente |
+
+## Deuda de pruebas
+
+- **ADO-09/ADO-10 con VTA-03, de punta a punta.** Las pruebas de ADO-10 confirman el pedido con un `update` directo a
+  `comercial.pedido` en vez de `POST /api/v1/comercial/pedidos/{id}/confirmar/`, así que no recorren la reserva FEFO
+  de lotes ni el precio congelado al confirmar. Falta una prueba que tome el pedido, lo confirme por la API (con lotes
+  del producto cosechado) y después liquide y pague el saldo.
 
 ## Cómo trabajar aquí
 

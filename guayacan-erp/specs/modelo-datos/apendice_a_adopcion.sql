@@ -549,9 +549,14 @@ insert into nucleo.parametro (predio_id, clave, valor, tipo_dato, vigente_desde,
  (null, 'dias_gracia_abandono', '15', 'entero', '2026-10-30', 'Días desde el último aviso de mora entregado antes de pasar el bien a readopción');
 -- ADO-15: el tablero muestra las cifras del negocio; lo ven la familia y el administrador, no el adoptante (rol cliente)
 -- ADO-12: aprobar una liquidación (la base exige además que no la apruebe quien la registró)
+-- ADO-10: pagar al adoptante su saldo es otro permiso: el contador paga sin poder aprobar
 insert into nucleo.permiso (codigo, nombre, modulo) values
  ('adopcion.ver_tablero', 'Ver el tablero de adopción', 'adopcion'),
- ('adopcion.aprobar_liquidacion', 'Aprobar liquidaciones de adopción', 'adopcion');
+ ('adopcion.aprobar_liquidacion', 'Aprobar liquidaciones de adopción', 'adopcion'),
+ ('adopcion.pagar_liquidacion', 'Pagar al adoptante su saldo a favor', 'adopcion');
 insert into nucleo.rol_permiso (rol_id, permiso_id)
 select r.id, p.id from nucleo.rol r join nucleo.permiso p on p.codigo in ('adopcion.ver_tablero', 'adopcion.aprobar_liquidacion')
 where r.codigo in ('administrador', 'familia');
+insert into nucleo.rol_permiso (rol_id, permiso_id)
+select r.id, p.id from nucleo.rol r join nucleo.permiso p on p.codigo = 'adopcion.pagar_liquidacion'
+where r.codigo in ('administrador', 'contador');
