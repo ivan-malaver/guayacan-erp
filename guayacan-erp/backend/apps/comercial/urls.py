@@ -51,7 +51,7 @@ urlpatterns = [
     # VTA-07 3a · Reversar un pago confirmado: POST /api/v1/comercial/pagos/{id}/reversar/
     path('pagos/<int:id>/reversar/', views.ReversarPago.as_view(), name='vta-07-pagos-id-reversar'),
     # VTA-08 · Vender a crédito y controlar la cartera: GET /api/v1/comercial/cartera/
-    path('cartera/', PorConstruir.as_view(caso_de_uso='VTA-08', metodo='GET'), name='vta-08-cartera'),
+    path('cartera/', views.Cartera.as_view(), name='vta-08-cartera'),
     # --- Rutas anidadas: los hijos de un registro; el padre llega en la ruta y se fija al crear
     path('pedidos/<int:padre>/lineas/', views.PedidoDetalleViewSet.as_view({'get': 'list', 'post': 'create'}, campo_padre='pedido'), name='comercial-lineas-lista'),
     path('pedidos/<int:padre>/lineas/<int:pk>/', views.PedidoDetalleViewSet.as_view({'get': 'retrieve', 'put': 'update', 'patch': 'partial_update'}, campo_padre='pedido'), name='comercial-lineas-detalle'),

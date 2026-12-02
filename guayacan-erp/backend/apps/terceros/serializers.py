@@ -36,7 +36,8 @@ class ClienteSerializer(serializers.ModelSerializer):
     class Meta:
         model = models.Cliente  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # El bloqueo por mora lo pone la base (comercial.actualizar_mora); cupo y plazo exigen comercial.asignar_credito (VTA-08)
+        read_only_fields = SOLO_LECTURA + ('bloqueado_por_mora',)
 
 
 # terceros.proveedor <-> JSON en /api/v1/terceros/proveedores/

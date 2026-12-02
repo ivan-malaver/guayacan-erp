@@ -261,11 +261,16 @@ def vta_06(vta_05):
     """El pedido de 60 huevos de VTA-05 (confirmado, de contado) y la resolución de facturación de la finca en parámetros:
     prefijo FPRB, del 1 al 2, vigente desde hace un mes."""
     vendedor, pedido, lotes, predio_id = vta_05
+    _resolucion(predio_id)
+    return vendedor, pedido, predio_id
+
+
+def _resolucion(predio_id, hasta=2):
+    """Resolución de facturación de la finca en parámetros: prefijo FPRB, del 1 al `hasta`, vigente desde hace un mes."""
     for clave, valor, tipo in (('factura_resolucion', '18764000000001', 'texto'), ('factura_prefijo', 'FPRB', 'texto'),
-                               ('factura_desde', '1', 'entero'), ('factura_hasta', '2', 'entero')):
+                               ('factura_desde', '1', 'entero'), ('factura_hasta', str(hasta), 'entero')):
         _fila("insert into nucleo.parametro (predio_id, clave, valor, tipo_dato, vigente_desde, vigente_hasta) "
               "values (%s, %s, %s, %s, current_date - 30, current_date + 335) returning id", predio_id, clave, valor, tipo)
-    return vendedor, pedido, predio_id
 
 
 def _facturar(api, pedido):
@@ -489,9 +494,114 @@ def test_vta_07_pago_en_linea_por_la_pasarela(vta_07):
                  pedido['id']) == (1,)
 
 
-@pytest.mark.skip(reason='VTA-08: por construir')
-def test_vta_08_vender_credito_controlar_cartera_flujo_principal():
-    """VTA-08 · Vender a crédito y controlar la cartera"""
+@pytest.fixture
+def vta_08(vta_03):
+    """El cliente y los 90 huevos de VTA-03 con la función venta_credito encendida, la resolución de facturación y un
+    contador que asigna crédito y confirma pagos. credito(activa) enciende o apaga la función."""
+    vendedor, pedido, producto, precio, _, predio_id = vta_03
+
+    def credito(activa):
+        _fila("insert into nucleo.funcionalidad (predio_id, codigo, descripcion, fase, activa) "
+              "values (nucleo.predio_actual(), 'venta_credito', 'Venta a crédito', 2, %s) "
+              "on conflict (predio_id, codigo) do update set activa = excluded.activa returning id", activa)
+
+    credito(True)
+    _resolucion(predio_id)
+    contador = _api('contador', 'contador-vta08@prueba.local', predio_id)
+    return vendedor, contador, pedido, producto, precio, predio_id, credito
+
+
+def _pedido_credito(api, cliente, producto, cantidad, pedido=None):
+    """Un pedido a crédito con una línea (o el borrador dado, pasado a crédito). Devuelve el pedido."""
+    if pedido:
+        assert api.patch(f"/api/v1/comercial/pedidos/{pedido['id']}/", {'forma_pago': 'credito'}, format='json').status_code == 200
+    else:
+        pedido = api.post('/api/v1/comercial/pedidos/', {'cliente': cliente, 'canal': 'finca', 'forma_pago': 'credito'}, format='json').data
+    assert _linea(api, pedido, producto, cantidad).status_code == 201
+    return pedido
+
+
+def _cupo(api, cliente, cupo, plazo=30):
+    return api.patch(f'/api/v1/terceros/clientes/{cliente}/', {'cupo_credito': str(cupo), 'dias_plazo': plazo}, format='json')
+
+
+def test_vta_08_vender_credito_controlar_cartera_flujo_principal(vta_08):
+    """VTA-08 · De punta a punta por la API: el contador asigna cupo y plazo; el vendedor vende a crédito (VTA-03) y el
+    cupo ya cuenta ese pedido antes de facturarlo (1a); se despacha (VTA-05), se factura con vencimiento a 30 días
+    (VTA-06) y aparece en la cartera al día; pagada (VTA-07), la cartera queda en cero y el segundo pedido sí cabe"""
+    vendedor, contador, primero, producto, precio, _, _ = vta_08
+    cliente = primero['cliente']
+    assert _cupo(contador, cliente, 60 * precio).status_code == 200
+    _pedido_credito(vendedor, cliente, producto, 40, primero)
+    assert _confirmar(vendedor, primero).status_code == 200
+    segundo = _pedido_credito(vendedor, cliente, producto, 40)
+    r = _confirmar(vendedor, segundo)
+    assert r.status_code == 422 and 'Cupo de crédito insuficiente' in r.data['detalle'], r.data
+    assert _despachar(vendedor, primero, ('PRB-HUE-A',)).status_code == 200
+    f = _facturar(vendedor, primero).data
+    assert (f['forma_pago'], f['fecha_vencimiento']) == ('credito', str(_fila("select current_date + 30")[0])), f
+    c = vendedor.get('/api/v1/comercial/cartera/', {'cliente': cliente}).data
+    assert ([x['factura_id'] for x in c['facturas']], c['resumen']['al_dia'], c['total']) == ([f['id']], 40 * precio, 40 * precio)
+    assert _confirmar(vendedor, segundo).status_code == 422  # ahora lo cuenta por la factura
+    pago = vendedor.post('/api/v1/comercial/pagos/', {'pedido': primero['id'], 'factura': f['id'], 'fecha': '2026-03-01T09:00:00-05:00',
+                                                      'valor': f['total'], 'medio': 'transferencia'}, format='json').data
+    assert contador.post(f"/api/v1/comercial/pagos/{pago['id']}/confirmar/").status_code == 200
+    assert vendedor.get('/api/v1/comercial/cartera/', {'cliente': cliente}).data['total'] == 0
+    assert _confirmar(vendedor, segundo).status_code == 200
+
+
+def test_vta_08_mora_bloquea_el_credito_y_se_recuerda(vta_08):
+    """3: con una factura vencida la tarea de mora bloquea al cliente; 1b: no compra a crédito pero sí de contado; 4: la
+    tarea diaria recuerda la vencida y la que está por vencer, una sola vez cada una; 3a: pagada, se levanta el bloqueo"""
+    vendedor, contador, pedido, producto, precio, _, _ = vta_08
+    cliente = pedido['cliente']
+    assert _cupo(contador, cliente, 100 * precio).status_code == 200
+    vencida, por_vencer = (_fila("insert into comercial.factura (prefijo, numero, cliente_id, fecha_emision, subtotal, iva, total, forma_pago, "
+                                 "fecha_vencimiento) values ('PRB', %s, %s, now() - interval '40 days', 1000, 0, 1000, 'credito', "
+                                 "current_date + %s) returning id", n, cliente, dias)[0] for n, dias in ((8, -10), (9, 2)))
+    _fila('select comercial.actualizar_mora()')
+    assert vendedor.get(f'/api/v1/terceros/clientes/{cliente}/').data['bloqueado_por_mora'] is True
+    c = vendedor.get('/api/v1/comercial/cartera/', {'cliente': cliente}).data
+    assert ([(x['factura_id'], x['dias_mora'], x['edad']) for x in c['facturas']], c['resumen']['1_30']) == \
+        ([(vencida, 10, '1_30'), (por_vencer, 0, 'al_dia')], 1000)
+    credito = _pedido_credito(vendedor, cliente, producto, 5)
+    r = _confirmar(vendedor, credito)
+    assert r.status_code == 422 and 'no puede comprar a cr' in r.data['detalle'], r.data
+    assert _linea(vendedor, pedido, producto, 5).status_code == 201 and _confirmar(vendedor, pedido).status_code == 200  # de contado
+    assert _fila('select comercial.recordar_vencimientos()') == (2,)
+    assert _fila('select comercial.recordar_vencimientos()') == (0,)
+    assert _fila("select array_agg(carga->>'momento' order by entidad_id) from nucleo.evento_salida "
+                 "where tipo_evento = 'comercial.recordatorio_cartera' and entidad_id in (%s, %s)", vencida, por_vencer) == (['vencida', 'antes'],)
+    pago = vendedor.post('/api/v1/comercial/pagos/', {'factura': vencida, 'fecha': '2026-03-01T09:00:00-05:00', 'valor': '1000',
+                                                      'medio': 'efectivo'}, format='json').data
+    assert contador.post(f"/api/v1/comercial/pagos/{pago['id']}/confirmar/").status_code == 200
+    assert vendedor.get(f'/api/v1/terceros/clientes/{cliente}/').data['bloqueado_por_mora'] is False
+
+
+def test_vta_08_cupo_y_bloqueo_no_se_cambian_sin_permiso(vta_08):
+    """Cupo y plazo los asigna quien tiene comercial.asignar_credito: el vendedor recibe 403 y nada cambia; el
+    bloqueo por mora no se quita por PATCH (lo pone la base); la cartera la ve quien tiene comercial.ver_cartera"""
+    vendedor, contador, pedido, _, _, predio_id, _ = vta_08
+    cliente = pedido['cliente']
+    assert _cupo(vendedor, cliente, 10 ** 9).status_code == 403
+    _fila('update terceros.cliente set bloqueado_por_mora = true where id = %s returning id', cliente)
+    r = vendedor.patch(f'/api/v1/terceros/clientes/{cliente}/', {'bloqueado_por_mora': False}, format='json')
+    assert r.status_code == 200
+    assert _fila('select cupo_credito, bloqueado_por_mora from terceros.cliente where id = %s', cliente) == (0, True)
+    operario = _api('operario_granja', 'operario-vta08@prueba.local', predio_id)
+    assert operario.get('/api/v1/comercial/cartera/').status_code == 403
+    assert contador.get('/api/v1/comercial/cartera/', {'cliente': 'x'}).status_code == 400
+
+
+def test_vta_08_sin_la_funcion_venta_credito(vta_08):
+    """Con la función venta_credito apagada (así se instala) no se confirma un pedido a crédito ni hay cartera"""
+    vendedor, contador, pedido, producto, precio, _, credito = vta_08
+    assert _cupo(contador, pedido['cliente'], 100 * precio).status_code == 200
+    credito(False)
+    _pedido_credito(vendedor, pedido['cliente'], producto, 5, pedido)
+    r = _confirmar(vendedor, pedido)
+    assert r.status_code == 422 and 'venta_credito' in r.data['detalle'], r.data
+    assert contador.get('/api/v1/comercial/cartera/').status_code == 422
 
 
 @pytest.mark.skip(reason='VTA-09: por construir')

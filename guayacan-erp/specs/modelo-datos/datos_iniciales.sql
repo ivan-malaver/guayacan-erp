@@ -19,7 +19,8 @@ insert into nucleo.parametro (clave, valor, tipo_dato, vigente_desde, descripcio
  ('iva_general', '19', 'porcentaje', '2026-01-01', 'Tarifa general de IVA'),
  ('margen_minimo_venta', '25', 'porcentaje', '2026-01-01', 'Ningún precio aprobado puede dejar un margen menor sobre el costo'),
  ('variacion_maxima_precio', '15', 'porcentaje', '2026-01-01', 'Variación máxima que un agente puede proponer en una sola propuesta'),
- ('vigencia_propuesta_horas', '72', 'entero', '2026-01-01', 'Horas para aprobar una propuesta antes de que venza');
+ ('vigencia_propuesta_horas', '72', 'entero', '2026-01-01', 'Horas para aprobar una propuesta antes de que venza'),
+ ('dias_recordatorio_cartera', '3', 'entero', '2026-01-01', 'Días antes del vencimiento en que se recuerda una factura a crédito');
 -- Los anteriores son nacionales (predio_id vacío). Política de la finca aprobada por el administrador:
 
 
@@ -300,7 +301,9 @@ insert into nucleo.permiso (codigo, nombre, modulo) values
  ('comercial.confirmar_pedido', 'Confirmar y cancelar pedidos', 'comercial'),
  ('comercial.despachar_pedido', 'Despachar pedidos y registrar su entrega', 'comercial'),
  ('comercial.confirmar_pago', 'Confirmar y reversar pagos', 'comercial'),
- ('comercial.facturar', 'Facturar pedidos', 'comercial');
+ ('comercial.facturar', 'Facturar pedidos', 'comercial'),
+ ('comercial.ver_cartera', 'Ver la cartera por edades', 'comercial'),
+ ('comercial.asignar_credito', 'Asignar cupo y plazo de crédito a clientes', 'comercial');
 insert into nucleo.rol_permiso (rol_id, permiso_id)
 select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo) in (
  ('administrador', 'personal.aprobar_tarea'), ('administrador', 'personal.asignar_tarea'), ('administrador', 'nomina.cerrar'),
@@ -311,7 +314,9 @@ select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo
  ('administrador', 'comercial.confirmar_pedido'), ('vendedor', 'comercial.confirmar_pedido'),
  ('administrador', 'comercial.despachar_pedido'), ('vendedor', 'comercial.despachar_pedido'), ('operario_granja', 'comercial.despachar_pedido'),
  ('administrador', 'comercial.confirmar_pago'), ('contador', 'comercial.confirmar_pago'),
- ('administrador', 'comercial.facturar'), ('contador', 'comercial.facturar'), ('vendedor', 'comercial.facturar'));
+ ('administrador', 'comercial.facturar'), ('contador', 'comercial.facturar'), ('vendedor', 'comercial.facturar'),
+ ('administrador', 'comercial.ver_cartera'), ('contador', 'comercial.ver_cartera'), ('vendedor', 'comercial.ver_cartera'),
+ ('administrador', 'comercial.asignar_credito'), ('contador', 'comercial.asignar_credito'));
 
 -- Matriz de responsabilidades inicial (R responsable, A aprueba, C consultado, I informado)
 insert into personal.matriz_responsabilidad (proceso, rol_id, responsabilidad)

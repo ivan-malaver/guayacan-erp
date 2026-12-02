@@ -18,11 +18,13 @@ Especificación completa: documento técnico (pestaña de casos de uso) y docs/c
 # publicar aún no se usa (las funciones están vacías); «noqa» evita el aviso del revisor
 import logging
 import uuid
+from decimal import Decimal
 
 from django.db import connection, transaction
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 
+from guayacan.db import consultar
 from guayacan.eventos import publicar
 from guayacan.facturador import facturador
 from guayacan.pasarela import pasarela
@@ -390,25 +392,30 @@ def confirmar_pago_pasarela(*, referencia, estado, id_transaccion, valor):
     return pago
 
 
-def vta_08_vender_credito_controlar_cartera(*, usuario, **datos):
+def vta_08_vender_credito_controlar_cartera(*, usuario, cliente_id=None):
     """VTA-08 · Vender a crédito y controlar la cartera
 
     Actores: Contador, Vendedor; secundarios: Correo y SMS
     Fase 2 · función venta_credito
     Tablas: comercial.factura, terceros.cliente
-    Reglas en la base: comercial.confirmar_pedido(), comercial.actualizar_mora(), comercial.v_cartera
-    Endpoints: GET /api/v1/comercial/cartera/
+    Reglas en la base: comercial.confirmar_pedido() (cupo con facturas y pedidos a crédito sin facturar, mora),
+    comercial.proteger_credito() (cupo y plazo con permiso), comercial.actualizar_mora() y
+    comercial.recordar_vencimientos() (tareas diarias), vista comercial.v_cartera (migración 020)
+    Endpoints: GET /api/v1/comercial/cartera/?cliente=<id>
     Requerimientos: RF-11
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    La venta a crédito es VTA-03 con forma_pago credito: la base la controla al confirmar. Este caso consulta la
+    cartera por edades. Devuelve {'resumen': {edad: saldo}, 'total', 'facturas'} (las de más mora primero).
     """
-    # Por construir. Pasos sugeridos para VTA-08:
-    # 1. with transaction.atomic():
-    # 2. La función «venta_credito» debe estar encendida en la finca (la base lo exige con nucleo.exigir_funcion)
-    # 3. Llamar a la base: comercial.confirmar_pedido(), comercial.actualizar_mora(), comercial.v_cartera
-    # 4. publicar('comercial.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('VTA-08: por construir')
+    with connection.cursor() as cur:
+        cur.execute("select nucleo.exigir_funcion('venta_credito')")
+    facturas = consultar('select cliente_id, cliente, factura_id, factura, fecha_emision, fecha_vencimiento, total, saldo, dias_mora, edad '
+                         'from comercial.v_cartera where %s::bigint is null or cliente_id = %s '
+                         'order by dias_mora desc, fecha_vencimiento, factura_id', [cliente_id, cliente_id])
+    resumen = {edad: Decimal(0) for edad in ('al_dia', '1_30', '31_60', '61_90', 'mas_90')}
+    for f in facturas:
+        resumen[f['edad']] += f['saldo']
+    return {'resumen': resumen, 'total': sum(resumen.values()), 'facturas': facturas}
 
 
 def vta_09_generar_pedidos_recurrentes(*, usuario, **datos):

@@ -15,6 +15,7 @@ La seguridad no se programa aquí: el middleware fija la finca y el usuario, y P
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -137,6 +138,18 @@ class FacturarPedido(APIView):
     def post(self, request, id):
         factura = services.vta_06_facturar_electronicamente(usuario=request.user, pedido_id=id)
         return Response(serializers.FacturaSerializer(factura).data, status=status.HTTP_201_CREATED)
+
+
+class Cartera(APIView):
+    """VTA-08 · GET /api/v1/comercial/cartera/?cliente=<id>: saldo por factura y por edad de la deuda."""
+
+    permission_classes = [IsAuthenticated, requiere('comercial.ver_cartera')]
+
+    def get(self, request):
+        cliente = request.query_params.get('cliente')
+        if cliente is not None and not cliente.isdigit():
+            raise ValidationError({'cliente': 'Debe ser el id del cliente'})
+        return Response(services.vta_08_vender_credito_controlar_cartera(usuario=request.user, cliente_id=cliente and int(cliente)))
 
 
 class ConfirmarPago(APIView):
