@@ -990,6 +990,7 @@ Factura electrónica (o documento equivalente) generada por regla fija, no por l
 | `estado_dian` | text (lista) | no |  | Respuesta de la DIAN · valores: pendiente, aceptada, rechazada, no_aplica |
 | `xml_url` | varchar(300) | sí |  | XML en el almacén de archivos |
 | `pdf_url` | varchar(300) | sí |  | Representación gráfica |
+| `motivo_rechazo` | varchar(300) | sí |  | Por qué la rechazó la DIAN (el pedido se vuelve a facturar con otro número) |
 
 ### `comercial.pago` · Fase 1 · por finca · captura sin conexión · auditada
 

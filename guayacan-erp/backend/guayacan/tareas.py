@@ -15,6 +15,8 @@ from celery import shared_task
 from django.conf import settings
 from django.db import connections, transaction
 
+from guayacan.contexto import Contexto, fijar
+
 log = logging.getLogger(__name__)
 CONEXION = 'default'  # conexión con el usuario de la API (respeta la seguridad por filas)
 
@@ -48,6 +50,23 @@ def por_finca(sql):
             _con_contexto(predio, sql)
         except Exception:  # noqa: BLE001  una finca con error no detiene a las demás
             log.exception('Tarea fallida en la finca %s: %s', predio, sql)
+
+
+@shared_task(name='guayacan.tareas.facturar_pedidos')
+def facturar_pedidos():
+    """VTA-06: en cada finca factura los pedidos despachados sin factura y reenvía a la DIAN las pendientes.
+
+    No es solo SQL porque el envío a la DIAN pasa por el proveedor tecnológico (guayacan/facturador.py).
+    """
+    from apps.comercial.services import facturar_pendientes  # aquí: las apps cargan después que este módulo
+
+    for predio in _fincas():
+        try:
+            with transaction.atomic(using=CONEXION):
+                fijar(Contexto(predio_id=predio))
+                facturar_pendientes()
+        except Exception:  # noqa: BLE001  una finca con error no detiene a las demás
+            log.exception('Facturación fallida en la finca %s', predio)
 
 
 @shared_task(name='guayacan.tareas.global_')

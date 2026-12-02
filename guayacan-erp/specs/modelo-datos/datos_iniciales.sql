@@ -299,7 +299,8 @@ insert into nucleo.permiso (codigo, nombre, modulo) values
  ('seguridad.atender_alerta', 'Atender alertas e incidentes de seguridad', 'seguridad'),
  ('comercial.confirmar_pedido', 'Confirmar y cancelar pedidos', 'comercial'),
  ('comercial.despachar_pedido', 'Despachar pedidos y registrar su entrega', 'comercial'),
- ('comercial.confirmar_pago', 'Confirmar y reversar pagos', 'comercial');
+ ('comercial.confirmar_pago', 'Confirmar y reversar pagos', 'comercial'),
+ ('comercial.facturar', 'Facturar pedidos', 'comercial');
 insert into nucleo.rol_permiso (rol_id, permiso_id)
 select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo) in (
  ('administrador', 'personal.aprobar_tarea'), ('administrador', 'personal.asignar_tarea'), ('administrador', 'nomina.cerrar'),
@@ -309,7 +310,8 @@ select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo
  ('contador', 'nomina.preparar'), ('contador', 'nomina.cerrar'),
  ('administrador', 'comercial.confirmar_pedido'), ('vendedor', 'comercial.confirmar_pedido'),
  ('administrador', 'comercial.despachar_pedido'), ('vendedor', 'comercial.despachar_pedido'), ('operario_granja', 'comercial.despachar_pedido'),
- ('administrador', 'comercial.confirmar_pago'), ('contador', 'comercial.confirmar_pago'));
+ ('administrador', 'comercial.confirmar_pago'), ('contador', 'comercial.confirmar_pago'),
+ ('administrador', 'comercial.facturar'), ('contador', 'comercial.facturar'), ('vendedor', 'comercial.facturar'));
 
 -- Matriz de responsabilidades inicial (R responsable, A aprueba, C consultado, I informado)
 insert into personal.matriz_responsabilidad (proceso, rol_id, responsabilidad)

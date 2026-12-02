@@ -238,6 +238,7 @@ class Factura(models.Model):
     estado_dian = models.CharField(max_length=9, choices=[('pendiente', 'pendiente'), ('aceptada', 'aceptada'), ('rechazada', 'rechazada'), ('no_aplica', 'no_aplica')], db_default='pendiente', db_comment='Respuesta de la DIAN')
     xml_url = models.CharField(max_length=300, null=True, blank=True, db_comment='XML en el almacén de archivos')
     pdf_url = models.CharField(max_length=300, null=True, blank=True, db_comment='Representación gráfica')
+    motivo_rechazo = models.CharField(max_length=300, null=True, blank=True, db_comment='Por qué la rechazó la DIAN (el pedido se vuelve a facturar con otro número)')
     # Fechas de control: las pone la base (el disparador nucleo.marcar_actualizado() renueva actualizado_en)
     creado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Creación del registro')
     actualizado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Última modificación (la pone la base)')

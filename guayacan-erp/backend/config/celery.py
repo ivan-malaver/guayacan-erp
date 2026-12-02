@@ -31,6 +31,8 @@ app.conf.beat_schedule = {
     'marcar-vencidos': {'task': 'guayacan.tareas.por_finca', 'schedule': DIARIA, 'args': ('select inventario.marcar_vencidos()',)},
     # Ventas: recalcula la mora de los clientes y bloquea a quien supera su plazo
     'mora-clientes': {'task': 'guayacan.tareas.por_finca', 'schedule': DIARIA, 'args': ('select comercial.actualizar_mora()',)},
+    # Ventas: factura los pedidos despachados y reenvía a la DIAN las facturas pendientes (VTA-06)
+    'facturar-pedidos': {'task': 'guayacan.tareas.facturar_pedidos', 'schedule': crontab(minute='*/15')},
     # Ventas: crea en borrador los pedidos recurrentes del día (tiendas, hoteles)
     'pedidos-recurrentes': {'task': 'guayacan.tareas.por_finca', 'schedule': crontab(hour=4, minute=0),
                             'args': ('select comercial.generar_pedidos_recurrentes()',)},

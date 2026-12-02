@@ -511,6 +511,7 @@ tabla('comercial', 'factura', 1, 'Factura electrónica (o documento equivalente)
     ('estado_dian', "enum:pendiente,aceptada,rechazada,no_aplica", "not null default 'pendiente'", 'Respuesta de la DIAN'),
     ('xml_url', 'varchar(300)', '', 'XML en el almacén de archivos'),
     ('pdf_url', 'varchar(300)', '', 'Representación gráfica'),
+    ('motivo_rechazo', 'varchar(300)', '', 'Por qué la rechazó la DIAN (el pedido se vuelve a facturar con otro número)'),
 ], ['unique (prefijo, numero)'])
 tabla('comercial', 'pago', 1, 'Dinero recibido por un pedido o factura.', [
     ('pedido_id', 'fk:comercial.pedido', '', 'Pedido'),

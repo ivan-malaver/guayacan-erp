@@ -16,6 +16,7 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
 # publicar aún no se usa (las funciones están vacías); «noqa» evita el aviso del revisor
+import logging
 import uuid
 
 from django.db import connection, transaction
@@ -23,9 +24,12 @@ from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
 
 from guayacan.eventos import publicar
+from guayacan.facturador import facturador
 from guayacan.pasarela import pasarela
 
 from . import models
+
+log = logging.getLogger(__name__)
 
 
 def vta_01_gestionar_listas_precios_vigencia(*, usuario, **datos):
@@ -243,24 +247,75 @@ def cambiar_estado_entrega(*, usuario, entrega_id, estado, evidencia_url=None, m
     return entrega
 
 
-def vta_06_facturar_electronicamente(*, usuario, **datos):
+def vta_06_facturar_electronicamente(*, usuario, pedido_id):
     """VTA-06 · Facturar electrónicamente
 
     Actores: Tareas programadas; secundarios: DIAN
     Fase 1
     Tablas: comercial.factura
-    Reglas en la base: comercial.preparar_factura(), regla fija, no IA
-    Endpoints: POST /api/v1/comercial/pedidos/{id}/facturar/
+    Reglas en la base: comercial.facturar_pedido() (consecutivo de la resolución vigente en parámetros, la IA no
+    factura), comercial.preparar_factura() (saldo y vencimiento), comercial.proteger_factura() (migración 019)
+    Endpoints: POST /api/v1/comercial/pedidos/{id}/facturar/; tarea guayacan.tareas.facturar_pedidos
     Requerimientos: RNF-13
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Parámetros: usuario (None si la factura la tarea programada) y pedido_id.
+    La base crea la factura con los precios congelados del pedido (despachado, o confirmado si es de contado) y publica
+    comercial.factura_emitida (FIN-02 hará el comprobante contable); luego se envía a la DIAN.
+    Devuelve la factura.
     """
-    # Por construir. Pasos sugeridos para VTA-06:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: comercial.preparar_factura(), regla fija, no IA
-    # 4. publicar('comercial.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('VTA-06: por construir')
+    with transaction.atomic():
+        if not models.Pedido.objects.filter(pk=pedido_id).exists():
+            raise NotFound(f'No hay pedido {pedido_id}')
+        with connection.cursor() as cur:
+            cur.execute('select comercial.facturar_pedido(%s)', [pedido_id])
+            factura = models.Factura.objects.get(pk=cur.fetchone()[0])
+        publicar('comercial.factura_emitida', 'comercial.factura', factura.id,
+                 {'factura': f'{factura.prefijo}-{factura.numero}', 'pedido_id': pedido_id, 'cliente_id': factura.cliente_id,
+                  'subtotal': str(factura.subtotal), 'iva': str(factura.iva), 'total': str(factura.total), 'forma_pago': factura.forma_pago})
+    return enviar_factura_dian(factura_id=factura.id)
+
+
+def enviar_factura_dian(*, factura_id):
+    """VTA-06 pasos 3 y 4 · Envía una factura pendiente al proveedor tecnológico. Aceptada: guarda CUFE, XML y PDF y
+    publica comercial.factura_aceptada (quien la manda al cliente por correo o WhatsApp lo escucha). Rechazada (3a):
+    guarda el motivo, la base deja el saldo en cero y se publica comercial.factura_rechazada. Si el proveedor no
+    responde, queda pendiente y la tarea programada la reenvía. Devuelve la factura."""
+    with transaction.atomic():
+        factura = models.Factura.objects.select_for_update().get(pk=factura_id)
+        if factura.estado_dian != 'pendiente':
+            return factura
+        try:
+            respuesta = facturador().emitir(factura)
+        except Exception:  # noqa: BLE001  proveedor caído: se reintenta en la próxima pasada de la tarea
+            log.exception('No se pudo enviar a la DIAN la factura %s-%s', factura.prefijo, factura.numero)
+            return factura
+        if respuesta['estado'] == 'aceptada':
+            factura.estado_dian, factura.cufe = 'aceptada', respuesta['cufe']
+            factura.xml_url, factura.pdf_url = respuesta['xml_url'], respuesta['pdf_url']
+            factura.save(update_fields=['estado_dian', 'cufe', 'xml_url', 'pdf_url'])
+            publicar('comercial.factura_aceptada', 'comercial.factura', factura.id,
+                     {'cliente_id': factura.cliente_id, 'pdf_url': factura.pdf_url, 'xml_url': factura.xml_url})
+        else:
+            factura.estado_dian, factura.motivo_rechazo = 'rechazada', respuesta['motivo']
+            factura.save(update_fields=['estado_dian', 'motivo_rechazo'])
+            publicar('comercial.factura_rechazada', 'comercial.factura', factura.id,
+                     {'pedido_id': factura.pedido_id, 'motivo': factura.motivo_rechazo})
+        factura.refresh_from_db()  # el saldo de una rechazada lo pone la base
+    return factura
+
+
+def facturar_pendientes():
+    """VTA-06 · Lo que hace la tarea programada en una finca: factura los pedidos despachados o entregados que no
+    tienen factura vigente y reenvía a la DIAN las que quedaron pendientes. Devuelve cuántos pedidos facturó."""
+    con_factura = models.Factura.objects.filter(pedido__isnull=False).exclude(estado_dian='rechazada').values('pedido_id')
+    por_facturar = list(models.Pedido.objects.filter(estado__in=('despachado', 'entregado')).exclude(id__in=con_factura)
+                        .values_list('id', flat=True))
+    for pedido_id in por_facturar:
+        vta_06_facturar_electronicamente(usuario=None, pedido_id=pedido_id)
+    # Las facturas de adopción (sin pedido) esperan la resolución propia de la adopción (TODO(DIAN) en adopcion)
+    for factura_id in models.Factura.objects.filter(pedido__isnull=False, estado_dian='pendiente').values_list('id', flat=True):
+        enviar_factura_dian(factura_id=factura_id)
+    return len(por_facturar)
 
 
 def vta_07_registrar_confirmar_pago(*, usuario, pago_id):

@@ -563,6 +563,7 @@ comercial,factura,Fase 1,cufe,varchar(96),sí,,,,Código único de factura elect
 comercial,factura,Fase 1,estado_dian,text (lista),no,pendiente,"valores: pendiente, aceptada, rechazada, no_aplica",,Respuesta de la DIAN
 comercial,factura,Fase 1,xml_url,varchar(300),sí,,,,XML en el almacén de archivos
 comercial,factura,Fase 1,pdf_url,varchar(300),sí,,,,Representación gráfica
+comercial,factura,Fase 1,motivo_rechazo,varchar(300),sí,,,,Por qué la rechazó la DIAN (el pedido se vuelve a facturar con otro número)
 comercial,factura,Fase 1,creado_en,timestamptz,no,now(),,,Fecha y hora de creación del registro
 comercial,factura,Fase 1,actualizado_en,timestamptz,no,now(),,,Fecha y hora de la última modificación
 comercial,pago,Fase 1,id,bigint,no,identidad,llave primaria,,Identificador interno (número consecutivo generado por la base de datos)

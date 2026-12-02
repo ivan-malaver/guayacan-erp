@@ -11,7 +11,7 @@ Precios con vigencia, propuestas de precio, pedidos, facturas, pagos y entregas.
 | VTA-03 | Tomar y confirmar un pedido | 1 | Vendedor, Cliente | CRUD de pedidos y `/pedidos/{id}/lineas/` (borrador, precio vigente)<br>`POST /api/v1/comercial/pedidos/{id}/confirmar/`<br>`POST /api/v1/comercial/pedidos/{id}/cancelar/` |
 | VTA-04 | Vender en la finca o en la feria sin conexión | 2 | Vendedor | CRUD |
 | VTA-05 | Despachar y entregar un pedido | 1 | Operario de campo, Vendedor | `POST /api/v1/comercial/pedidos/{id}/despachar/` (lotes escaneados)<br>`POST /api/v1/comercial/entregas/{id}/estado/` (en ruta, entregada, fallida) |
-| VTA-06 | Facturar electrónicamente | 1 | Tareas programadas | `POST /api/v1/comercial/pedidos/{id}/facturar/` |
+| VTA-06 | Facturar electrónicamente | 1 | Tareas programadas | `POST /api/v1/comercial/pedidos/{id}/facturar/` (permiso `comercial.facturar`)<br>tarea `guayacan.tareas.facturar_pedidos` (cada 15 min) |
 | VTA-07 | Registrar y confirmar un pago | 1 | Vendedor, Contador | `POST /api/v1/comercial/pagos/` (pendiente)<br>`POST /api/v1/comercial/pagos/{id}/confirmar/`<br>`POST /api/v1/comercial/pagos/{id}/reversar/` (permiso `comercial.confirmar_pago`)<br>`POST /api/v1/pagos/webhook/` (referencia `PED-`) |
 | VTA-08 | Vender a crédito y controlar la cartera | 2 · `venta_credito` | Contador, Vendedor | `GET /api/v1/comercial/cartera/` |
 | VTA-09 | Generar pedidos recurrentes | 2 · `pedidos_recurrentes` | Tareas programadas, Vendedor | CRUD |
@@ -59,7 +59,14 @@ Precios con vigencia, propuestas de precio, pedidos, facturas, pagos y entregas.
 - `regla fija, no IA`
 - `un agente no confirma pagos`
 
-## Archivos de esta carpeta
+## Pendientes
+
+- **VTA-06: resolución de facturación por finca.** `comercial.facturar_pedido()` lee los parámetros `factura_resolucion`,
+  `factura_prefijo`, `factura_desde` y `factura_hasta` de la finca (misma `vigente_desde`). Los datos iniciales no los
+  traen: cada finca los carga con su resolución DIAN antes de facturar.
+- **VTA-06: proveedor tecnológico real.** Hoy `guayacan/facturador.py` usa `FacturadorSimulado` (CUFE de prueba).
+- **VTA-06 → FIN-02: comprobante contable.** Se publica `comercial.factura_emitida`; FIN-02 debe generar el comprobante.
+- **VTA-06 3a: nota crédito.** Una factura aceptada no se anula todavía: falta la nota crédito.
 
 | Archivo | Qué hace |
 | --- | --- |

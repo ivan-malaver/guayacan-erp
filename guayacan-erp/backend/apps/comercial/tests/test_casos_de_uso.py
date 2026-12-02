@@ -12,8 +12,10 @@ from django.contrib.auth import get_user_model
 from django.db import connection, transaction
 from rest_framework.test import APIClient
 
+from apps.comercial import services
 from guayacan.autenticacion import emitir_tokens
 from guayacan.contexto import Contexto, fijar
+from guayacan.facturador import FacturadorSimulado
 from guayacan.pasarela import PasarelaSimulada
 
 
@@ -254,9 +256,124 @@ def test_vta_05_sin_permiso_de_despacho(vta_05):
     assert _despachar(contador, pedido).status_code == 403
 
 
-@pytest.mark.skip(reason='VTA-06: por construir')
-def test_vta_06_facturar_electronicamente_flujo_principal():
-    """VTA-06 · Facturar electrónicamente"""
+@pytest.fixture
+def vta_06(vta_05):
+    """El pedido de 60 huevos de VTA-05 (confirmado, de contado) y la resolución de facturación de la finca en parámetros:
+    prefijo FPRB, del 1 al 2, vigente desde hace un mes."""
+    vendedor, pedido, lotes, predio_id = vta_05
+    for clave, valor, tipo in (('factura_resolucion', '18764000000001', 'texto'), ('factura_prefijo', 'FPRB', 'texto'),
+                               ('factura_desde', '1', 'entero'), ('factura_hasta', '2', 'entero')):
+        _fila("insert into nucleo.parametro (predio_id, clave, valor, tipo_dato, vigente_desde, vigente_hasta) "
+              "values (%s, %s, %s, %s, current_date - 30, current_date + 335) returning id", predio_id, clave, valor, tipo)
+    return vendedor, pedido, predio_id
+
+
+def _facturar(api, pedido):
+    return api.post(f"/api/v1/comercial/pedidos/{pedido['id']}/facturar/")
+
+
+def _evento(tipo, entidad_id):
+    return _fila('select count(*) from nucleo.evento_salida where tipo_evento = %s and entidad_id = %s', tipo, entidad_id)[0]
+
+
+def test_vta_06_facturar_electronicamente_flujo_principal(vta_06):
+    """VTA-06 · De punta a punta por la API: pedido tomado y confirmado (VTA-03), despachado y entregado (VTA-05),
+    facturado con los precios congelados y el primer número de la resolución, aceptado por la DIAN con CUFE, XML y PDF,
+    y pagado (VTA-07) hasta dejar el saldo en cero"""
+    vendedor, pedido, predio_id = vta_06
+    entrega = _despachar(vendedor, pedido).data['entrega']['id']
+    _marcar(vendedor, entrega, 'en_ruta')
+    assert _marcar(vendedor, entrega, 'entregada', evidencia_url='https://fotos.local/e.jpg').status_code == 200
+    total = _fila('select total from comercial.pedido where id = %s', pedido['id'])[0]
+    r = _facturar(vendedor, pedido)
+    assert r.status_code == 201, r.data
+    f = r.data
+    assert (f['prefijo'], f['numero'], f['pedido'], Decimal(f['total']), Decimal(f['saldo'])) == ('FPRB', 1, pedido['id'], total, total)
+    assert (f['estado_dian'], len(f['cufe']), f['pdf_url'].endswith('FPRB-1.pdf')) == ('aceptada', 96, True)
+    assert (_evento('comercial.factura_emitida', f['id']), _evento('comercial.factura_aceptada', f['id'])) == (1, 1)
+    contador = _api('contador', 'contador-vta06@prueba.local', predio_id)
+    pago = vendedor.post('/api/v1/comercial/pagos/', {'pedido': pedido['id'], 'factura': f['id'], 'fecha': '2026-03-01T09:00:00-05:00',
+                                                      'valor': str(total), 'medio': 'efectivo'}, format='json').data
+    assert contador.post(f"/api/v1/comercial/pagos/{pago['id']}/confirmar/").status_code == 200
+    assert vendedor.get(f"/api/v1/comercial/facturas/{f['id']}/").data['saldo'] == '0.00'
+
+
+def test_vta_06_rechazo_de_la_dian_se_vuelve_a_facturar(vta_06, monkeypatch):
+    """3a: la DIAN la rechaza: queda rechazada con el motivo, sin saldo, y se avisa; el pedido se vuelve a facturar con
+    el siguiente número y esa queda aceptada"""
+    vendedor, pedido, _ = vta_06
+    _despachar(vendedor, pedido)
+    monkeypatch.setattr(FacturadorSimulado, 'emitir', lambda self, f: {'estado': 'rechazada', 'motivo': 'NIT del adquiriente inválido'})
+    r = _facturar(vendedor, pedido)
+    assert (r.status_code, r.data['estado_dian'], r.data['motivo_rechazo'], r.data['saldo']) == \
+        (201, 'rechazada', 'NIT del adquiriente inválido', '0.00'), r.data
+    assert _evento('comercial.factura_rechazada', r.data['id']) == 1
+    monkeypatch.undo()
+    otra = _facturar(vendedor, pedido)
+    assert (otra.status_code, otra.data['numero'], otra.data['estado_dian']) == (201, 2, 'aceptada'), otra.data
+
+
+def test_vta_06_factura_emitida_no_se_edita_ni_cambia_de_estado(vta_06):
+    """El CRUD de facturas es solo de consulta; en la base una factura emitida no cambia sus cifras, una aceptada no pasa
+    a rechazada y no se factura dos veces el mismo pedido (migración 019)"""
+    vendedor, pedido, _ = vta_06
+    _despachar(vendedor, pedido)
+    f = _facturar(vendedor, pedido).data
+    assert vendedor.patch(f"/api/v1/comercial/facturas/{f['id']}/", {'total': '1'}, format='json').status_code == 405
+    assert vendedor.post('/api/v1/comercial/facturas/', {}, format='json').status_code == 405
+    for sql, mensaje in (("update comercial.factura set total = 1 where id = %s returning id", 'no se edita'),
+                         ("update comercial.factura set estado_dian = 'rechazada', motivo_rechazo = 'x' where id = %s returning id",
+                          'aceptada ante la DIAN no pasa a rechazada'),
+                         ("update comercial.factura set cufe = 'otro' where id = %s returning id", 'no se edita')):
+        with pytest.raises(Exception, match=mensaje), transaction.atomic():
+            _fila(sql, f['id'])
+    r = _facturar(vendedor, pedido)
+    assert r.status_code == 422 and 'ya está facturado' in r.data['detalle'], r.data
+
+
+def test_vta_06_solo_se_factura_un_pedido_despachado_o_de_contado(vta_03, vta_06):
+    """Un borrador no se factura; un pedido a crédito confirmado tampoco hasta que se despache; uno de contado
+    confirmado sí (venta de contado)"""
+    vendedor, pedido, _ = vta_06
+    r = _facturar(vendedor, pedido)
+    assert r.status_code == 201, r.data  # contado y confirmado
+    _, borrador, _, _, _, _ = vta_03
+    otro = vendedor.post('/api/v1/comercial/pedidos/', {'cliente': borrador['cliente'], 'canal': 'whatsapp', 'forma_pago': 'credito'},
+                         format='json').data
+    r = _facturar(vendedor, otro)
+    assert r.status_code == 422 and 'se factura despachado' in r.data['detalle'], r.data
+
+
+def test_vta_06_sin_resolucion_vigente_o_rango_agotado(vta_06):
+    """Sin resolución vigente no se factura; agotado el rango autorizado (1 a 2) tampoco"""
+    vendedor, pedido, predio_id = vta_06
+    _despachar(vendedor, pedido)
+    _fila("update nucleo.parametro set vigente_hasta = current_date - 1 where predio_id = %s and clave like 'factura_%%' returning id", predio_id)
+    r = _facturar(vendedor, pedido)
+    assert r.status_code == 422 and 'resolución de facturación vigente' in r.data['detalle'], r.data
+    _fila("update nucleo.parametro set vigente_hasta = null where predio_id = %s and clave like 'factura_%%' returning id", predio_id)
+    _fila("insert into comercial.factura (prefijo, numero, cliente_id, fecha_emision, subtotal, iva, total, forma_pago) "
+          "select 'FPRB', 2, cliente_id, now(), 0, 0, 0, 'contado' from comercial.pedido where id = %s returning id", pedido['id'])
+    r = _facturar(vendedor, pedido)
+    assert r.status_code == 422 and 'Se agotó el rango' in r.data['detalle'], r.data
+
+
+def test_vta_06_factura_quien_tiene_el_permiso(vta_06):
+    """Factura quien tiene comercial.facturar (administrador, contador, vendedor): un operario de granja no"""
+    _, pedido, predio_id = vta_06
+    operario = _api('operario_granja', 'operario-vta06@prueba.local', predio_id)
+    assert _facturar(operario, pedido).status_code == 403
+
+
+def test_vta_06_la_tarea_factura_los_despachados(vta_06):
+    """La tarea programada (en la finca) factura los pedidos despachados sin factura y los envía a la DIAN; una segunda
+    pasada no factura otra vez"""
+    vendedor, pedido, _ = vta_06
+    _despachar(vendedor, pedido)
+    assert services.facturar_pendientes() >= 1
+    assert _fila("select count(*), min(estado_dian) from comercial.factura where pedido_id = %s", pedido['id']) == (1, 'aceptada')
+    services.facturar_pendientes()
+    assert _fila('select count(*) from comercial.factura where pedido_id = %s', pedido['id']) == (1,)
 
 
 @pytest.fixture
@@ -266,17 +383,16 @@ def vta_07(vta_05):
     vendedor, pedido, _, predio_id = vta_05
     assert _despachar(vendedor, pedido).status_code == 200
     total, cliente = _fila('select total, cliente_id from comercial.pedido where id = %s', pedido['id'])
-    factura = vendedor.post('/api/v1/comercial/facturas/', {
-        'prefijo': 'PRB', 'numero': 7, 'pedido': pedido['id'], 'cliente': cliente, 'fecha_emision': '2026-01-05T10:00:00-05:00',
-        'subtotal': str(total), 'iva': '0', 'total': str(total), 'forma_pago': 'credito', 'fecha_vencimiento': '2026-02-05'},
-        format='json')
-    assert factura.status_code == 201, factura.data
+    # Vencida desde febrero: se inserta en la base porque VTA-06 factura con fecha de hoy
+    factura = _fila("insert into comercial.factura (prefijo, numero, pedido_id, cliente_id, fecha_emision, subtotal, iva, total, "
+                    "forma_pago, fecha_vencimiento) values ('PRB', 7, %s, %s, '2026-01-05 10:00-05', %s, 0, %s, 'credito', '2026-02-05') "
+                    "returning id", pedido['id'], cliente, total, total)[0]
     _fila('select comercial.actualizar_mora()')
     assert _bloqueado(cliente)
     contador = _api('contador', 'contador-vta07@prueba.local', predio_id)
-    pago = {'pedido': pedido['id'], 'factura': factura.data['id'], 'fecha': '2026-03-01T09:00:00-05:00', 'valor': str(total),
+    pago = {'pedido': pedido['id'], 'factura': factura, 'fecha': '2026-03-01T09:00:00-05:00', 'valor': str(total),
             'medio': 'transferencia', 'referencia': 'TRF-0001'}
-    return vendedor, contador, pedido, factura.data['id'], cliente, pago, total, predio_id
+    return vendedor, contador, pedido, factura, cliente, pago, total, predio_id
 
 
 def _bloqueado(cliente):
@@ -288,7 +404,7 @@ def _saldo(factura):
 
 
 def test_vta_07_registrar_confirmar_pago_flujo_principal(vta_07):
-    """VTA-07 · De punta a punta por la API: pedido tomado y confirmado (VTA-03), despachado (VTA-05) y facturado; el
+    """VTA-07 · Por la API: pedido tomado y confirmado (VTA-03), despachado (VTA-05) y con su factura vencida; el
     vendedor registra el pago (nace pendiente aunque diga confirmado y no toca el saldo), el contador lo confirma, el
     saldo queda en cero y se le levanta al cliente el bloqueo por mora; 3a: al reversarlo el saldo vuelve, el cliente
     se bloquea otra vez y se avisa al vendedor"""

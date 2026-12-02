@@ -14,6 +14,7 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
+from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -125,6 +126,19 @@ class EstadoEntrega(APIView):
         return Response(serializers.EntregaSerializer(entrega).data)
 
 
+class FacturarPedido(APIView):
+    """VTA-06 · POST /api/v1/comercial/pedidos/{id}/facturar/: factura el pedido y la envía a la DIAN.
+
+    Responde 201 con la factura (aceptada con CUFE, rechazada con el motivo, o pendiente si el proveedor no respondió).
+    """
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('comercial.facturar')]  # la IA no factura
+
+    def post(self, request, id):
+        factura = services.vta_06_facturar_electronicamente(usuario=request.user, pedido_id=id)
+        return Response(serializers.FacturaSerializer(factura).data, status=status.HTTP_201_CREATED)
+
+
 class ConfirmarPago(APIView):
     """VTA-07 · POST /api/v1/comercial/pagos/{id}/confirmar/: el contador lo vio en la cuenta y baja el saldo."""
 
@@ -152,6 +166,8 @@ class FacturaViewSet(VistaModelo):
     queryset = models.Factura.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.FacturaSerializer
+    # Solo consulta: la factura nace con POST /pedidos/{id}/facturar/ (VTA-06) y emitida no se edita
+    http_method_names = ['get', 'head', 'options']
 
 
 # CRUD de comercial.pago en /api/v1/comercial/pagos/
