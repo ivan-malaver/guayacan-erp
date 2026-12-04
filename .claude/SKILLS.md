@@ -52,4 +52,5 @@ Skill nueva propuesta por Claude: anotarla primero en la Bitácora y luego insta
   - `892ad2f` test: la mora de v4 salta el trigger de la factura inmutable solo en esa línea (decisión del usuario).
   - `10d1c29` ci: espera a PostgreSQL por TCP (el servidor temporal de la inicialización cortaba la carga).
 - 2026-12-04: acciones del CI a versiones con Node 24 (Node 20 está retirado en GitHub): `checkout@v5`, `setup-python@v6`, `setup-node@v5`.
+- 2026-12-04: `test_pro_02_ignora_registrado_por_del_cliente` (seguridad: nadie registra a nombre de otro) se saltaba en el CI porque la base nueva trae un solo usuario. Ahora la prueba crea al otro usuario. `resultado_pruebas_v5.log` se deja igual: sus 305 OK vuelven a ser ciertos y lo lee `excel_diccionario.py`.
 - 2026-12-04: `gh` ya tiene sesión (cuenta ivan-malaver). Con eso se leen los logs del CI: `gh run view <id> --log-failed`. Skill útil para vigilar el CI: `claude-mem:babysit`.

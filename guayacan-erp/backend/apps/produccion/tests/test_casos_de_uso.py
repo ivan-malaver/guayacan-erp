@@ -134,11 +134,10 @@ def test_pro_02_registrar_postura_diaria_clasificar_huevo_flujo_principal(postur
 def test_pro_02_ignora_registrado_por_del_cliente(postura):
     """Nadie registra a nombre de otro: el registrado_por que envía el cliente se ignora"""
     cliente, base, usuario_id, _ = postura
-    with connection.cursor() as cur:
-        cur.execute('select id from nucleo.usuario where id <> %s limit 1', [usuario_id])
+    with connection.cursor() as cur:  # la base del CI solo trae un usuario: la prueba crea al otro
+        cur.execute("insert into nucleo.usuario (nombre_completo, correo, contrasena_hash) "
+                    "values ('Otro de prueba', 'pro02-otro@example.com', 'x') returning id")
         otro = cur.fetchone()
-    if not otro:
-        pytest.skip('la base de prueba solo tiene un usuario')
     r = cliente.post('/api/v1/produccion/registros-postura/', {**base, 'registrado_por': otro[0]}, format='json')
     assert r.status_code == 201, r.data
     assert r.data['registrado_por'] == usuario_id
