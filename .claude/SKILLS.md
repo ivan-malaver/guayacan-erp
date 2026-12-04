@@ -38,9 +38,10 @@ Reglas del proyecto: `CLAUDE.md` en la raíz. Aquí va qué skill usar y cuándo
 Skill nueva propuesta por Claude: anotarla primero en la Bitácora y luego instalarla o usarla (ver `CLAUDE.md`, "Cómo cambian estas reglas").
 
 ## Problemas detectados
-- El enlace `.claude/skills/anatomy` apuntaba a una ruta vieja y estaba roto; se borró. Rehacerlo pide permisos de administrador o el Modo de desarrollador de Windows (ver Bitácora).
+- Resuelto: `.claude/skills/anatomy` es un enlace relativo a `../../.agents/skills/anatomy`. En Windows, quien clone el repo necesita el Modo de desarrollador y `git config core.symlinks true`; si no, el enlace llega como un archivo de texto.
 
 ## Bitácora de mejoras
 - 2026-12-04: primera versión del inventario.
 - 2026-12-04: `.agents/` (27 MB, la skill anatomy completa con ejemplos) y `skills-lock.json` versionados en git.
 - 2026-12-04: borrado el enlace roto `.claude/skills/anatomy`. Rehacerlo hacia `../../.agents/skills/anatomy` falló: "Se necesitan privilegios de administrador". Pendiente: decisión del usuario.
+- 2026-12-04: el usuario activó el Modo de desarrollador. Enlace rehecho (relativo) y `core.symlinks=true` en este clon; `SKILL.md` se lee a través del enlace. Claude Code solo descubre las skills al arrancar: confirmar `/anatomy` en la próxima sesión.
