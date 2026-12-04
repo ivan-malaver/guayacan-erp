@@ -31,8 +31,9 @@ jobs:
       - name: Levantar PostgreSQL
         run: |
           docker run -d --name pg -e POSTGRES_PASSWORD=ci -e POSTGRES_DB=guayacan -p 5432:5432 guayacan-pg
-          # Espera hasta 60 s a que la base acepte conexiones
-          for i in $(seq 1 30); do docker exec pg pg_isready -U postgres && break; sleep 2; done
+          # Espera hasta 60 s a que la base acepte conexiones. Por TCP: el servidor temporal de la inicialización
+          # solo escucha por socket y se apaga al terminar, cortando cualquier carga que haya empezado
+          for i in $(seq 1 30); do docker exec pg pg_isready -h 127.0.0.1 -U postgres && break; sleep 2; done
       # ON_ERROR_STOP=1 hace que psql se detenga en el primer error; grep comprueba el mensaje final de éxito
       - name: Pruebas de reglas v5
         run: |
@@ -79,7 +80,7 @@ jobs:
         run: |
           docker build -t guayacan-pg ./docker/postgres
           docker run -d --name pg -e POSTGRES_PASSWORD=ci -e POSTGRES_DB=guayacan -p 5432:5432 guayacan-pg
-          for i in $(seq 1 30); do docker exec pg pg_isready -U postgres && break; sleep 2; done
+          for i in $(seq 1 30); do docker exec pg pg_isready -h 127.0.0.1 -U postgres && break; sleep 2; done
           docker exec -i pg psql -U postgres -d guayacan -v ON_ERROR_STOP=1 -q < specs/modelo-datos/esquema_postgresql.sql
           docker exec -i pg psql -U postgres -d guayacan -v ON_ERROR_STOP=1 -q < specs/modelo-datos/datos_iniciales.sql
           docker exec -i pg psql -U postgres -d guayacan -v ON_ERROR_STOP=1 -q < specs/modelo-datos/apendice_a_adopcion.sql
