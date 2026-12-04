@@ -126,8 +126,9 @@ select prueba.ok(personal.generar_tareas_del_dia(current_date + 7) >= 3, 'Person
 select prueba.ok(personal.generar_tareas_del_dia(current_date + 7) = 0, 'Personal: generar dos veces el mismo día no duplica');
 select prueba.ok((select count(*) = 4 from personal.paso_tarea p join personal.tarea t on t.id = p.tarea_id
                   where t.fecha = current_date + 7 and t.titulo = 'Recoger huevos (mañana)'), 'Personal: la tarea del plan trae su lista de chequeo');
+-- Jornada y destajo caen en octubre de 2026, el periodo fijo de la nómina (sección 3)
 insert into personal.jornada (empleado_id, fecha, entrada, salida, labor, metodo_registro)
-values (:e_jor, current_date, current_date + time '07:00', current_date + time '15:00', 'Deshierbe lote de plátano', 'qr');
+values (:e_jor, '2026-10-15', '2026-10-15 07:00', '2026-10-15 15:00', 'Deshierbe lote de plátano', 'qr');
 select prueba.ok((select horas = 8 from personal.jornada where empleado_id = :e_jor), 'Personal: la jornada calcula las horas desde el carné');
 select set_config('app.usuario_id', :'u_enc', false);
 update personal.jornada set aprobada_por = :u_enc where empleado_id = :e_jor;
@@ -138,15 +139,14 @@ select prueba.esperar_error(format($$insert into personal.credencial_trabajo (em
 -- 3. Nómina: prenómina, liquidación, cierre con dos personas y pagos
 insert into personal.plantilla_tarea (codigo, nombre, proceso, recurrencia, forma_pago, valor_unitario, unidad_destajo, activa)
 values ('COS-PLA', 'Cosecha de plátano a destajo', 'cosecha', 'unica', 'destajo', 500, 'kg', false);
-insert into personal.tarea (plantilla_tarea_id, titulo, fecha, empleado_id) select id, 'Cosecha a destajo', current_date, :e_jor from personal.plantilla_tarea where codigo = 'COS-PLA';
+insert into personal.tarea (plantilla_tarea_id, titulo, fecha, empleado_id) select id, 'Cosecha a destajo', '2026-10-15', :e_jor from personal.plantilla_tarea where codigo = 'COS-PLA';
 update personal.tarea set estado = 'terminada', cantidad = 100 where titulo = 'Cosecha a destajo';
 select set_config('app.usuario_id', :'u_enc', false);
 update personal.tarea set estado = 'aprobada' where titulo = 'Cosecha a destajo';
 select set_config('app.usuario_id', '1', false);
-insert into nomina.periodo_nomina (codigo, tipo, desde, hasta) values ('2026-10', 'mensual', date_trunc('month', current_date), (date_trunc('month', current_date) + interval '1 month - 1 day')::date);
+-- Periodo fijo: con el mes actual, los vigilantes (ingreso 2026-11-01) entraban a la prenómina desde noviembre
+insert into nomina.periodo_nomina (codigo, tipo, desde, hasta) values ('2026-10', 'mensual', '2026-10-01', '2026-10-31');
 select id as per from nomina.periodo_nomina where codigo = '2026-10' \gset
--- TODO(Nómina): falla desde noviembre de 2026 también con el esquema anterior (el log guardado la da por buena);
--- probablemente depende de la fecha (periodo del mes actual). Revisar; mientras tanto el archivo se detiene aquí.
 select prueba.ok(nomina.preparar_prenomina(:per) = 6, 'Nómina: la prenómina reúne 2 salarios, 2 auxilios, 1 destajo y 1 jornal');
 select prueba.ok((select valor = 1750905 and cantidad = 30 from nomina.novedad where empleado_id = :e_op and origen = 'contrato' and concepto_id = nomina.concepto('SALARIO')),
   'Nómina: salario de 30 días del contrato');
@@ -522,7 +522,8 @@ select prueba.esperar_error(format($$insert into personal.tarea (titulo, fecha, 
   'no está disponible', 'Cronograma: no se asignan tareas en el día de descanso');
 insert into personal.patron_turno (codigo, nombre, tipo, ciclo_dias) values ('TODOS', 'Todos los días', 'semanal', 7);
 insert into personal.patron_turno_detalle (patron_id, dia_ciclo, hora_inicio, hora_fin, tipo) select id, d, '06:00', '12:00', 'diurno' from personal.patron_turno, generate_series(1, 7) d where codigo = 'TODOS';
-insert into personal.cronograma (nombre, area_id, desde, hasta, permitir_huecos) select 'Galpón diciembre', id, '2026-12-07', '2026-12-13', true from personal.area_responsabilidad where codigo = 'AR-GALPON';
+-- Semana relativa: con fechas fijas chocaba con las vacaciones del operario (current_date + 1 a + 3, sección 2)
+insert into personal.cronograma (nombre, area_id, desde, hasta, permitir_huecos) select 'Galpón diciembre', id, current_date + 14, current_date + 20, true from personal.area_responsabilidad where codigo = 'AR-GALPON';
 insert into personal.asignacion_patron (cronograma_id, empleado_id, patron_id) select c.id, :e_op, p.id from personal.cronograma c, personal.patron_turno p where c.nombre = 'Galpón diciembre' and p.codigo = 'TODOS';
 select personal.generar_turnos(id) from personal.cronograma where nombre = 'Galpón diciembre';
 select prueba.esperar_error($$update personal.cronograma set estado = 'publicado' where nombre = 'Galpón diciembre'$$, 'día de descanso', 'Cronograma: nadie trabaja 7 días seguidos sin descanso');
