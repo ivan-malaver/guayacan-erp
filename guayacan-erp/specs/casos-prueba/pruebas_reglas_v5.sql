@@ -6,6 +6,8 @@
 -- Las pruebas corren con SET ROLE guayacan_app, que no puede saltarse la seguridad por filas.
 \set ON_ERROR_STOP 1
 set client_min_messages = notice;
+-- Hora de la finca, como la fija la API (contexto.fijar); el servidor del CI corre en UTC
+set timezone = 'America/Bogota';
 
 create schema if not exists prueba;
 create or replace function prueba.ok(p_cond boolean, p_nombre text) returns void language plpgsql as $$
