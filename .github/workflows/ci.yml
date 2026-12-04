@@ -16,6 +16,11 @@ on:
     branches: [main]
   pull_request:
 
+# El repositorio tiene el proyecto dentro de guayacan-erp/; GitHub solo lee .github/ en la raíz.
+defaults:
+  run:
+    working-directory: guayacan-erp
+
 jobs:
   reglas-base:
     runs-on: ubuntu-latest
@@ -61,15 +66,16 @@ jobs:
       POSTGRES_API_CLAVE: ci_api
     defaults:
       run:
-        working-directory: backend
+        working-directory: guayacan-erp/backend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           cache: pip
+          cache-dependency-path: guayacan-erp/backend/pyproject.toml
       - name: Base recién cargada para las pruebas (esquema, datos, Apéndice A y usuario de la API)
-        working-directory: .
+        working-directory: guayacan-erp
         run: |
           docker build -t guayacan-pg ./docker/postgres
           docker run -d --name pg -e POSTGRES_PASSWORD=ci -e POSTGRES_DB=guayacan -p 5432:5432 guayacan-pg
@@ -88,7 +94,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: servicios/agentes
+        working-directory: guayacan-erp/servicios/agentes
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -102,7 +108,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: servicios/iot
+        working-directory: guayacan-erp/servicios/iot
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -116,7 +122,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: frontend
+        working-directory: guayacan-erp/frontend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
