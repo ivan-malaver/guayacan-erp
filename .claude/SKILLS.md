@@ -44,4 +44,4 @@ Skill nueva propuesta por Claude: anotarla primero en la Bitácora y luego insta
 - 2026-12-04: primera versión del inventario.
 - 2026-12-04: `.agents/` (27 MB, la skill anatomy completa con ejemplos) y `skills-lock.json` versionados en git.
 - 2026-12-04: borrado el enlace roto `.claude/skills/anatomy`. Rehacerlo hacia `../../.agents/skills/anatomy` falló: "Se necesitan privilegios de administrador". Pendiente: decisión del usuario.
-- 2026-12-04: el usuario activó el Modo de desarrollador. Enlace rehecho (relativo) y `core.symlinks=true` en este clon; `SKILL.md` se lee a través del enlace. Claude Code solo descubre las skills al arrancar: confirmar `/anatomy` en la próxima sesión.
+- 2026-12-04: el usuario activó el Modo de desarrollador. Enlace rehecho (relativo) y `core.symlinks=true` en este clon; `SKILL.md` se lee a través del enlace. Verificado: Claude Code detectó y cargó `anatomy` en la misma sesión, sin reiniciar.
