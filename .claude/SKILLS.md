@@ -45,3 +45,10 @@ Skill nueva propuesta por Claude: anotarla primero en la Bitácora y luego insta
 - 2026-12-04: `.agents/` (27 MB, la skill anatomy completa con ejemplos) y `skills-lock.json` versionados en git.
 - 2026-12-04: borrado el enlace roto `.claude/skills/anatomy`. Rehacerlo hacia `../../.agents/skills/anatomy` falló: "Se necesitan privilegios de administrador". Pendiente: decisión del usuario.
 - 2026-12-04: el usuario activó el Modo de desarrollador. Enlace rehecho (relativo) y `core.symlinks=true` en este clon; `SKILL.md` se lee a través del enlace. Verificado: Claude Code detectó y cargó `anatomy` en la misma sesión, sin reiniciar.
+- 2026-12-04: CI en verde por primera vez (run 47393856705). Los 5 jobs pasan: v5, v4 y adopción "TODAS LAS PRUEBAS PASARON"; backend con 195 pasan y 158 se saltan; frontend 6/6; agentes 2; iot 1. Commits:
+  - `51dbcc3` ci: `.github/` en la raíz, `working-directory: guayacan-erp` y caché de pip.
+  - `0589cfc` test: Nómina con periodo fijo (octubre de 2026) y cronograma relativo; desaparecen las 24 fallas.
+  - `21b9a8c` test: v5 fija `timezone = America/Bogota` (el CI corre en UTC).
+  - `892ad2f` test: la mora de v4 salta el trigger de la factura inmutable solo en esa línea (decisión del usuario).
+  - `10d1c29` ci: espera a PostgreSQL por TCP (el servidor temporal de la inicialización cortaba la carga).
+- 2026-12-04: `gh` ya tiene sesión (cuenta ivan-malaver). Con eso se leen los logs del CI: `gh run view <id> --log-failed`. Skill útil para vigilar el CI: `claude-mem:babysit`.

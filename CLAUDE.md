@@ -36,11 +36,13 @@ Inventario de skills: `.claude/SKILLS.md`. Cambios a estas reglas: anotar en la 
 - Frontend Angular 20 en `guayacan-erp/frontend`; `npm test` necesita `CHROME_BIN=C:/Program Files/Google/Chrome/Application/chrome.exe`.
 - openpyxl: instalar por sesión con `pip install --target <scratchpad>/pylib openpyxl` y `PYTHONPATH`.
 
-## Pendientes conocidos (no mezclar con otros casos)
-- `pruebas_reglas_v5.sql` falla en Nómina por fechas fijas en los datos de prueba: arreglar solo ese archivo.
-- CI nunca ha corrido: `.github/` está dentro de `guayacan-erp/`; hay que moverlo a la raíz con `working-directory: guayacan-erp`.
+## CI y baterías SQL
+- CI en GitHub Actions (`.github/` en la raíz). Después de cada push: `gh run watch`; si falla, `gh run view <id> --log-failed`.
+- Las baterías SQL deben pasar en UTC y en inglés, como en el CI. En local: `PGTZ=UTC PGOPTIONS="-c lc_messages=C"`, sobre una base nueva.
+- Datos de prueba sin fechas que choquen con `current_date`: fechas fijas o relativas, nunca mezcladas sobre los mismos datos.
 
 ## Bitácora de mejoras
 - 2026-12-04: primera versión, sacada del historial de casos ADO, VTA, PRO, AGD y PER.
 - 2026-12-04: añadida la sección "Cómo cambian estas reglas" (primero bitácora, luego aplicar; conflictos se preguntan). Pedido del usuario.
 - 2026-12-04: `.agents/` y `skills-lock.json` pasan a git para que el entorno sea reproducible.
+- 2026-12-04: resueltos los pendientes de Nómina y CI (CI en verde, run 47393856705). La sección "Pendientes conocidos" pasa a ser "CI y baterías SQL", con 3 reglas que salieron de los fallos de hoy: zona horaria, idioma de los mensajes y fechas que chocan.
