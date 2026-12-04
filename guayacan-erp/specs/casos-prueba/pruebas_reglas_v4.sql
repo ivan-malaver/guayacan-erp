@@ -222,7 +222,12 @@ insert into comercial.pedido_detalle (pedido_id, producto_id, cantidad, precio_p
 select pe.id, pp.producto_id, 10, pp.id, pp.precio_unitario, 10 * pp.precio_unitario
 from comercial.pedido pe, comercial.precio_producto pp join inventario.producto p on p.id = pp.producto_id and p.sku = 'HUE-AA-30' where pe.numero = 'PED-C2';
 select prueba.esperar_error($$select comercial.confirmar_pedido((select id from comercial.pedido where numero = 'PED-C2'))$$, 'Cupo de crédito insuficiente', 'Crédito: no pasa del cupo ($390.000 + $195.000 > $500.000)');
+-- Simula que pasó el tiempo: desde VTA-06 una factura emitida no se edita, así que se salta el trigger solo aquí
+reset role;
+set session_replication_role = replica;
 update comercial.factura set fecha_vencimiento = current_date - 5 where numero = 1;
+set session_replication_role = origin;
+set role guayacan_app;
 select comercial.actualizar_mora();
 select prueba.ok((select bloqueado_por_mora from terceros.cliente) and (select edad from comercial.v_cartera where factura = 'FE-1') = '1_30', 'Crédito: factura vencida hace 5 días = cartera de 1 a 30 días y cliente bloqueado');
 select prueba.esperar_error($$select comercial.confirmar_pedido((select id from comercial.pedido where numero = 'PED-C2'))$$, 'facturas vencidas', 'Crédito: cliente en mora no compra a crédito');
