@@ -51,4 +51,5 @@ Skill nueva propuesta por Claude: anotarla primero en la Bitácora y luego insta
   - `21b9a8c` test: v5 fija `timezone = America/Bogota` (el CI corre en UTC).
   - `892ad2f` test: la mora de v4 salta el trigger de la factura inmutable solo en esa línea (decisión del usuario).
   - `10d1c29` ci: espera a PostgreSQL por TCP (el servidor temporal de la inicialización cortaba la carga).
+- 2026-12-04: acciones del CI a versiones con Node 24 (Node 20 está retirado en GitHub): `checkout@v5`, `setup-python@v6`, `setup-node@v5`.
 - 2026-12-04: `gh` ya tiene sesión (cuenta ivan-malaver). Con eso se leen los logs del CI: `gh run view <id> --log-failed`. Skill útil para vigilar el CI: `claude-mem:babysit`.

@@ -25,7 +25,7 @@ jobs:
   reglas-base:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4   # descarga el código del repositorio
+      - uses: actions/checkout@v5   # descarga el código del repositorio
       - name: Construir PostgreSQL 18 con PostGIS y pgvector
         run: docker build -t guayacan-pg ./docker/postgres
       - name: Levantar PostgreSQL
@@ -69,8 +69,8 @@ jobs:
       run:
         working-directory: guayacan-erp/backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           cache: pip
@@ -97,8 +97,8 @@ jobs:
       run:
         working-directory: guayacan-erp/servicios/agentes
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: pip install -e .[dev]
@@ -111,8 +111,8 @@ jobs:
       run:
         working-directory: guayacan-erp/servicios/iot
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: pip install -e .[dev]
@@ -125,8 +125,8 @@ jobs:
       run:
         working-directory: guayacan-erp/frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       # Cambie a `npm ci` cuando suba package-lock.json (lo genera la primera instalación en su PC)
