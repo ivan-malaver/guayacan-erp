@@ -35,7 +35,9 @@ router.register('huellas-trazabilidad', views.HuellaTrazabilidadViewSet, basenam
 urlpatterns = [
     # --- Acciones de los casos de uso (responden 501 «por construir» hasta que se programen)
     # VTA-02 · Proponer y aprobar un cambio de precio: POST /api/v1/comercial/propuestas-precio/{id}/aprobar/
-    path('propuestas-precio/<int:id>/aprobar/', PorConstruir.as_view(caso_de_uso='VTA-02', metodo='POST'), name='vta-02-propuestas-precio-id-aprobar'),
+    path('propuestas-precio/<int:id>/aprobar/', views.AprobarPropuestaPrecio.as_view(), name='vta-02-propuestas-precio-id-aprobar'),
+    # VTA-02 3a · Rechazar con motivo: POST /api/v1/comercial/propuestas-precio/{id}/rechazar/
+    path('propuestas-precio/<int:id>/rechazar/', views.RechazarPropuestaPrecio.as_view(), name='vta-02-propuestas-precio-id-rechazar'),
     # VTA-03 · Tomar y confirmar un pedido: POST /api/v1/comercial/pedidos/{id}/confirmar/
     path('pedidos/<int:id>/confirmar/', views.ConfirmarPedido.as_view(), name='vta-03-pedidos-id-confirmar'),
     # VTA-03 5a · Cancelar un pedido antes de despachar: POST /api/v1/comercial/pedidos/{id}/cancelar/

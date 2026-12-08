@@ -36,6 +36,9 @@ app.conf.beat_schedule = {
     # Ventas: recuerda al cliente las facturas a crédito por vencer y las vencidas (VTA-08)
     'recordatorios-cartera': {'task': 'guayacan.tareas.por_finca', 'schedule': DIARIA,
                               'args': ('select comercial.recordar_vencimientos()',)},
+    # Ventas: las propuestas de precio que nadie decidió a tiempo quedan vencidas (VTA-02 3b)
+    'propuestas-vencidas': {'task': 'guayacan.tareas.por_finca', 'schedule': DIARIA, 'args': (
+        "update comercial.propuesta_precio set estado = 'vencida' where estado = 'pendiente' and vence_en < now()",)},
     # Ventas: crea en borrador los pedidos recurrentes del día (tiendas, hoteles)
     'pedidos-recurrentes': {'task': 'guayacan.tareas.por_finca', 'schedule': crontab(hour=4, minute=0),
                             'args': ('select comercial.generar_pedidos_recurrentes()',)},

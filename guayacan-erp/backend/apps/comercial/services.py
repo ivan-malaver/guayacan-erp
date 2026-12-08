@@ -54,24 +54,57 @@ def vta_01_gestionar_listas_precios_vigencia(*, usuario, **datos):
     raise NotImplementedError('VTA-01: por construir')
 
 
-def vta_02_proponer_aprobar_cambio_precio(*, usuario, **datos):
+def _decidir_propuesta(propuesta_id, usuario, estado, comentario):
+    """VTA-02: marca la decisión en la propuesta y en su solicitud de la bandeja (ia.solicitud_aprobacion).
+    Solo se decide una propuesta pendiente y sin vencer (3b). Llamar dentro de transaction.atomic()."""
+    propuesta = models.PropuestaPrecio.objects.select_for_update().filter(pk=propuesta_id).first()
+    if not propuesta:
+        raise NotFound(f'No hay propuesta {propuesta_id}')
+    if propuesta.estado != 'pendiente':
+        raise ValidationError({'estado': f'La propuesta ya está {propuesta.estado}'})
+    if propuesta.vence_en < timezone.now():
+        raise ValidationError({'estado': f'La propuesta venció el {timezone.localtime(propuesta.vence_en):%Y-%m-%d %H:%M}'})
+    propuesta.estado, propuesta.revisado_por_id, propuesta.revisado_en, propuesta.comentario_revision = (
+        estado, usuario.id, timezone.now(), comentario)
+    propuesta.save(update_fields=['estado', 'revisado_por', 'revisado_en', 'comentario_revision'])
+    with connection.cursor() as cur:
+        cur.execute("update ia.solicitud_aprobacion set estado = %s, resuelto_por = %s, resuelto_en = now(), motivo = %s "
+                    "where entidad = 'comercial.propuesta_precio' and entidad_id = %s and estado = 'pendiente'",
+                    ['ejecutada' if estado == 'aprobada' else estado, usuario.id, comentario, propuesta.id])
+    return propuesta
+
+
+def vta_02_proponer_aprobar_cambio_precio(*, usuario, propuesta_id, comentario=''):
     """VTA-02 · Proponer y aprobar un cambio de precio
 
     Actores: Administrador; secundarios: Analista de mercados (IA)
     Fase 1
     Tablas: comercial.propuesta_precio, ia.solicitud_aprobacion
-    Reglas en la base: comercial.aplicar_propuesta_precio()
-    Endpoints: POST /api/v1/comercial/propuestas-precio/{id}/aprobar/
+    Reglas en la base: comercial.aplicar_propuesta_precio() (cierra el precio vigente, crea el nuevo y publica
+    precio.aplicado; lo confirmado, reservado o facturado conserva su precio congelado en pedido_detalle)
+    Endpoints: POST /api/v1/comercial/propuestas-precio/{id}/aprobar/; .../{id}/rechazar/ (3a)
     Requerimientos: RF-09, RQ-23
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    El agente crea la propuesta pendiente (CRUD o herramienta proponer_precio); una persona la aprueba y la base
+    aplica el precio. Devuelve la propuesta aplicada.
     """
-    # Por construir. Pasos sugeridos para VTA-02:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: comercial.aplicar_propuesta_precio()
-    # 4. publicar('comercial.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('VTA-02: por construir')
+    with transaction.atomic():
+        propuesta = _decidir_propuesta(propuesta_id, usuario, 'aprobada', comentario or None)
+        with connection.cursor() as cur:
+            cur.execute('select comercial.aplicar_propuesta_precio(%s)', [propuesta.id])
+        propuesta.refresh_from_db()
+    return propuesta
+
+
+def rechazar_propuesta_precio(*, usuario, propuesta_id, motivo):
+    """VTA-02 3a · Rechazo con motivo: el evento comercial.propuesta_precio_rechazada lleva el motivo al agente para
+    que mejore sus propuestas. Devuelve la propuesta rechazada."""
+    with transaction.atomic():
+        propuesta = _decidir_propuesta(propuesta_id, usuario, 'rechazada', motivo)
+        publicar('comercial.propuesta_precio_rechazada', 'comercial.propuesta_precio', propuesta.id,
+                 {'motivo': motivo, 'agente_id': propuesta.agente_id, 'producto_id': propuesta.producto_id,
+                  'precio_propuesto': str(propuesta.precio_propuesto)})
+    return propuesta
 
 
 def crear_pedido(*, usuario, **datos):

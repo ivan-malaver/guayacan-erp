@@ -24,9 +24,91 @@ def test_vta_01_gestionar_listas_precios_vigencia_flujo_principal():
     """VTA-01 · Gestionar listas y precios con vigencia"""
 
 
-@pytest.mark.skip(reason='VTA-02: por construir')
-def test_vta_02_proponer_aprobar_cambio_precio_flujo_principal():
-    """VTA-02 · Proponer y aprobar un cambio de precio"""
+@pytest.fixture
+def vta_02(en_finca):
+    """Una propuesta pendiente del Analista de mercados para HUE-AA-30 en la lista PUBLICO (+10 %), con su solicitud
+    en la bandeja, y un administrador con la API. Devuelve (api, propuesta_id, solicitud_id, precio_id, precio)."""
+    usuario_id, predio_id = _fila('select u.id, f.predio_id from nucleo.usuario u cross join lateral nucleo.predios_del_usuario(u.id) f '
+                                  'order by 2, 1 limit 1')
+    en_finca(predio=predio_id, usuario=usuario_id)
+    producto, lista, precio_id, precio = _fila(
+        "select p.id, l.id, pp.id, pp.precio_unitario from inventario.producto p join comercial.precio_producto pp "
+        "on pp.producto_id = p.id and pp.vigente_hasta is null join comercial.lista_precios l "
+        "on l.id = pp.lista_precios_id and l.codigo = 'PUBLICO' where p.sku = 'HUE-AA-30'")
+    agente = _fila("select id from ia.agente where codigo = 'analista_mercados'")[0]
+    nuevo = (precio * Decimal('1.10')).quantize(Decimal('0.01'))
+    propuesta = _fila("insert into comercial.propuesta_precio (producto_id, lista_precios_id, precio_actual, precio_propuesto, "
+                      "variacion_pct, justificacion, evidencia, agente_id, vence_en) values (%s, %s, %s, %s, 10, "
+                      "'Subió el maíz', '[{\"fuente\": \"SIPSA\"}]', %s, now() + interval '72 hours') returning id",
+                      producto, lista, precio, nuevo, agente)[0]
+    solicitud = _fila("insert into ia.solicitud_aprobacion (agente_id, herramienta_id, entidad, entidad_id, resumen, carga, vence_en) "
+                      "select %s, id, 'comercial.propuesta_precio', %s, 'Subir HUE-AA-30 10 %%', '{}', now() + interval '72 hours' "
+                      "from ia.herramienta where codigo = 'proponer_precio' returning id", agente, propuesta)[0]
+    return _api('administrador', 'admin-vta02@prueba.local', predio_id), propuesta, solicitud, precio_id, nuevo
+
+
+def _estado_solicitud(solicitud):
+    return _fila('select estado, resuelto_por is not null, motivo from ia.solicitud_aprobacion where id = %s', solicitud)
+
+
+def test_vta_02_proponer_aprobar_cambio_precio_flujo_principal(vta_02):
+    """VTA-02 · El administrador aprueba la propuesta: la base cierra el precio vigente, crea el nuevo y publica
+    precio.aplicado; la solicitud de la bandeja queda ejecutada."""
+    admin, propuesta, solicitud, precio_id, nuevo = vta_02
+    r = admin.post(f'/api/v1/comercial/propuestas-precio/{propuesta}/aprobar/', {'comentario': 'De acuerdo'}, format='json')
+    assert (r.status_code, r.data['estado'], r.data['revisado_por'] is not None, r.data['aplicada_en'] is not None) == \
+        (200, 'aplicada', True, True), r.data
+    assert _fila('select vigente_hasta is not null from comercial.precio_producto where id = %s', precio_id)[0]
+    assert _fila('select precio_unitario from comercial.precio_producto where propuesta_precio_id = %s and vigente_hasta is null',
+                 propuesta)[0] == nuevo
+    assert _estado_solicitud(solicitud) == ('ejecutada', True, 'De acuerdo')
+    assert _fila("select count(*) from nucleo.evento_salida where tipo_evento = 'precio.aplicado' and carga->>'precio' = %s",
+                 str(nuevo))[0] == 1
+
+
+def test_vta_02_rechazo_con_motivo(vta_02):
+    """3a: el rechazo exige motivo; el precio no cambia y el motivo le llega al agente por el evento."""
+    admin, propuesta, solicitud, precio_id, _ = vta_02
+    assert admin.post(f'/api/v1/comercial/propuestas-precio/{propuesta}/rechazar/', {}, format='json').status_code == 400
+    r = admin.post(f'/api/v1/comercial/propuestas-precio/{propuesta}/rechazar/', {'motivo': 'El mercado bajó'}, format='json')
+    assert (r.status_code, r.data['estado'], r.data['comentario_revision']) == (200, 'rechazada', 'El mercado bajó'), r.data
+    assert _fila('select vigente_hasta is null from comercial.precio_producto where id = %s', precio_id)[0]
+    assert _estado_solicitud(solicitud) == ('rechazada', True, 'El mercado bajó')
+    assert _fila("select carga->>'motivo' from nucleo.evento_salida where tipo_evento = 'comercial.propuesta_precio_rechazada' "
+                 "and entidad_id = %s", propuesta)[0] == 'El mercado bajó'
+
+
+def test_vta_02_vencida(vta_02):
+    """3b: pasada su fecha no se decide; la tarea diaria (config/celery.py) la marca vencida."""
+    admin, propuesta, _, precio_id, _ = vta_02
+    _fila("update comercial.propuesta_precio set vence_en = now() - interval '1 hour' where id = %s returning id", propuesta)
+    r = admin.post(f'/api/v1/comercial/propuestas-precio/{propuesta}/aprobar/')
+    assert r.status_code == 400 and 'venció' in str(r.data['estado']), r.data
+    assert _fila('select vigente_hasta is null from comercial.precio_producto where id = %s', precio_id)[0]
+    from config.celery import app
+    with connection.cursor() as cur:
+        cur.execute(app.conf.beat_schedule['propuestas-vencidas']['args'][0])
+    assert _fila('select estado from comercial.propuesta_precio where id = %s', propuesta)[0] == 'vencida'
+
+
+def test_vta_02_estado_invalido_y_patch(vta_02):
+    """Lo decidido no se vuelve a decidir, y la decisión no entra por PATCH del CRUD."""
+    admin, propuesta, _, _, _ = vta_02
+    r = admin.patch(f'/api/v1/comercial/propuestas-precio/{propuesta}/', {'estado': 'aplicada'}, format='json')
+    assert r.status_code == 200 and r.data['estado'] == 'pendiente', r.data
+    assert admin.post(f'/api/v1/comercial/propuestas-precio/{propuesta}/rechazar/', {'motivo': 'No'}, format='json').status_code == 200
+    r = admin.post(f'/api/v1/comercial/propuestas-precio/{propuesta}/aprobar/')
+    assert r.status_code == 400 and 'ya está rechazada' in str(r.data['estado']), r.data
+    assert admin.post('/api/v1/comercial/propuestas-precio/999999999/aprobar/').status_code == 404
+
+
+def test_vta_02_decide_quien_tiene_el_permiso(vta_02):
+    """Solo el administrador decide; el vendedor recibe 403."""
+    _, propuesta, _, _, _ = vta_02
+    predio = _fila('select predio_id from comercial.propuesta_precio where id = %s', propuesta)[0]
+    vendedor = _api('vendedor', 'vendedor-vta02@prueba.local', predio)
+    assert vendedor.post(f'/api/v1/comercial/propuestas-precio/{propuesta}/aprobar/').status_code == 403
+    assert vendedor.post(f'/api/v1/comercial/propuestas-precio/{propuesta}/rechazar/', {'motivo': 'x'}, format='json').status_code == 403
 
 
 def _fila(sql, *params):

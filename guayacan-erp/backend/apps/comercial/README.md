@@ -7,7 +7,7 @@ Precios con vigencia, propuestas de precio, pedidos, facturas, pagos y entregas.
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
 | VTA-01 | Gestionar listas y precios con vigencia | 1 | Administrador | CRUD |
-| VTA-02 | Proponer y aprobar un cambio de precio | 1 | Administrador | `POST /api/v1/comercial/propuestas-precio/{id}/aprobar/` |
+| VTA-02 | Proponer y aprobar un cambio de precio | 1 | Administrador | `POST /api/v1/comercial/propuestas-precio/{id}/aprobar/` {comentario?} (la base aplica el precio)<br>`POST /api/v1/comercial/propuestas-precio/{id}/rechazar/` {motivo} (evento `comercial.propuesta_precio_rechazada`)<br>permiso `comercial.aprobar_precio` (migración 026); tarea diaria `propuestas-vencidas` |
 | VTA-03 | Tomar y confirmar un pedido | 1 | Vendedor, Cliente | CRUD de pedidos y `/pedidos/{id}/lineas/` (borrador, precio vigente)<br>`POST /api/v1/comercial/pedidos/{id}/confirmar/`<br>`POST /api/v1/comercial/pedidos/{id}/cancelar/` |
 | VTA-04 | Vender en la finca o en la feria sin conexión | 2 | Vendedor | CRUD |
 | VTA-05 | Despachar y entregar un pedido | 1 | Operario de campo, Vendedor | `POST /api/v1/comercial/pedidos/{id}/despachar/` (lotes escaneados)<br>`POST /api/v1/comercial/entregas/{id}/estado/` (en ruta, entregada, fallida) |
@@ -68,6 +68,8 @@ Precios con vigencia, propuestas de precio, pedidos, facturas, pagos y entregas.
 - **VTA-06 → FIN-02: comprobante contable.** Se publica `comercial.factura_emitida`; FIN-02 ya contabiliza, pero
   generar el comprobante desde la factura sigue pendiente (ver README de finanzas).
 - **VTA-06 3a: nota crédito.** Una factura aceptada no se anula todavía: falta la nota crédito.
+- **VTA-02: tope de variación.** El parámetro `variacion_maxima_precio` (15 %) no se valida al crear la propuesta;
+  le toca a la herramienta `proponer_precio` del agente (IA-02).
 
 | Archivo | Qué hace |
 | --- | --- |

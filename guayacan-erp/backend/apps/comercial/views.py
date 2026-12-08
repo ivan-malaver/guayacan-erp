@@ -50,6 +50,29 @@ class PropuestaPrecioViewSet(VistaModelo):
     serializer_class = serializers.PropuestaPrecioSerializer
 
 
+class AprobarPropuestaPrecio(APIView):
+    """VTA-02 · POST /api/v1/comercial/propuestas-precio/{id}/aprobar/ {comentario?}: la base aplica el precio nuevo."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('comercial.aprobar_precio')]  # la IA propone, una persona decide
+
+    def post(self, request, id):
+        propuesta = services.vta_02_proponer_aprobar_cambio_precio(usuario=request.user, propuesta_id=id,
+                                                                   comentario=request.data.get('comentario', ''))
+        return Response(serializers.PropuestaPrecioSerializer(propuesta).data)
+
+
+class RechazarPropuestaPrecio(APIView):
+    """VTA-02 3a · POST /api/v1/comercial/propuestas-precio/{id}/rechazar/ {motivo}: el motivo le llega al agente."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('comercial.aprobar_precio')]
+
+    def post(self, request, id):
+        datos = serializers.ReversoSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        propuesta = services.rechazar_propuesta_precio(usuario=request.user, propuesta_id=id, **datos.validated_data)
+        return Response(serializers.PropuestaPrecioSerializer(propuesta).data)
+
+
 # CRUD de comercial.pedido en /api/v1/comercial/pedidos/
 class PedidoViewSet(VistaModelo):
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
