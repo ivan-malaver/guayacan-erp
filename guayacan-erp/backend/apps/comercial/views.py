@@ -26,17 +26,20 @@ from guayacan.vistas import VistaModelo
 from . import models, serializers, services
 
 
-class GestionaPrecios:
-    """VTA-01: todos consultan listas y precios; crear o cambiar exige comercial.gestionar_precios (una persona)."""
+class EscribeConPermiso:
+    """Todos consultan; crear o cambiar exige permiso_escritura y una persona (VTA-01 precios, VTA-12 retiros)."""
+
+    permiso_escritura = None
 
     def get_permissions(self):
         if self.request.method in SAFE_METHODS:
             return super().get_permissions()
-        return [IsAuthenticated(), SoloPersonas(), requiere('comercial.gestionar_precios')()]
+        return [IsAuthenticated(), SoloPersonas(), requiere(self.permiso_escritura)()]
 
 
 # CRUD de comercial.lista_precios en /api/v1/comercial/listas-precios/
-class ListaPreciosViewSet(GestionaPrecios, VistaModelo):
+class ListaPreciosViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'comercial.gestionar_precios'
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.ListaPrecios.objects.all()
     # Cómo se convierten y validan los datos
@@ -44,7 +47,8 @@ class ListaPreciosViewSet(GestionaPrecios, VistaModelo):
 
 
 # CRUD de comercial.precio_producto en /api/v1/comercial/precios-producto/
-class PrecioProductoViewSet(GestionaPrecios, VistaModelo):
+class PrecioProductoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'comercial.gestionar_precios'
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.PrecioProducto.objects.all()
     # Cómo se convierten y validan los datos
@@ -246,19 +250,43 @@ class ReservaLoteViewSet(VistaModelo):
 
 
 # CRUD de comercial.retiro_lote en /api/v1/comercial/retiros-lote/
-class RetiroLoteViewSet(VistaModelo):
+class RetiroLoteViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'comercial.retirar_lote'
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.RetiroLote.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.RetiroLoteSerializer
 
+    def perform_create(self, serializer):  # VTA-12: comercial.abrir_retiro() bloquea el lote y crea los avisos
+        serializer.instance = services.vta_12_retirar_lote_mercado(usuario=self.request.user, **serializer.validated_data)
+
+    def perform_update(self, serializer):
+        raise ValidationError({'estado': 'Un retiro no se edita: registre los avisos en /retiros-lote/{id}/avisos/ y ciérrelo con /cerrar/'})
+
+
+class CerrarRetiro(APIView):
+    """VTA-12 paso 4 · POST /api/v1/comercial/retiros-lote/{id}/cerrar/: con todos los clientes avisados."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('comercial.retirar_lote')]
+
+    def post(self, request, id):
+        return Response(serializers.RetiroLoteSerializer(services.cerrar_retiro(usuario=request.user, retiro_id=id)).data)
+
 
 # CRUD de comercial.retiro_aviso en /api/v1/comercial/retiros-aviso/
-class RetiroAvisoViewSet(VistaModelo):
+class RetiroAvisoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'comercial.retirar_lote'
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.RetiroAviso.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.RetiroAvisoSerializer
+
+    def perform_create(self, serializer):
+        raise ValidationError({'retiro_lote': 'Los avisos los crea el retiro, uno por cliente que recibió el lote'})
+
+    def perform_update(self, serializer):  # VTA-12 3a y 4: aviso a mano y lo devuelto
+        serializer.instance = services.registrar_aviso_retiro(usuario=self.request.user, aviso=serializer.instance,
+                                                              **serializer.validated_data)
 
 
 # CRUD de comercial.pedido_recurrente en /api/v1/comercial/pedidos-recurrente/

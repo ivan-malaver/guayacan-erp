@@ -17,7 +17,7 @@ Precios con vigencia, propuestas de precio, pedidos, facturas, pagos y entregas.
 | VTA-09 | Generar pedidos recurrentes | 2 · `pedidos_recurrentes` | Tareas programadas, Vendedor | CRUD |
 | VTA-10 | Registrar una permuta | 2 · `permuta` | Contador | CRUD |
 | VTA-11 | Consultar la trazabilidad de un lote | 1 | Cliente, Administrador | `GET /api/v1/publico/trazabilidad/{codigo}/` |
-| VTA-12 | Retirar un lote del mercado | 1 | Administrador | CRUD |
+| VTA-12 | Retirar un lote del mercado | 1 | Administrador | `POST /api/v1/comercial/retiros-lote/` {lote_inventario, motivo} (`comercial.abrir_retiro()` bloquea y crea un aviso por cliente; evento `comercial.aviso_retiro` por cliente)<br>`PATCH /api/v1/comercial/retiros-lote/{id}/avisos/{aviso}/` {medio_aviso, cantidad_devuelta} (3a aviso a mano; con todos avisados: `clientes_avisados`)<br>`POST /api/v1/comercial/retiros-lote/{id}/cerrar/` (evento `comercial.retiro_cerrado`)<br>escribir exige `comercial.retirar_lote` (migración 028) |
 
 ## Tablas
 
@@ -70,6 +70,9 @@ Precios con vigencia, propuestas de precio, pedidos, facturas, pagos y entregas.
 - **VTA-06 3a: nota crédito.** Una factura aceptada no se anula todavía: falta la nota crédito.
 - **VTA-02: tope de variación.** El parámetro `variacion_maxima_precio` (15 %) no se valida al crear la propuesta;
   le toca a la herramienta `proponer_precio` del agente (IA-02).
+- **VTA-12 paso 3: envío del aviso.** Se publica `comercial.aviso_retiro` por cliente, pero todavía nadie lo envía por
+  correo o WhatsApp (integración pendiente): el vendedor avisa y lo registra a mano (3a). El destino del lote bloqueado
+  (liberar o descartar) se decide en inventario.
 
 | Archivo | Qué hace |
 | --- | --- |

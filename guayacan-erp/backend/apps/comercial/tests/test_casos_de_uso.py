@@ -772,6 +772,73 @@ def test_vta_11_consultar_trazabilidad_lote_flujo_principal():
     """VTA-11 · Consultar la trazabilidad de un lote"""
 
 
-@pytest.mark.skip(reason='VTA-12: por construir')
-def test_vta_12_retirar_lote_mercado_flujo_principal():
-    """VTA-12 · Retirar un lote del mercado"""
+@pytest.fixture
+def vta_12(vta_05):
+    """El pedido de VTA-05 despachado (50 huevos de PRB-HUE-A al cliente) y un administrador con la API.
+    Devuelve (admin, lote PRB-HUE-A, predio_id)."""
+    vendedor, pedido, lotes, predio_id = vta_05
+    assert _despachar(vendedor, pedido).status_code == 200
+    return _api('administrador', 'admin-vta12@prueba.local', predio_id), lotes['PRB-HUE-A'], predio_id
+
+
+def _retirar(api, lote, motivo='Sospecha de salmonela'):
+    return api.post('/api/v1/comercial/retiros-lote/', {'lote_inventario': lote, 'motivo': motivo}, format='json')
+
+
+def test_vta_12_retirar_lote_mercado_flujo_principal(vta_12):
+    """VTA-12 · El administrador abre el retiro: la base bloquea el lote y crea un aviso por cliente con lo recibido; sale
+    un aviso de servicio por cliente. Se registra el aviso y lo devuelto, el retiro pasa a clientes_avisados y se cierra."""
+    admin, lote, _ = vta_12
+    r = _retirar(admin, lote)
+    assert (r.status_code, r.data['estado'], r.data['abierto_por'] is not None) == (201, 'abierto', True), r.data
+    retiro = r.data['id']
+    assert _fila("select count(*) from inventario.bloqueo_lote where lote_inventario_id = %s and motivo = 'retiro' "
+                 "and decision = 'pendiente'", lote)[0] == 1
+    avisos = admin.get(f'/api/v1/comercial/retiros-lote/{retiro}/avisos/').data['results']
+    assert [Decimal(a['cantidad']) for a in avisos] == [50], avisos
+    aviso = avisos[0]['id']
+    assert _fila("select carga->>'tipo_mensaje' from nucleo.evento_salida where tipo_evento = 'comercial.aviso_retiro' "
+                 "and entidad_id = %s", aviso)[0] == 'servicio'
+    r = admin.patch(f'/api/v1/comercial/retiros-lote/{retiro}/avisos/{aviso}/', {'medio_aviso': 'llamada', 'cantidad_devuelta': '20'},
+                    format='json')
+    assert (r.status_code, r.data['avisado_en'] is not None) == (200, True), r.data
+    assert admin.get(f'/api/v1/comercial/retiros-lote/{retiro}/').data['estado'] == 'clientes_avisados'
+    r = admin.post(f'/api/v1/comercial/retiros-lote/{retiro}/cerrar/')
+    assert (r.status_code, r.data['estado'], r.data['cerrado_en'] is not None) == (200, 'cerrado', True), r.data
+    assert _fila("select carga->>'devuelto' from nucleo.evento_salida where tipo_evento = 'comercial.retiro_cerrado' "
+                 "and entidad_id = %s", retiro)[0] == '20.00'
+
+
+def test_vta_12_alternos_y_estado_invalido(vta_12):
+    """No se cierra con clientes sin avisar, no se abren dos retiros del mismo lote, no se devuelve más de lo recibido,
+    el retiro y sus avisos no se crean ni editan por el CRUD y lo cerrado no cambia."""
+    admin, lote, _ = vta_12
+    retiro = _retirar(admin, lote).data['id']
+    r = admin.post(f'/api/v1/comercial/retiros-lote/{retiro}/cerrar/')
+    assert r.status_code == 400 and 'Faltan 1 clientes' in str(r.data['estado']), r.data
+    r = _retirar(admin, lote)
+    assert r.status_code == 400 and 'ya tiene un retiro abierto' in str(r.data['lote_inventario']), r.data
+    aviso = admin.get(f'/api/v1/comercial/retiros-lote/{retiro}/avisos/').data['results'][0]['id']
+    url = f'/api/v1/comercial/retiros-lote/{retiro}/avisos/{aviso}/'
+    assert admin.patch(url, {'medio_aviso': 'visita', 'cantidad_devuelta': '51'}, format='json').status_code == 400
+    assert admin.patch(f'/api/v1/comercial/retiros-lote/{retiro}/', {'motivo': 'Otro'}, format='json').status_code == 400
+    assert admin.post('/api/v1/comercial/retiros-aviso/', {'medio_aviso': 'correo'}, format='json').status_code == 400
+    assert admin.patch(url, {'medio_aviso': 'visita'}, format='json').status_code == 200
+    assert admin.post(f'/api/v1/comercial/retiros-lote/{retiro}/cerrar/').status_code == 200
+    r = admin.patch(url, {'cantidad_devuelta': '5'}, format='json')
+    assert r.status_code == 400 and 'ya está cerrado' in str(r.data['estado']), r.data
+    assert admin.post(f'/api/v1/comercial/retiros-lote/{retiro}/cerrar/').status_code == 400
+    assert admin.post('/api/v1/comercial/retiros-lote/999999999/cerrar/').status_code == 404
+
+
+def test_vta_12_retira_quien_tiene_el_permiso(vta_12):
+    """El vendedor consulta los retiros pero no abre, avisa ni cierra (403)."""
+    admin, lote, predio = vta_12
+    retiro = _retirar(admin, lote).data['id']
+    vendedor = _api('vendedor', 'vendedor-vta12@prueba.local', predio)
+    assert vendedor.get('/api/v1/comercial/retiros-lote/').status_code == 200
+    assert _retirar(vendedor, lote).status_code == 403
+    assert vendedor.post(f'/api/v1/comercial/retiros-lote/{retiro}/cerrar/').status_code == 403
+    aviso = admin.get(f'/api/v1/comercial/retiros-lote/{retiro}/avisos/').data['results'][0]['id']
+    assert vendedor.patch(f'/api/v1/comercial/retiros-lote/{retiro}/avisos/{aviso}/', {'medio_aviso': 'llamada'},
+                          format='json').status_code == 403

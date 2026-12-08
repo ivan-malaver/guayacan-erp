@@ -127,7 +127,8 @@ class RetiroLoteSerializer(serializers.ModelSerializer):
     class Meta:
         model = models.RetiroLote  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # VTA-12: se abre con lote y motivo; el resto lo ponen comercial.abrir_retiro() y /cerrar/
+        read_only_fields = SOLO_LECTURA + ('estado', 'abierto_por', 'cerrado_en')
 
 
 # comercial.retiro_aviso <-> JSON en /api/v1/comercial/retiros-aviso/
@@ -135,7 +136,8 @@ class RetiroAvisoSerializer(serializers.ModelSerializer):
     class Meta:
         model = models.RetiroAviso  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # VTA-12: cliente, pedido y cantidad los pone comercial.abrir_retiro(); se registran el aviso y lo devuelto
+        read_only_fields = SOLO_LECTURA + ('retiro_lote', 'cliente', 'pedido', 'cantidad')
 
 
 # comercial.pedido_recurrente <-> JSON en /api/v1/comercial/pedidos-recurrente/

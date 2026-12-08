@@ -541,21 +541,72 @@ def vta_11_consultar_trazabilidad_lote(*, usuario, **datos):
     raise NotImplementedError('VTA-11: por construir')
 
 
-def vta_12_retirar_lote_mercado(*, usuario, **datos):
+def vta_12_retirar_lote_mercado(*, usuario, lote_inventario, motivo):
     """VTA-12 · Retirar un lote del mercado
 
     Actores: Administrador; secundarios: Correo y SMS, Canales de mensajería
     Fase 1
     Tablas: comercial.retiro_lote, comercial.retiro_aviso, inventario.bloqueo_lote
-    Reglas en la base: comercial.abrir_retiro()
-    Endpoints: CRUD de sus tablas
+    Reglas en la base: comercial.abrir_retiro() (bloquea el lote, crea un aviso por cliente que lo recibió despachado,
+    registra la huella y publica lote.retirado)
+    Endpoints: POST /api/v1/comercial/retiros-lote/; PATCH /api/v1/comercial/retiros-lote/{id}/avisos/{aviso}/;
+    POST /api/v1/comercial/retiros-lote/{id}/cerrar/
     Requerimientos: RF-06, RQ-27
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Paso 3: un evento comercial.aviso_retiro por cliente (mensaje de servicio, no de mercadeo) para el canal del cliente.
+    Devuelve el retiro abierto.
     """
-    # Por construir. Pasos sugeridos para VTA-12:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: comercial.abrir_retiro()
-    # 4. publicar('comercial.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('VTA-12: por construir')
+    # shortcut: el envío por correo o WhatsApp lo hará quien escuche comercial.aviso_retiro (integración pendiente);
+    # mientras tanto el vendedor avisa y lo registra a mano (3a). Marcar avisado_en desde el canal cuando exista.
+    with transaction.atomic():
+        if models.RetiroLote.objects.filter(lote_inventario=lote_inventario).exclude(estado='cerrado').exists():
+            raise ValidationError({'lote_inventario': f'El lote {lote_inventario.codigo_lote} ya tiene un retiro abierto'})
+        with connection.cursor() as cur:
+            cur.execute('select comercial.abrir_retiro(%s, %s)', [lote_inventario.id, motivo])
+            retiro = models.RetiroLote.objects.get(pk=cur.fetchone()[0])
+        for aviso in models.RetiroAviso.objects.filter(retiro_lote=retiro):
+            publicar('comercial.aviso_retiro', 'comercial.retiro_aviso', aviso.id,
+                     {'cliente_id': aviso.cliente_id, 'pedido_id': aviso.pedido_id, 'cantidad': aviso.cantidad,
+                      'lote': lote_inventario.codigo_lote, 'motivo': motivo, 'tipo_mensaje': 'servicio'})
+    return retiro
+
+
+def registrar_aviso_retiro(*, usuario, aviso, **datos):
+    """VTA-12 3a y 4 · Registra cómo se avisó al cliente (medio_aviso; avisado_en es ahora si no llega) y cuánto
+    devolvió. Con todos avisados el retiro pasa a clientes_avisados. Un retiro cerrado no cambia. Devuelve el aviso."""
+    with transaction.atomic():
+        retiro = models.RetiroLote.objects.select_for_update().get(pk=aviso.retiro_lote_id)
+        if retiro.estado == 'cerrado':
+            raise ValidationError({'estado': 'El retiro ya está cerrado'})
+        for campo, valor in datos.items():
+            setattr(aviso, campo, valor)
+        if not 0 <= aviso.cantidad_devuelta <= aviso.cantidad:
+            raise ValidationError({'cantidad_devuelta': f'Debe estar entre 0 y lo recibido ({aviso.cantidad})'})
+        if aviso.medio_aviso and not aviso.avisado_en:
+            aviso.avisado_en = timezone.now()
+        aviso.save()
+        if retiro.estado == 'abierto' and not models.RetiroAviso.objects.filter(retiro_lote=retiro, avisado_en__isnull=True).exists():
+            retiro.estado = 'clientes_avisados'
+            retiro.save(update_fields=['estado'])
+    return aviso
+
+
+def cerrar_retiro(*, usuario, retiro_id):
+    """VTA-12 paso 4 · Cierra el retiro cuando ya se avisó a todos; publica comercial.retiro_cerrado con lo recibido y
+    lo devuelto. El bloqueo del lote sigue: su destino (liberar o descartar) se decide en inventario. Devuelve el retiro."""
+    with transaction.atomic():
+        retiro = models.RetiroLote.objects.select_for_update().filter(pk=retiro_id).first()
+        if not retiro:
+            raise NotFound(f'No hay retiro {retiro_id}')
+        if retiro.estado == 'cerrado':
+            raise ValidationError({'estado': 'El retiro ya está cerrado'})
+        avisos = models.RetiroAviso.objects.filter(retiro_lote=retiro)
+        faltan = avisos.filter(avisado_en__isnull=True).count()
+        if faltan:
+            raise ValidationError({'estado': f'Faltan {faltan} clientes por avisar'})
+        retiro.estado, retiro.cerrado_en = 'cerrado', timezone.now()
+        retiro.save(update_fields=['estado', 'cerrado_en'])
+        publicar('comercial.retiro_cerrado', 'comercial.retiro_lote', retiro.id,
+                 {'lote_id': retiro.lote_inventario_id, 'recibido': sum(a.cantidad for a in avisos),
+                  'devuelto': sum(a.cantidad_devuelta for a in avisos)})
+    return retiro

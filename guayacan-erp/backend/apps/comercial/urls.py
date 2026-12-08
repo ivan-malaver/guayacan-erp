@@ -54,9 +54,14 @@ urlpatterns = [
     path('pagos/<int:id>/reversar/', views.ReversarPago.as_view(), name='vta-07-pagos-id-reversar'),
     # VTA-08 · Vender a crédito y controlar la cartera: GET /api/v1/comercial/cartera/
     path('cartera/', views.Cartera.as_view(), name='vta-08-cartera'),
+    # VTA-12 paso 4 · Cerrar el retiro con todos los clientes avisados: POST /api/v1/comercial/retiros-lote/{id}/cerrar/
+    path('retiros-lote/<int:id>/cerrar/', views.CerrarRetiro.as_view(), name='vta-12-retiros-lote-id-cerrar'),
     # --- Rutas anidadas: los hijos de un registro; el padre llega en la ruta y se fija al crear
     path('pedidos/<int:padre>/lineas/', views.PedidoDetalleViewSet.as_view({'get': 'list', 'post': 'create'}, campo_padre='pedido'), name='comercial-lineas-lista'),
     path('pedidos/<int:padre>/lineas/<int:pk>/', views.PedidoDetalleViewSet.as_view({'get': 'retrieve', 'put': 'update', 'patch': 'partial_update'}, campo_padre='pedido'), name='comercial-lineas-detalle'),
+    # VTA-12 3a y 4 · Aviso a mano y lo devuelto: PATCH /api/v1/comercial/retiros-lote/{id}/avisos/{aviso}/
+    path('retiros-lote/<int:padre>/avisos/', views.RetiroAvisoViewSet.as_view({'get': 'list'}, campo_padre='retiro_lote'), name='comercial-avisos-lista'),
+    path('retiros-lote/<int:padre>/avisos/<int:pk>/', views.RetiroAvisoViewSet.as_view({'get': 'retrieve', 'patch': 'partial_update'}, campo_padre='retiro_lote'), name='comercial-avisos-detalle'),
     # --- CRUD de las tablas (al final, para que las acciones de arriba tengan prioridad)
     path('', include(router.urls)),
 ]
