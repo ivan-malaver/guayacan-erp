@@ -347,6 +347,10 @@ begin
     perform nucleo.exigir_persona('contabilizar comprobantes');  -- FIN-02: el asistente contable propone, una persona contabiliza
     new.contabilizado_en := now(); new.aprobado_por := coalesce(new.aprobado_por, nucleo.usuario_actual());
   end if;
+  if new.estado = 'anulado' and (tg_op = 'INSERT' or old.estado <> 'anulado') then  -- FIN-03: borrador o contabilizado
+    perform nucleo.exigir_persona('anular comprobantes');
+    if nullif(btrim(new.motivo_anulacion), '') is null then raise exception 'Indique el motivo para anular el comprobante %', new.numero; end if;
+  end if;
   return new;
 end $$;
 create trigger tg_comprobante_proteger before insert or update or delete on finanzas.comprobante for each row execute function finanzas.proteger_comprobante();

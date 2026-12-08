@@ -40,6 +40,11 @@ class ComprobanteSerializer(serializers.ModelSerializer):
         read_only_fields = SOLO_LECTURA + ('estado', 'aprobado_por', 'contabilizado_en', 'motivo_anulacion')
 
 
+class AnulacionSerializer(serializers.Serializer):
+    """FIN-03: por qué se anula el comprobante (queda en la historia)."""
+    motivo = serializers.CharField()
+
+
 # finanzas.movimiento_contable <-> JSON en /api/v1/finanzas/comprobantes/{id}/movimientos/
 class MovimientoContableSerializer(serializers.ModelSerializer):
     class Meta:

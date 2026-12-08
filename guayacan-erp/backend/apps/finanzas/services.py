@@ -73,24 +73,33 @@ def fin_02_contabilizar_comprobante(*, usuario, comprobante_id):
     return comprobante
 
 
-def fin_03_anular_comprobante_registrar_nota(*, usuario, **datos):
+def fin_03_anular_comprobante_registrar_nota(*, usuario, comprobante_id, motivo):
     """FIN-03 · Anular un comprobante o registrar una nota
 
     Actores: Contador
     Fase 1
     Tablas: finanzas.comprobante
-    Reglas en la base: finanzas.proteger_comprobante()
-    Endpoints: CRUD de sus tablas
+    Reglas en la base: finanzas.proteger_comprobante() (motivo obligatorio, periodo abierto, solo una persona anula,
+    migración 022)
+    Endpoints: POST /api/v1/finanzas/comprobantes/{id}/anular/ {motivo}
     Requerimientos: RNF-13
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Anula un comprobante contabilizado, o descarta un borrador, sin borrar la historia. La nota contable que corrige no
+    pasa por aquí: es un comprobante nota_contable (origen_tabla 'finanzas.comprobante', origen_id el corregido) que se
+    arma por el CRUD y se contabiliza con FIN-02. Devuelve el comprobante anulado.
     """
-    # Por construir. Pasos sugeridos para FIN-03:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: finanzas.proteger_comprobante()
-    # 4. publicar('finanzas.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('FIN-03: por construir')
+    with transaction.atomic():
+        comprobante = models.Comprobante.objects.select_for_update().filter(pk=comprobante_id).first()
+        if not comprobante:
+            raise NotFound(f'No hay comprobante {comprobante_id}')
+        if comprobante.estado == 'anulado':  # sin esto anular otra vez repetiría el evento
+            raise ValidationError({'estado': 'El comprobante ya está anulado'})
+        estaba = comprobante.estado
+        comprobante.estado, comprobante.motivo_anulacion = 'anulado', motivo
+        comprobante.save(update_fields=['estado', 'motivo_anulacion'])
+        publicar('finanzas.comprobante_anulado', 'finanzas.comprobante', comprobante.id,
+                 {'tipo': comprobante.tipo, 'numero': comprobante.numero, 'estaba': estaba, 'motivo': motivo})
+    return comprobante
 
 
 def fin_04_cerrar_periodo_contable(*, usuario, **datos):

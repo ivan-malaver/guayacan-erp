@@ -8,7 +8,7 @@ Plan de cuentas (PUC), centros de costo, comprobantes y movimientos contables.
 | --- | --- | --- | --- | --- |
 | FIN-01 | Configurar el plan de cuentas y los centros de costo | 1 | Contador | CRUD |
 | FIN-02 | Contabilizar un comprobante | 1 | Contador | borrador: CRUD de `comprobantes/` y `comprobantes/{id}/movimientos/`<br>`POST /api/v1/finanzas/comprobantes/{id}/contabilizar/` (permiso `finanzas.contabilizar`) |
-| FIN-03 | Anular un comprobante o registrar una nota | 1 | Contador | CRUD |
+| FIN-03 | Anular un comprobante o registrar una nota | 1 | Contador | `POST /api/v1/finanzas/comprobantes/{id}/anular/` {motivo} (permiso `finanzas.anular_comprobante`)<br>nota: CRUD + FIN-02 |
 | FIN-04 | Cerrar el periodo contable | 1 | Contador | `POST /api/v1/finanzas/periodos-contable/{id}/cerrar/` |
 | FIN-05 | Clasificar costos y distribuirlos por actividades | 2 | Contador | CRUD |
 | FIN-06 | Elaborar y aprobar el presupuesto maestro | 2 | Contador, Familia | CRUD |
@@ -69,6 +69,14 @@ Plan de cuentas (PUC), centros de costo, comprobantes y movimientos contables.
   migración 021). Descuadrado o periodo cerrado/inexistente: 422 y sigue en borrador. Ya contabilizado: 400.
 - La base marca quién y cuándo, y no deja que un agente contabilice (`nucleo.exigir_persona`).
 - Publica `finanzas.comprobante_contabilizado`. Contabilizado, sus movimientos no se editan (422: use una nota contable).
+
+## FIN-03 · Anular un comprobante o registrar una nota
+
+- `POST /comprobantes/{id}/anular/ {motivo}` exige el permiso `finanzas.anular_comprobante` (administrador, contador;
+  migración 022). Anula un contabilizado o descarta un borrador; sin motivo: 400 (la base también lo exige).
+  Periodo cerrado: 422. Ya anulado: 400. Un agente no anula. Publica `finanzas.comprobante_anulado`.
+- La nota contable que corrige es un comprobante `nota_contable` con `origen_tabla = 'finanzas.comprobante'` y
+  `origen_id` del corregido: se arma por el CRUD y se contabiliza con FIN-02 (decisión del usuario, 7 dic 2026).
 
 ## Pendientes
 

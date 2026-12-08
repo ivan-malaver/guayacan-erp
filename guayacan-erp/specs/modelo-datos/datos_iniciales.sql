@@ -304,7 +304,8 @@ insert into nucleo.permiso (codigo, nombre, modulo) values
  ('comercial.facturar', 'Facturar pedidos', 'comercial'),
  ('comercial.ver_cartera', 'Ver la cartera por edades', 'comercial'),
  ('comercial.asignar_credito', 'Asignar cupo y plazo de crédito a clientes', 'comercial'),
- ('finanzas.contabilizar', 'Contabilizar comprobantes', 'finanzas');
+ ('finanzas.contabilizar', 'Contabilizar comprobantes', 'finanzas'),
+ ('finanzas.anular_comprobante', 'Anular comprobantes', 'finanzas');
 insert into nucleo.rol_permiso (rol_id, permiso_id)
 select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo) in (
  ('administrador', 'personal.aprobar_tarea'), ('administrador', 'personal.asignar_tarea'), ('administrador', 'nomina.cerrar'),
@@ -318,7 +319,8 @@ select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo
  ('administrador', 'comercial.facturar'), ('contador', 'comercial.facturar'), ('vendedor', 'comercial.facturar'),
  ('administrador', 'comercial.ver_cartera'), ('contador', 'comercial.ver_cartera'), ('vendedor', 'comercial.ver_cartera'),
  ('administrador', 'comercial.asignar_credito'), ('contador', 'comercial.asignar_credito'),
- ('administrador', 'finanzas.contabilizar'), ('contador', 'finanzas.contabilizar'));
+ ('administrador', 'finanzas.contabilizar'), ('contador', 'finanzas.contabilizar'),
+ ('administrador', 'finanzas.anular_comprobante'), ('contador', 'finanzas.anular_comprobante'));
 
 -- Matriz de responsabilidades inicial (R responsable, A aprueba, C consultado, I informado)
 insert into personal.matriz_responsabilidad (proceso, rol_id, responsabilidad)

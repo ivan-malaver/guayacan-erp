@@ -119,9 +119,68 @@ def test_fin_02_contabiliza_quien_tiene_el_permiso(fin_02):
         _fila("update finanzas.comprobante set estado = 'contabilizado' where id = %s returning id", comprobante['id'])
 
 
-@pytest.mark.skip(reason='FIN-03: por construir')
-def test_fin_03_anular_comprobante_registrar_nota_flujo_principal():
-    """FIN-03 · Anular un comprobante o registrar una nota"""
+def _anular(api, comprobante, motivo='Se registró dos veces'):
+    return api.post(f"/api/v1/finanzas/comprobantes/{comprobante['id']}/anular/", {'motivo': motivo}, format='json')
+
+
+def test_fin_03_anular_comprobante_registrar_nota_flujo_principal(fin_02):
+    """FIN-03 de punta a punta por la API: contabilizado -> anular con motivo -> queda anulado con su motivo, se publica
+    finanzas.comprobante_anulado y ya no se toca; la nota que corrige es un nota_contable con origen en el corregido"""
+    contador, _ = fin_02
+    comprobante = _comprobante(contador)
+    assert _contabilizar(contador, comprobante).status_code == 200
+    r = _anular(contador, comprobante)
+    assert (r.status_code, r.data['estado'], r.data['motivo_anulacion']) == (200, 'anulado', 'Se registró dos veces'), r.data
+    assert _fila("select carga->>'estaba' from nucleo.evento_salida where tipo_evento = 'finanzas.comprobante_anulado' "
+                 "and entidad_id = %s", comprobante['id']) == ('contabilizado',)
+    assert _anular(contador, comprobante).status_code == 400
+    e = contador.patch(f"/api/v1/finanzas/comprobantes/{comprobante['id']}/", {'descripcion': 'otra'}, format='json')
+    assert e.status_code == 422 and 'anulado' in e.data['detalle'], e.data
+    nota = contador.post('/api/v1/finanzas/comprobantes/', {'tipo': 'nota_contable', 'numero': 'NC-FIN03', 'descripcion': 'Corrige RC-FIN02',
+                                                           'fecha': comprobante['fecha'], 'origen_tabla': 'finanzas.comprobante',
+                                                           'origen_id': comprobante['id']}, format='json')
+    assert nota.status_code == 201, nota.data
+
+
+def test_fin_03_descarta_un_borrador(fin_02):
+    """Un borrador que no se va a usar se anula con motivo (no hay DELETE en la API)"""
+    contador, _ = fin_02
+    r = _anular(contador, _comprobante(contador, credito=1))
+    assert (r.status_code, r.data['estado'], r.data['contabilizado_en']) == (200, 'anulado', None), r.data
+
+
+def test_fin_03_sin_motivo_rechazado(fin_02):
+    """2a: sin motivo -> 400 en la API; la base también lo rechaza (motivo en blanco) y el comprobante no cambia"""
+    contador, _ = fin_02
+    comprobante = _comprobante(contador)
+    assert _anular(contador, comprobante, motivo='').status_code == 400
+    with pytest.raises(Exception, match='Indique el motivo'), transaction.atomic():
+        _fila("update finanzas.comprobante set estado = 'anulado', motivo_anulacion = '  ' where id = %s returning id", comprobante['id'])
+    assert contador.get(f"/api/v1/finanzas/comprobantes/{comprobante['id']}/").data['estado'] == 'borrador'
+
+
+def test_fin_03_periodo_cerrado(fin_02):
+    """Precondición: periodo abierto. Con el mes cerrado no se anula -> 422 y sigue contabilizado"""
+    contador, _ = fin_02
+    comprobante = _comprobante(contador)
+    assert _contabilizar(contador, comprobante).status_code == 200
+    _fila("update finanzas.periodo_contable set estado = 'cerrado' where anio = extract(year from current_date) "
+          "and mes = extract(month from current_date) returning id")
+    r = _anular(contador, comprobante)
+    assert r.status_code == 422 and 'cerrado o no existe' in r.data['detalle'], r.data
+    assert contador.get(f"/api/v1/finanzas/comprobantes/{comprobante['id']}/").data['estado'] == 'contabilizado'
+
+
+def test_fin_03_anula_quien_tiene_el_permiso(fin_02):
+    """Anular exige finanzas.anular_comprobante (contador o administrador): el vendedor recibe 403; la base tampoco deja
+    que un agente anule"""
+    contador, predio_id = fin_02
+    comprobante = _comprobante(contador)
+    assert _anular(_api('vendedor', 'vendedor-fin03@prueba.local', predio_id), comprobante).status_code == 403
+    fijar(Contexto(usuario_id=_fila('select min(id) from nucleo.usuario')[0], predio_id=predio_id,
+                   agente_id=_fila("select id from ia.agente where codigo = 'asistente_contable'")[0]))
+    with pytest.raises(Exception, match='Un agente de IA no puede anular'), transaction.atomic():
+        _fila("update finanzas.comprobante set estado = 'anulado', motivo_anulacion = 'x' where id = %s returning id", comprobante['id'])
 
 
 @pytest.mark.skip(reason='FIN-04: por construir')

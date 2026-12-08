@@ -58,6 +58,18 @@ class ContabilizarComprobante(APIView):
         return Response(serializers.ComprobanteSerializer(comprobante).data)
 
 
+class AnularComprobante(APIView):
+    """FIN-03 · POST /api/v1/finanzas/comprobantes/{id}/anular/ {motivo}: anula un contabilizado o descarta un borrador."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('finanzas.anular_comprobante')]
+
+    def post(self, request, id):
+        datos = serializers.AnulacionSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        comprobante = services.fin_03_anular_comprobante_registrar_nota(usuario=request.user, comprobante_id=id, **datos.validated_data)
+        return Response(serializers.ComprobanteSerializer(comprobante).data)
+
+
 # CRUD de finanzas.movimiento_contable en /api/v1/finanzas/comprobantes/{id}/movimientos/
 class MovimientoContableViewSet(VistaModelo):
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
