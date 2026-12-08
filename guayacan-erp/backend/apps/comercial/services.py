@@ -34,24 +34,52 @@ from . import models
 log = logging.getLogger(__name__)
 
 
-def vta_01_gestionar_listas_precios_vigencia(*, usuario, **datos):
+def vta_01_gestionar_listas_precios_vigencia(*, usuario, lista_precios, producto, precio_unitario, incluye_iva=True,
+                                             confirmar=False):
     """VTA-01 · Gestionar listas y precios con vigencia
 
     Actores: Administrador
     Fase 1
     Tablas: comercial.lista_precios, comercial.precio_producto
-    Reglas en la base: precio nunca se edita: se cierra y se crea
-    Endpoints: CRUD de sus tablas
+    Reglas en la base: ux_precio_vigente (un solo precio vigente por producto y lista)
+    Endpoints: CRUD de sus tablas; POST /api/v1/comercial/precios-producto/ cierra el vigente y crea el nuevo
     Requerimientos: RF-09
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    El precio rige desde que se guarda (decisión del usuario, 8 dic 2026). Sin confirmar=True responde 400 con los
+    avisos de 2a (margen sobre el costo estándar, sin IVA, menor que margen_minimo_venta) y 2b (cambio mayor que
+    variacion_maxima_precio). Devuelve el precio nuevo.
     """
-    # Por construir. Pasos sugeridos para VTA-01:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: precio nunca se edita: se cierra y se crea
-    # 4. publicar('comercial.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('VTA-01: por construir')
+    with transaction.atomic():
+        vigente = models.PrecioProducto.objects.select_for_update().filter(
+            producto=producto, lista_precios=lista_precios, vigente_hasta__isnull=True).first()
+        if not confirmar:
+            fila = consultar("select nucleo.parametro_valor('variacion_maxima_precio') as tope, "
+                             "nucleo.parametro_valor('margen_minimo_venta') as margen, "
+                             "(select material_directo + mano_obra_directa + cif from finanzas.costo_estandar "
+                             " where producto_id = %s and vigente_desde <= current_date order by vigente_desde desc limit 1) as costo",
+                             [producto.id])[0]
+            avisos = []
+            if vigente and fila['tope'] is not None and vigente.precio_unitario:
+                variacion = abs(precio_unitario - vigente.precio_unitario) / vigente.precio_unitario * 100
+                if variacion > fila['tope']:
+                    avisos.append(f'El cambio es de {variacion:.1f} % y el máximo es {fila["tope"]} %')
+            if fila['costo'] and fila['margen'] is not None:
+                sin_iva = precio_unitario / (1 + producto.tarifa_iva / 100) if incluye_iva else precio_unitario
+                margen = (sin_iva - fila['costo']) / fila['costo'] * 100
+                if margen < fila['margen']:
+                    avisos.append(f'El margen sobre el costo es {margen:.1f} % y el mínimo es {fila["margen"]} %')
+            if avisos:
+                raise ValidationError({'confirmar': avisos + ['Envíe confirmar=true para aplicarlo de todos modos']})
+        ahora = timezone.now()
+        if vigente:
+            vigente.vigente_hasta = ahora
+            vigente.save(update_fields=['vigente_hasta'])
+        nuevo = models.PrecioProducto.objects.create(lista_precios=lista_precios, producto=producto, precio_unitario=precio_unitario,
+                                                     incluye_iva=incluye_iva, vigente_desde=ahora, aprobado_por_id=usuario.id)
+        # el mismo evento que publica comercial.aplicar_propuesta_precio() (VTA-02)
+        publicar('precio.aplicado', 'comercial.precio_producto', nuevo.id,
+                 {'producto_id': producto.id, 'precio': precio_unitario, 'confirmado': confirmar})
+    return nuevo
 
 
 def _decidir_propuesta(propuesta_id, usuario, estado, comentario):

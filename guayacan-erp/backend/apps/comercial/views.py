@@ -16,7 +16,7 @@ cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, l
 Generado por docs/uml/fuentes/gen_apps.py."""
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import SAFE_METHODS, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -26,8 +26,17 @@ from guayacan.vistas import VistaModelo
 from . import models, serializers, services
 
 
+class GestionaPrecios:
+    """VTA-01: todos consultan listas y precios; crear o cambiar exige comercial.gestionar_precios (una persona)."""
+
+    def get_permissions(self):
+        if self.request.method in SAFE_METHODS:
+            return super().get_permissions()
+        return [IsAuthenticated(), SoloPersonas(), requiere('comercial.gestionar_precios')()]
+
+
 # CRUD de comercial.lista_precios en /api/v1/comercial/listas-precios/
-class ListaPreciosViewSet(VistaModelo):
+class ListaPreciosViewSet(GestionaPrecios, VistaModelo):
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.ListaPrecios.objects.all()
     # Cómo se convierten y validan los datos
@@ -35,11 +44,17 @@ class ListaPreciosViewSet(VistaModelo):
 
 
 # CRUD de comercial.precio_producto en /api/v1/comercial/precios-producto/
-class PrecioProductoViewSet(VistaModelo):
+class PrecioProductoViewSet(GestionaPrecios, VistaModelo):
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.PrecioProducto.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.PrecioProductoSerializer
+
+    def perform_create(self, serializer):
+        serializer.instance = services.vta_01_gestionar_listas_precios_vigencia(usuario=self.request.user, **serializer.validated_data)
+
+    def perform_update(self, serializer):
+        raise ValidationError({'precio_unitario': 'Un precio nunca se edita: cree uno nuevo y el vigente se cierra solo'})
 
 
 # CRUD de comercial.propuesta_precio en /api/v1/comercial/propuestas-precio/

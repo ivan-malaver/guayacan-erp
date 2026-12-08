@@ -27,10 +27,15 @@ class ListaPreciosSerializer(serializers.ModelSerializer):
 
 # comercial.precio_producto <-> JSON en /api/v1/comercial/precios-producto/
 class PrecioProductoSerializer(serializers.ModelSerializer):
+    # VTA-01 2a/2b: acepta el aviso de margen bajo o de cambio grande
+    confirmar = serializers.BooleanField(write_only=True, default=False)
+
     class Meta:
         model = models.PrecioProducto  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # VTA-01: vigencia y aprobador los pone services.vta_01_gestionar_listas_precios_vigencia
+        read_only_fields = SOLO_LECTURA + ('vigente_desde', 'vigente_hasta', 'propuesta_precio', 'aprobado_por')
+        extra_kwargs = {'incluye_iva': {'required': False}}  # incluye IVA por defecto
 
 
 # comercial.propuesta_precio <-> JSON en /api/v1/comercial/propuestas-precio/

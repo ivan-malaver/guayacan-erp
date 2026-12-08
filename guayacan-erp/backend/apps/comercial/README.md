@@ -6,7 +6,7 @@ Precios con vigencia, propuestas de precio, pedidos, facturas, pagos y entregas.
 
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
-| VTA-01 | Gestionar listas y precios con vigencia | 1 | Administrador | CRUD |
+| VTA-01 | Gestionar listas y precios con vigencia | 1 | Administrador | CRUD de `/listas-precios/` y `/precios-producto/`: crear un precio cierra el vigente (rige desde ya; PATCH = 400)<br>2a margen bajo `margen_minimo_venta` y 2b cambio mayor que `variacion_maxima_precio`: 400 hasta enviar `confirmar=true`<br>escribir exige `comercial.gestionar_precios` (migración 027); leer, cualquiera |
 | VTA-02 | Proponer y aprobar un cambio de precio | 1 | Administrador | `POST /api/v1/comercial/propuestas-precio/{id}/aprobar/` {comentario?} (la base aplica el precio)<br>`POST /api/v1/comercial/propuestas-precio/{id}/rechazar/` {motivo} (evento `comercial.propuesta_precio_rechazada`)<br>permiso `comercial.aprobar_precio` (migración 026); tarea diaria `propuestas-vencidas` |
 | VTA-03 | Tomar y confirmar un pedido | 1 | Vendedor, Cliente | CRUD de pedidos y `/pedidos/{id}/lineas/` (borrador, precio vigente)<br>`POST /api/v1/comercial/pedidos/{id}/confirmar/`<br>`POST /api/v1/comercial/pedidos/{id}/cancelar/` |
 | VTA-04 | Vender en la finca o en la feria sin conexión | 2 | Vendedor | CRUD |

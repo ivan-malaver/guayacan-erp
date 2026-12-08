@@ -19,9 +19,80 @@ from guayacan.facturador import FacturadorSimulado
 from guayacan.pasarela import PasarelaSimulada
 
 
-@pytest.mark.skip(reason='VTA-01: por construir')
-def test_vta_01_gestionar_listas_precios_vigencia_flujo_principal():
-    """VTA-01 · Gestionar listas y precios con vigencia"""
+@pytest.fixture
+def vta_01(en_finca):
+    """Un administrador con la API y el precio vigente de HUE-AA-30 en la lista PUBLICO.
+    Devuelve (api, predio_id, producto, lista, precio_id, precio)."""
+    usuario_id, predio_id = _fila('select u.id, f.predio_id from nucleo.usuario u cross join lateral nucleo.predios_del_usuario(u.id) f '
+                                  'order by 2, 1 limit 1')
+    en_finca(predio=predio_id, usuario=usuario_id)
+    producto, lista, precio_id, precio = _fila(
+        "select p.id, l.id, pp.id, pp.precio_unitario from inventario.producto p join comercial.precio_producto pp "
+        "on pp.producto_id = p.id and pp.vigente_hasta is null join comercial.lista_precios l "
+        "on l.id = pp.lista_precios_id and l.codigo = 'PUBLICO' where p.sku = 'HUE-AA-30'")
+    return _api('administrador', 'admin-vta01@prueba.local', predio_id), predio_id, producto, lista, precio_id, precio
+
+
+def _precio(api, producto, lista, valor, **extra):
+    return api.post('/api/v1/comercial/precios-producto/', {'producto': producto, 'lista_precios': lista, 'precio_unitario': str(valor),
+                                                            **extra}, format='json')
+
+
+def test_vta_01_gestionar_listas_precios_vigencia_flujo_principal(vta_01):
+    """VTA-01 · Lista nueva por el CRUD; el precio nuevo cierra el vigente en la misma transacción, publica
+    precio.aplicado y es el que toma la línea de un pedido (VTA-03)."""
+    admin, _, producto, lista, precio_id, precio = vta_01
+    r = admin.post('/api/v1/comercial/listas-precios/', {'codigo': 'PRB-HORECA', 'nombre': 'Hoteles y restaurantes', 'activa': True}, format='json')
+    assert r.status_code == 201, r.data
+    nuevo = (precio * Decimal('1.05')).quantize(Decimal('0.01'))
+    r = _precio(admin, producto, lista, nuevo)
+    assert (r.status_code, Decimal(r.data['precio_unitario']), r.data['vigente_hasta'], r.data['aprobado_por'] is not None) == \
+        (201, nuevo, None, True), r.data
+    assert _fila('select vigente_hasta = %s::timestamptz from comercial.precio_producto where id = %s', r.data['vigente_desde'], precio_id)[0]
+    assert _fila("select count(*) from nucleo.evento_salida where tipo_evento = 'precio.aplicado' and entidad_id = %s", r.data['id'])[0] == 1
+    tercero = _fila("insert into terceros.tercero (tipo_persona, nombres, es_cliente) values ('natural', 'Cliente VTA-01', true) returning id")[0]
+    cliente = _fila("insert into terceros.cliente (tercero_id, segmento) values (%s, 'tienda') returning id", tercero)[0]
+    pedido = admin.post('/api/v1/comercial/pedidos/', {'cliente': cliente, 'canal': 'whatsapp'}, format='json')
+    assert pedido.status_code == 201, pedido.data
+    linea = _linea(admin, pedido.data, producto, 2)
+    assert (linea.status_code, Decimal(linea.data['precio_unitario'])) == (201, nuevo), linea.data
+
+
+def test_vta_01_cambio_mayor_que_el_tope(vta_01):
+    """2b: un cambio mayor que variacion_maxima_precio (15 %) pide confirmar; sin confirmar no cambia nada."""
+    admin, _, producto, lista, precio_id, precio = vta_01
+    nuevo = (precio * Decimal('1.30')).quantize(Decimal('0.01'))
+    r = _precio(admin, producto, lista, nuevo)
+    assert r.status_code == 400 and 'el máximo es 15' in str(r.data.get('confirmar')), r.data
+    assert _fila('select vigente_hasta is null from comercial.precio_producto where id = %s', precio_id)[0]
+    assert _precio(admin, producto, lista, nuevo, confirmar=True).status_code == 201
+
+
+def test_vta_01_margen_bajo_el_minimo(vta_01):
+    """2a: con un costo estándar igual al precio el margen queda bajo margen_minimo_venta (25 %): pide confirmar."""
+    admin, _, producto, lista, _, precio = vta_01
+    _fila("insert into finanzas.costo_estandar (producto_id, vigente_desde, material_directo, mano_obra_directa, cif, "
+          "costo_variable_unitario) values (%s, current_date, %s, 0, 0, %s) returning id", producto, precio, precio)
+    r = _precio(admin, producto, lista, precio)
+    assert r.status_code == 400 and 'el mínimo es 25' in str(r.data['confirmar']), r.data
+    assert _precio(admin, producto, lista, precio, confirmar=True).status_code == 201
+
+
+def test_vta_01_precio_no_se_edita(vta_01):
+    """Un precio nunca se edita: PATCH responde 400 y la vigencia no se puede enviar."""
+    admin, _, _, _, precio_id, precio = vta_01
+    r = admin.patch(f'/api/v1/comercial/precios-producto/{precio_id}/', {'precio_unitario': '1.00'}, format='json')
+    assert r.status_code == 400 and 'nunca se edita' in str(r.data['precio_unitario']), r.data
+    assert _fila('select precio_unitario from comercial.precio_producto where id = %s', precio_id)[0] == precio
+
+
+def test_vta_01_cambia_precios_quien_tiene_el_permiso(vta_01):
+    """Todos consultan; el vendedor no crea listas ni precios (403)."""
+    _, predio, producto, lista, _, precio = vta_01
+    vendedor = _api('vendedor', 'vendedor-vta01@prueba.local', predio)
+    assert vendedor.get('/api/v1/comercial/precios-producto/').status_code == 200
+    assert _precio(vendedor, producto, lista, precio).status_code == 403
+    assert vendedor.post('/api/v1/comercial/listas-precios/', {'codigo': 'X', 'nombre': 'X'}, format='json').status_code == 403
 
 
 @pytest.fixture
