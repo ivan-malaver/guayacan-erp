@@ -65,7 +65,8 @@ Precios con vigencia, propuestas de precio, pedidos, facturas, pagos y entregas.
   `factura_prefijo`, `factura_desde` y `factura_hasta` de la finca (misma `vigente_desde`). Los datos iniciales no los
   traen: cada finca los carga con su resolución DIAN antes de facturar.
 - **VTA-06: proveedor tecnológico real.** Hoy `guayacan/facturador.py` usa `FacturadorSimulado` (CUFE de prueba).
-- **VTA-06 → FIN-02: comprobante contable.** Se publica `comercial.factura_emitida`; FIN-02 debe generar el comprobante.
+- **VTA-06 → FIN-02: comprobante contable.** Se publica `comercial.factura_emitida`; FIN-02 ya contabiliza, pero
+  generar el comprobante desde la factura sigue pendiente (ver README de finanzas).
 - **VTA-06 3a: nota crédito.** Una factura aceptada no se anula todavía: falta la nota crédito.
 
 | Archivo | Qué hace |

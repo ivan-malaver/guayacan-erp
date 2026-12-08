@@ -14,9 +14,14 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from guayacan.permisos import SoloPersonas, requiere
 from guayacan.vistas import VistaModelo
 
-from . import models, serializers
+from . import models, serializers, services
 
 
 # CRUD de finanzas.cuenta_contable en /api/v1/finanzas/cuentas-contable/
@@ -41,6 +46,16 @@ class ComprobanteViewSet(VistaModelo):
     queryset = models.Comprobante.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.ComprobanteSerializer
+
+
+class ContabilizarComprobante(APIView):
+    """FIN-02 · POST /api/v1/finanzas/comprobantes/{id}/contabilizar/: el contador pasa el borrador cuadrado a contabilizado."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('finanzas.contabilizar')]  # el asistente contable no contabiliza
+
+    def post(self, request, id):
+        comprobante = services.fin_02_contabilizar_comprobante(usuario=request.user, comprobante_id=id)
+        return Response(serializers.ComprobanteSerializer(comprobante).data)
 
 
 # CRUD de finanzas.movimiento_contable en /api/v1/finanzas/comprobantes/{id}/movimientos/

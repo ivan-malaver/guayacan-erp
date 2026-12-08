@@ -36,7 +36,8 @@ class ComprobanteSerializer(serializers.ModelSerializer):
     class Meta:
         model = models.Comprobante  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # Nace en borrador; se contabiliza con POST /comprobantes/{id}/contabilizar/ (FIN-02) y la base marca quién y cuándo
+        read_only_fields = SOLO_LECTURA + ('estado', 'aprobado_por', 'contabilizado_en', 'motivo_anulacion')
 
 
 # finanzas.movimiento_contable <-> JSON en /api/v1/finanzas/comprobantes/{id}/movimientos/
@@ -44,7 +45,8 @@ class MovimientoContableSerializer(serializers.ModelSerializer):
     class Meta:
         model = models.MovimientoContable  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # FIN-02: el comprobante llega en la ruta /comprobantes/{id}/movimientos/
+        read_only_fields = SOLO_LECTURA + ('comprobante',)
 
 
 # finanzas.periodo_contable <-> JSON en /api/v1/finanzas/periodos-contable/

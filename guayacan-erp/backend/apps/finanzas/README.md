@@ -7,7 +7,7 @@ Plan de cuentas (PUC), centros de costo, comprobantes y movimientos contables.
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
 | FIN-01 | Configurar el plan de cuentas y los centros de costo | 1 | Contador | CRUD |
-| FIN-02 | Contabilizar un comprobante | 1 | Contador | CRUD |
+| FIN-02 | Contabilizar un comprobante | 1 | Contador | borrador: CRUD de `comprobantes/` y `comprobantes/{id}/movimientos/`<br>`POST /api/v1/finanzas/comprobantes/{id}/contabilizar/` (permiso `finanzas.contabilizar`) |
 | FIN-03 | Anular un comprobante o registrar una nota | 1 | Contador | CRUD |
 | FIN-04 | Cerrar el periodo contable | 1 | Contador | `POST /api/v1/finanzas/periodos-contable/{id}/cerrar/` |
 | FIN-05 | Clasificar costos y distribuirlos por actividades | 2 | Contador | CRUD |
@@ -60,6 +60,20 @@ Plan de cuentas (PUC), centros de costo, comprobantes y movimientos contables.
 - `finanzas.validar_cuadre()`
 - `finanzas.validar_presupuesto_detalle()`
 - `finanzas.validar_reporte_indicadores()`
+
+## FIN-02 · Contabilizar un comprobante
+
+- El contador (o el asistente contable) arma el borrador y sus movimientos por el CRUD; el estado, `aprobado_por` y
+  `contabilizado_en` no se aceptan por el CRUD.
+- `POST /comprobantes/{id}/contabilizar/` exige el permiso `finanzas.contabilizar` (administrador, contador;
+  migración 021). Descuadrado o periodo cerrado/inexistente: 422 y sigue en borrador. Ya contabilizado: 400.
+- La base marca quién y cuándo, y no deja que un agente contabilice (`nucleo.exigir_persona`).
+- Publica `finanzas.comprobante_contabilizado`. Contabilizado, sus movimientos no se editan (422: use una nota contable).
+
+## Pendientes
+
+- **FIN-02: generar el comprobante desde la factura (`comercial.factura_emitida`) y el pago.** Falta la cuenta de
+  IVA por pagar (2408) en el PUC inicial y definir la cuenta de cada medio de pago. Hoy el comprobante se arma a mano.
 
 ## Archivos de esta carpeta
 

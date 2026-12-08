@@ -344,6 +344,7 @@ begin
     raise exception 'El periodo %-% está cerrado o no existe', extract(year from new.fecha), extract(month from new.fecha);
   end if;
   if new.estado = 'contabilizado' and (tg_op = 'INSERT' or old.estado = 'borrador') then
+    perform nucleo.exigir_persona('contabilizar comprobantes');  -- FIN-02: el asistente contable propone, una persona contabiliza
     new.contabilizado_en := now(); new.aprobado_por := coalesce(new.aprobado_por, nucleo.usuario_actual());
   end if;
   return new;

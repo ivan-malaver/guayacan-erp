@@ -6,6 +6,12 @@ Cada función es la prueba del flujo principal de un caso de uso. Están marcada
 2. Escriba la prueba del flujo principal y agregue una por cada flujo alterno de la especificación.
 3. Corra pytest desde la carpeta backend (necesita la base cargada; ver INSTALAR.md)."""
 import pytest
+from django.contrib.auth import get_user_model
+from django.db import connection, transaction
+from rest_framework.test import APIClient
+
+from guayacan.autenticacion import emitir_tokens
+from guayacan.contexto import Contexto, fijar
 
 
 @pytest.mark.skip(reason='FIN-01: por construir')
@@ -13,9 +19,104 @@ def test_fin_01_configurar_plan_cuentas_centros_costo_flujo_principal():
     """FIN-01 · Configurar el plan de cuentas y los centros de costo"""
 
 
-@pytest.mark.skip(reason='FIN-02: por construir')
-def test_fin_02_contabilizar_comprobante_flujo_principal():
-    """FIN-02 · Contabilizar un comprobante"""
+def _fila(sql, *params):
+    with connection.cursor() as cur:
+        cur.execute(sql, params)
+        return cur.fetchone()
+
+
+def _api(rol, correo, predio):
+    """Cliente de API de una persona nueva con ese rol en la finca."""
+    usuario = _fila("insert into nucleo.usuario (nombre_completo, correo, contrasena_hash) values ('Prueba FIN-02', %s, 'x') "
+                    "returning id", correo)[0]
+    _fila("insert into nucleo.usuario_rol (usuario_id, rol_id) select %s, id from nucleo.rol where codigo = %s returning id", usuario, rol)
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {emitir_tokens(get_user_model().objects.get(pk=usuario), predio)['acceso']}")
+    return c
+
+
+@pytest.fixture
+def fin_02(en_finca):
+    """Un contador y el periodo contable de hoy abierto en la finca. Fechas relativas a hoy, para que no caduque."""
+    usuario_id, predio_id = _fila('select u.id, f.predio_id from nucleo.usuario u cross join lateral nucleo.predios_del_usuario(u.id) f '
+                                  'order by 2, 1 limit 1')
+    en_finca(predio=predio_id, usuario=usuario_id)
+    _fila("insert into finanzas.periodo_contable (anio, mes) values (extract(year from current_date), extract(month from current_date)) "
+          "on conflict do nothing returning id")
+    _fila("update finanzas.periodo_contable set estado = 'abierto' where anio = extract(year from current_date) "
+          "and mes = extract(month from current_date) returning id")
+    return _api('contador', 'contador-fin02@prueba.local', predio_id), predio_id
+
+
+def _comprobante(api, debito=1170000, credito=1170000, fecha=None):
+    """Borrador RC-FIN02 por la API con dos líneas: caja (1105) al débito y ventas (4120) al crédito."""
+    c = api.post('/api/v1/finanzas/comprobantes/', {'tipo': 'ingreso', 'numero': 'RC-FIN02', 'descripcion': 'Venta de contado',
+                                                    'fecha': fecha or str(_fila('select current_date')[0])}, format='json')
+    assert c.status_code == 201, c.data
+    for cuenta, d, k in (('1105', debito, 0), ('4120', 0, credito)):
+        m = api.post(f"/api/v1/finanzas/comprobantes/{c.data['id']}/movimientos/",
+                     {'cuenta': _fila('select id from finanzas.cuenta_contable where codigo = %s', cuenta)[0], 'debito': d, 'credito': k},
+                     format='json')
+        assert m.status_code == 201, m.data
+    return c.data
+
+
+def _contabilizar(api, comprobante):
+    return api.post(f"/api/v1/finanzas/comprobantes/{comprobante['id']}/contabilizar/")
+
+
+def test_fin_02_contabilizar_comprobante_flujo_principal(fin_02):
+    """FIN-02 de punta a punta por la API: borrador con dos líneas cuadradas -> contabilizar -> la base marca quién y
+    cuándo, y se publica finanzas.comprobante_contabilizado"""
+    contador, _ = fin_02
+    comprobante = _comprobante(contador)
+    r = _contabilizar(contador, comprobante)
+    assert (r.status_code, r.data['estado']) == (200, 'contabilizado'), r.data
+    assert r.data['contabilizado_en'] and r.data['aprobado_por'] is not None
+    assert _fila("select count(*) from nucleo.evento_salida where tipo_evento = 'finanzas.comprobante_contabilizado' "
+                 "and entidad_id = %s", comprobante['id'])[0] == 1
+
+
+def test_fin_02_descuadrado_no_se_contabiliza(fin_02):
+    """2a: débitos distintos de créditos -> 422 y el comprobante sigue en borrador para corregirlo"""
+    contador, _ = fin_02
+    comprobante = _comprobante(contador, credito=1100000)
+    r = _contabilizar(contador, comprobante)
+    assert r.status_code == 422 and 'descuadrado' in r.data['detalle'], r.data
+    assert contador.get(f"/api/v1/finanzas/comprobantes/{comprobante['id']}/").data['estado'] == 'borrador'
+
+
+def test_fin_02_periodo_cerrado_o_inexistente(fin_02):
+    """3a: la fecha cae en un periodo que no existe (o está cerrado) -> 422"""
+    contador, _ = fin_02
+    r = _contabilizar(contador, _comprobante(contador, fecha='2020-01-15'))
+    assert r.status_code == 422 and 'cerrado o no existe' in r.data['detalle'], r.data
+
+
+def test_fin_02_estado_invalido_y_contabilizado_inmutable(fin_02):
+    """Contabilizar dos veces -> 400; el estado no se cambia por el CRUD y un movimiento contabilizado no se edita -> 422"""
+    contador, _ = fin_02
+    comprobante = _comprobante(contador)
+    assert contador.patch(f"/api/v1/finanzas/comprobantes/{comprobante['id']}/", {'estado': 'contabilizado'},
+                          format='json').data['estado'] == 'borrador'
+    assert _contabilizar(contador, comprobante).status_code == 200
+    assert _contabilizar(contador, comprobante).status_code == 400
+    movimiento = contador.get(f"/api/v1/finanzas/comprobantes/{comprobante['id']}/movimientos/").data['results'][0]
+    r = contador.patch(f"/api/v1/finanzas/comprobantes/{comprobante['id']}/movimientos/{movimiento['id']}/", {'debito': 1},
+                       format='json')
+    assert r.status_code == 422 and 'nota contable' in r.data['detalle'], r.data
+
+
+def test_fin_02_contabiliza_quien_tiene_el_permiso(fin_02):
+    """Contabilizar exige finanzas.contabilizar (contador o administrador): el vendedor recibe 403; la base tampoco deja
+    que el asistente contable (agente) contabilice"""
+    contador, predio_id = fin_02
+    comprobante = _comprobante(contador)
+    assert _contabilizar(_api('vendedor', 'vendedor-fin02@prueba.local', predio_id), comprobante).status_code == 403
+    fijar(Contexto(usuario_id=_fila('select min(id) from nucleo.usuario')[0], predio_id=predio_id,
+                   agente_id=_fila("select id from ia.agente where codigo = 'asistente_contable'")[0]))
+    with pytest.raises(Exception, match='Un agente de IA no puede contabilizar'), transaction.atomic():
+        _fila("update finanzas.comprobante set estado = 'contabilizado' where id = %s returning id", comprobante['id'])
 
 
 @pytest.mark.skip(reason='FIN-03: por construir')

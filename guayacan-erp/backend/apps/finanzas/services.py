@@ -15,10 +15,12 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
-# transaction y publicar aún no se usan (las funciones están vacías); «noqa» evita el aviso del revisor
-from django.db import transaction  # noqa: F401
+from django.db import connection, transaction
+from rest_framework.exceptions import NotFound, ValidationError
 
-from guayacan.eventos import publicar  # noqa: F401
+from guayacan.eventos import publicar
+
+from . import models
 
 
 def fin_01_configurar_plan_cuentas_centros_costo(*, usuario, **datos):
@@ -41,24 +43,34 @@ def fin_01_configurar_plan_cuentas_centros_costo(*, usuario, **datos):
     raise NotImplementedError('FIN-01: por construir')
 
 
-def fin_02_contabilizar_comprobante(*, usuario, **datos):
+def fin_02_contabilizar_comprobante(*, usuario, comprobante_id):
     """FIN-02 · Contabilizar un comprobante
 
     Actores: Contador; secundarios: Asistente contable (IA)
     Fase 1
     Tablas: finanzas.comprobante, finanzas.movimiento_contable
-    Reglas en la base: finanzas.validar_cuadre(), finanzas.proteger_movimiento()
-    Endpoints: CRUD de sus tablas
+    Reglas en la base: finanzas.proteger_comprobante() (periodo abierto; solo una persona contabiliza, migración 021),
+    finanzas.validar_cuadre() (débitos = créditos, diferida), finanzas.proteger_movimiento() (contabilizado no se edita)
+    Endpoints: CRUD de sus tablas (borrador); POST /api/v1/finanzas/comprobantes/{id}/contabilizar/
     Requerimientos: RF-17, RNF-13
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    El contador (o el asistente contable) arma el borrador y sus movimientos por el CRUD; el contador lo contabiliza.
+    La base exige el cuadre y el periodo abierto, y registra quién lo aprobó y cuándo. Devuelve el comprobante.
     """
-    # Por construir. Pasos sugeridos para FIN-02:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: finanzas.validar_cuadre(), finanzas.proteger_movimiento()
-    # 4. publicar('finanzas.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('FIN-02: por construir')
+    with transaction.atomic():
+        comprobante = models.Comprobante.objects.select_for_update().filter(pk=comprobante_id).first()
+        if not comprobante:
+            raise NotFound(f'No hay comprobante {comprobante_id}')
+        if comprobante.estado != 'borrador':  # sin esto la base respondería con el mensaje de anular, que confunde
+            raise ValidationError({'estado': f'El comprobante ya está {comprobante.estado}'})
+        comprobante.estado = 'contabilizado'
+        comprobante.save(update_fields=['estado'])
+        with connection.cursor() as cur:
+            cur.execute('set constraints all immediate')  # el cuadre es diferido: que falle aquí y dé 422, no al confirmar
+        comprobante.refresh_from_db()
+        publicar('finanzas.comprobante_contabilizado', 'finanzas.comprobante', comprobante.id,
+                 {'tipo': comprobante.tipo, 'numero': comprobante.numero, 'fecha': str(comprobante.fecha)})
+    return comprobante
 
 
 def fin_03_anular_comprobante_registrar_nota(*, usuario, **datos):

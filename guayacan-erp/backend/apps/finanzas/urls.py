@@ -51,7 +51,7 @@ urlpatterns = [
     # FIN-10 · Calcular punto de equilibrio y palancas: GET /api/v1/finanzas/palancas/
     path('palancas/', PorConstruir.as_view(caso_de_uso='FIN-10', metodo='GET'), name='fin-10-palancas'),
     # FIN-02 · Contabilizar un comprobante: POST /api/v1/finanzas/comprobantes/{id}/contabilizar/
-    path('comprobantes/<int:id>/contabilizar/', PorConstruir.as_view(caso_de_uso='FIN-02', metodo='POST'), name='fin-02-comprobantes-id-contabilizar'),
+    path('comprobantes/<int:id>/contabilizar/', views.ContabilizarComprobante.as_view(), name='fin-02-comprobantes-id-contabilizar'),
     # FIN-03 · Anular un comprobante o registrar una nota: POST /api/v1/finanzas/comprobantes/{id}/anular/
     path('comprobantes/<int:id>/anular/', PorConstruir.as_view(caso_de_uso='FIN-03', metodo='POST'), name='fin-03-comprobantes-id-anular'),
     # FIN-06 · Elaborar y aprobar el presupuesto maestro: POST /api/v1/finanzas/presupuestos/{id}/aprobar/
