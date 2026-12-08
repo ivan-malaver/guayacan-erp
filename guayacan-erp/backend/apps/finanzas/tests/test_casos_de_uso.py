@@ -261,9 +261,60 @@ def test_fin_06_elaborar_aprobar_presupuesto_maestro_flujo_principal():
     """FIN-06 · Elaborar y aprobar el presupuesto maestro"""
 
 
-@pytest.mark.skip(reason='FIN-07: por construir')
-def test_fin_07_generar_estados_financieros_flujo_principal():
-    """FIN-07 · Generar los estados financieros"""
+def _estados(api, ruta, **parametros):
+    return api.get(f'/api/v1/finanzas/{ruta}/', parametros)
+
+
+def test_fin_07_generar_estados_financieros_flujo_principal(fin_02):
+    """FIN-07 de punta a punta por la API: venta contabilizada en el centro AVI -> estado de resultados del mes (total y
+    por línea) y balance a hoy que cuadra"""
+    contador, _ = fin_02
+    hoy = _fila('select current_date')[0]
+    comprobante = _comprobante(contador)
+    avi, adm = (_fila('select id from finanzas.centro_costo where codigo = %s', c)[0] for c in ('AVI', 'ADM'))
+    _fila('update finanzas.movimiento_contable set centro_costo_id = %s where comprobante_id = %s returning id', avi, comprobante['id'])
+    assert _contabilizar(contador, comprobante).status_code == 200
+    r = _estados(contador, 'estado-resultados', desde=hoy.replace(day=1), hasta=hoy)
+    assert r.status_code == 200, r.data
+    assert (r.data['ingresos_operacionales'], r.data['utilidad_neta']) == (1170000, 1170000)
+    assert _estados(contador, 'estado-resultados', desde=hoy.replace(day=1), hasta=hoy, centro=avi).data['ingresos_operacionales'] == 1170000
+    assert _estados(contador, 'estado-resultados', desde=hoy.replace(day=1), hasta=hoy, centro=adm).data['ingresos_operacionales'] == 0
+    b = _estados(contador, 'balance', hasta=hoy)
+    assert (b.status_code, b.data['cuadra'], b.data['activo_total'], b.data['diferencia']) == (200, True, 1170000, 0), b.data
+
+
+def test_fin_07_balance_descuadrado(fin_02):
+    """2a: el balance no cuadra (contrapartida en una cuenta de orden) -> se muestra la diferencia y se avisa al
+    contador una sola vez aunque lo abra de nuevo"""
+    contador, _ = fin_02
+    hoy = _fila('select current_date')[0]
+    _fila("insert into finanzas.cuenta_contable (codigo, nombre, naturaleza, nivel, acepta_movimiento) "
+          "values ('8305', 'Prueba cuenta de orden', 'credito', 3, true) returning id")
+    assert _contabilizar(contador, _comprobante(contador, contra='8305')).status_code == 200
+    b = _estados(contador, 'balance', hasta=hoy)
+    assert (b.status_code, b.data['cuadra'], b.data['diferencia']) == (200, False, 1170000), b.data
+    _estados(contador, 'balance', hasta=hoy)
+    assert _fila("select count(*), max(carga->>'diferencia') from nucleo.evento_salida where tipo_evento = 'finanzas.balance_descuadrado' "
+                 "and carga->>'hasta' = %s", str(hoy)) == (1, '1170000.00')
+
+
+def test_fin_07_parametros_invalidos(fin_02):
+    """Sin fechas o con desde posterior a hasta -> 400"""
+    contador, _ = fin_02
+    assert _estados(contador, 'estado-resultados', hasta='2026-12-31').status_code == 400
+    assert _estados(contador, 'estado-resultados', desde='2026-12-31', hasta='2026-12-01').status_code == 400
+    assert _estados(contador, 'balance').status_code == 400
+
+
+def test_fin_07_ve_quien_tiene_el_permiso(fin_02):
+    """Ver los estados exige finanzas.ver_estados (administrador, contador, familia): la familia los ve, el vendedor
+    recibe 403"""
+    _, predio_id = fin_02
+    familia = _api('familia', 'familia-fin07@prueba.local', predio_id)
+    vendedor = _api('vendedor', 'vendedor-fin07@prueba.local', predio_id)
+    assert _estados(familia, 'balance', hasta='2026-12-31').status_code == 200
+    assert _estados(vendedor, 'balance', hasta='2026-12-31').status_code == 403
+    assert _estados(vendedor, 'estado-resultados', desde='2026-12-01', hasta='2026-12-31').status_code == 403
 
 
 @pytest.mark.skip(reason='FIN-08: por construir')

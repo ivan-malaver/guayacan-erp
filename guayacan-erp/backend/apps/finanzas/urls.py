@@ -39,9 +39,9 @@ urlpatterns = [
     # FIN-04 · Cerrar el periodo contable: POST /api/v1/finanzas/periodos-contable/{id}/cerrar/
     path('periodos-contable/<int:id>/cerrar/', views.CerrarPeriodo.as_view(), name='fin-04-periodos-contable-id-cerrar'),
     # FIN-07 · Generar los estados financieros: GET /api/v1/finanzas/estado-resultados/
-    path('estado-resultados/', PorConstruir.as_view(caso_de_uso='FIN-07', metodo='GET'), name='fin-07-estado-resultados'),
+    path('estado-resultados/', views.EstadoResultados.as_view(), name='fin-07-estado-resultados'),
     # FIN-07 · Generar los estados financieros: GET /api/v1/finanzas/balance/
-    path('balance/', PorConstruir.as_view(caso_de_uso='FIN-07', metodo='GET'), name='fin-07-balance'),
+    path('balance/', views.Balance.as_view(), name='fin-07-balance'),
     # FIN-08 · Calcular indicadores y consultar el tablero: POST /api/v1/finanzas/indicadores/calcular/
     path('indicadores/calcular/', PorConstruir.as_view(caso_de_uso='FIN-08', metodo='POST'), name='fin-08-indicadores-calcular'),
     # FIN-09 · Analizar estados: vertical, horizontal, fuentes y usos: GET /api/v1/finanzas/analisis/

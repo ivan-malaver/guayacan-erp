@@ -70,6 +70,28 @@ class AnularComprobante(APIView):
         return Response(serializers.ComprobanteSerializer(comprobante).data)
 
 
+class EstadoResultados(APIView):
+    """FIN-07 · GET /api/v1/finanzas/estado-resultados/?desde=&hasta=&centro=: costeo variable, total o por línea."""
+
+    permission_classes = [IsAuthenticated, requiere('finanzas.ver_estados')]
+
+    def get(self, request):
+        datos = serializers.ResultadosParametros(data=request.query_params)
+        datos.is_valid(raise_exception=True)
+        return Response(services.fin_07_generar_estados_financieros(usuario=request.user, **datos.validated_data))
+
+
+class Balance(APIView):
+    """FIN-07 · GET /api/v1/finanzas/balance/?hasta=: activo = pasivo + patrimonio; 2a: si no cuadra, la diferencia."""
+
+    permission_classes = [IsAuthenticated, requiere('finanzas.ver_estados')]
+
+    def get(self, request):
+        datos = serializers.BalanceParametros(data=request.query_params)
+        datos.is_valid(raise_exception=True)
+        return Response(services.balance_general(usuario=request.user, **datos.validated_data))
+
+
 # CRUD de finanzas.movimiento_contable en /api/v1/finanzas/comprobantes/{id}/movimientos/
 class MovimientoContableViewSet(VistaModelo):
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)

@@ -12,7 +12,7 @@ Plan de cuentas (PUC), centros de costo, comprobantes y movimientos contables.
 | FIN-04 | Cerrar el periodo contable | 1 | Contador | `POST /api/v1/finanzas/periodos-contable/{id}/cerrar/` (permiso `finanzas.cerrar_periodo`) |
 | FIN-05 | Clasificar costos y distribuirlos por actividades | 2 | Contador | CRUD |
 | FIN-06 | Elaborar y aprobar el presupuesto maestro | 2 | Contador, Familia | CRUD |
-| FIN-07 | Generar los estados financieros | 2 | Contador, Familia | `GET /api/v1/finanzas/estado-resultados/?desde=&hasta=&centro=`<br>`GET /api/v1/finanzas/balance/?hasta=` |
+| FIN-07 | Generar los estados financieros | 2 | Contador, Familia | `GET /api/v1/finanzas/estado-resultados/?desde=&hasta=&centro=`<br>`GET /api/v1/finanzas/balance/?hasta=` (permiso `finanzas.ver_estados`) |
 | FIN-08 | Calcular indicadores y consultar el tablero | 2 | Familia, Tareas programadas | `POST /api/v1/finanzas/indicadores/calcular/` |
 | FIN-09 | Analizar estados: vertical, horizontal, fuentes y usos | 2 | Contador, Familia | `GET /api/v1/finanzas/analisis/?a=&b=`<br>`GET /api/v1/finanzas/fuentes-usos/?a=&b=` |
 | FIN-10 | Calcular punto de equilibrio y palancas | 2 | Familia | `GET /api/v1/finanzas/palancas/?q=&p=&cv=&cf=&i=` |
@@ -89,8 +89,19 @@ Plan de cuentas (PUC), centros de costo, comprobantes y movimientos contables.
 - Cerrado no se reabre ni se modifica (PATCH: 422); el periodo nace abierto. Decisiones del usuario, 7 dic 2026.
 - Revisar que la depreciación y la nómina estén causadas (paso 1) queda a cargo del contador.
 
+## FIN-07 · Generar los estados financieros
+
+- `GET /estado-resultados/?desde=&hasta=&centro=` (costeo variable; `centro` es el id del centro de costo, sin él el
+  total) y `GET /balance/?hasta=`. Permiso `finanzas.ver_estados` (administrador, contador, familia; migración 024).
+  Fechas faltantes o `desde` > `hasta`: 400.
+- Se calculan en vivo con `finanzas.estado_resultados()` y `finanzas.balance_general()`; un mes cerrado no cambia,
+  así que coinciden con lo que FIN-04 congeló en `finanzas.estado_financiero`.
+- 2a: el balance trae `diferencia` (activo − pasivo − patrimonio); si no cuadra se publica
+  `finanzas.balance_descuadrado` una vez por fecha y finca, para avisar al contador.
+
 ## Pendientes
 
+- **FIN-07 paso 3: exportar a PDF y Excel** desde el panel (frontend); la API ya entrega los datos.
 - **FIN-02: generar el comprobante desde la factura (`comercial.factura_emitida`) y el pago.** Falta la cuenta de
   IVA por pagar (2408) en el PUC inicial y definir la cuenta de cada medio de pago. Hoy el comprobante se arma a mano.
 

@@ -45,6 +45,23 @@ class AnulacionSerializer(serializers.Serializer):
     motivo = serializers.CharField()
 
 
+class ResultadosParametros(serializers.Serializer):
+    """FIN-07: ?desde=&hasta=&centro= del estado de resultados."""
+    desde = serializers.DateField()
+    hasta = serializers.DateField()
+    centro = serializers.IntegerField(required=False)
+
+    def validate(self, datos):
+        if datos['desde'] > datos['hasta']:
+            raise serializers.ValidationError({'desde': 'Debe ser anterior o igual a hasta'})
+        return datos
+
+
+class BalanceParametros(serializers.Serializer):
+    """FIN-07: ?hasta= del balance general."""
+    hasta = serializers.DateField()
+
+
 # finanzas.movimiento_contable <-> JSON en /api/v1/finanzas/comprobantes/{id}/movimientos/
 class MovimientoContableSerializer(serializers.ModelSerializer):
     class Meta:

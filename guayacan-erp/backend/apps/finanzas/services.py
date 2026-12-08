@@ -15,9 +15,13 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
+import json
+from decimal import Decimal
+
 from django.db import connection, transaction
 from rest_framework.exceptions import NotFound, ValidationError
 
+from guayacan.db import consultar
 from guayacan.eventos import publicar
 
 from . import models
@@ -169,24 +173,45 @@ def fin_06_elaborar_aprobar_presupuesto_maestro(*, usuario, **datos):
     raise NotImplementedError('FIN-06: por construir')
 
 
-def fin_07_generar_estados_financieros(*, usuario, **datos):
-    """FIN-07 · Generar los estados financieros
+def _jsonb(sql_texto, parametros):
+    """Una función de la base que devuelve jsonb; Django la entrega como texto. Decimal para no perder centavos."""
+    with connection.cursor() as cur:
+        cur.execute(sql_texto, parametros)
+        return json.loads(cur.fetchone()[0], parse_float=Decimal)
+
+
+def fin_07_generar_estados_financieros(*, usuario, desde, hasta, centro=None):
+    """FIN-07 · Generar los estados financieros (estado de resultados)
 
     Actores: Contador, Familia
     Fase 2
-    Tablas: finanzas.estado_financiero
-    Reglas en la base: finanzas.estado_resultados(), finanzas.balance_general(), finanzas.saldo()
+    Tablas: finanzas.estado_financiero (los congela FIN-04 al cerrar el mes)
+    Reglas en la base: finanzas.estado_resultados() (costeo variable: margen de contribución, utilidad operacional y
+    neta, EBITDA), finanzas.balance_general(), finanzas.saldo()
     Endpoints: GET /api/v1/finanzas/estado-resultados/?desde=&hasta=&centro=; GET /api/v1/finanzas/balance/?hasta=
     Requerimientos: RF-17, RQ-38
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Se calcula siempre en vivo: un mes cerrado ya no cambia, así que coincide con lo congelado. centro es el id de un
+    centro de costo (la línea); sin él, el total. Devuelve el estado de resultados.
     """
-    # Por construir. Pasos sugeridos para FIN-07:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: finanzas.estado_resultados(), finanzas.balance_general(), finanzas.saldo()
-    # 4. publicar('finanzas.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('FIN-07: por construir')
+    return _jsonb('select finanzas.estado_resultados(%s, %s, %s)', [desde, hasta, centro])
+
+
+def balance_general(*, usuario, hasta):
+    """FIN-07 · Balance general a una fecha, con la diferencia entre activo y pasivo + patrimonio.
+
+    2a: si no cuadra se avisa al contador con el evento finanzas.balance_descuadrado, una vez por fecha y finca (así
+    abrir el balance varias veces no repite el aviso). Devuelve el balance.
+    """
+    balance = _jsonb('select finanzas.balance_general(%s)', [hasta])
+    balance['diferencia'] = balance['activo_total'] - balance['pasivo_total'] - balance['patrimonio']
+    if not balance['cuadra']:
+        predio, avisado = consultar("select nucleo.predio_actual() predio, exists (select 1 from nucleo.evento_salida "
+                                    "where tipo_evento = 'finanzas.balance_descuadrado' and carga->>'hasta' = %s) avisado",
+                                    [str(hasta)])[0].values()
+        if not avisado:
+            publicar('finanzas.balance_descuadrado', 'nucleo.predio', predio, {'hasta': str(hasta), 'diferencia': balance['diferencia']})
+    return balance
 
 
 def fin_08_calcular_indicadores_consultar_tablero(*, usuario, **datos):
