@@ -9,7 +9,7 @@ Plan de cuentas (PUC), centros de costo, comprobantes y movimientos contables.
 | FIN-01 | Configurar el plan de cuentas y los centros de costo | 1 | Contador | CRUD |
 | FIN-02 | Contabilizar un comprobante | 1 | Contador | borrador: CRUD de `comprobantes/` y `comprobantes/{id}/movimientos/`<br>`POST /api/v1/finanzas/comprobantes/{id}/contabilizar/` (permiso `finanzas.contabilizar`) |
 | FIN-03 | Anular un comprobante o registrar una nota | 1 | Contador | `POST /api/v1/finanzas/comprobantes/{id}/anular/` {motivo} (permiso `finanzas.anular_comprobante`)<br>nota: CRUD + FIN-02 |
-| FIN-04 | Cerrar el periodo contable | 1 | Contador | `POST /api/v1/finanzas/periodos-contable/{id}/cerrar/` |
+| FIN-04 | Cerrar el periodo contable | 1 | Contador | `POST /api/v1/finanzas/periodos-contable/{id}/cerrar/` (permiso `finanzas.cerrar_periodo`) |
 | FIN-05 | Clasificar costos y distribuirlos por actividades | 2 | Contador | CRUD |
 | FIN-06 | Elaborar y aprobar el presupuesto maestro | 2 | Contador, Familia | CRUD |
 | FIN-07 | Generar los estados financieros | 2 | Contador, Familia | `GET /api/v1/finanzas/estado-resultados/?desde=&hasta=&centro=`<br>`GET /api/v1/finanzas/balance/?hasta=` |
@@ -77,6 +77,17 @@ Plan de cuentas (PUC), centros de costo, comprobantes y movimientos contables.
   Periodo cerrado: 422. Ya anulado: 400. Un agente no anula. Publica `finanzas.comprobante_anulado`.
 - La nota contable que corrige es un comprobante `nota_contable` con `origen_tabla = 'finanzas.comprobante'` y
   `origen_id` del corregido: se arma por el CRUD y se contabiliza con FIN-02 (decisión del usuario, 7 dic 2026).
+
+## FIN-04 · Cerrar el periodo contable
+
+- `POST /periodos-contable/{id}/cerrar/` exige el permiso `finanzas.cerrar_periodo` (administrador, contador;
+  migración 023). Un agente no cierra.
+- 1a: con borradores del mes responde 422 con sus números. Balance descuadrado: 422 con la diferencia, no se cierra.
+  Ya cerrado: 400. Publica `finanzas.periodo_cerrado`.
+- Al cerrar, `finanzas.proteger_periodo()` congela en `finanzas.estado_financiero` el estado de resultados por costeo
+  variable del mes y el balance al último día; esos registros no se editan ni se borran. FIN-07 solo los mostrará.
+- Cerrado no se reabre ni se modifica (PATCH: 422); el periodo nace abierto. Decisiones del usuario, 7 dic 2026.
+- Revisar que la depreciación y la nómina estén causadas (paso 1) queda a cargo del contador.
 
 ## Pendientes
 

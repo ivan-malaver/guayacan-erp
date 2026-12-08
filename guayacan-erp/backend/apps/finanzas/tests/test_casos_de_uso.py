@@ -48,12 +48,12 @@ def fin_02(en_finca):
     return _api('contador', 'contador-fin02@prueba.local', predio_id), predio_id
 
 
-def _comprobante(api, debito=1170000, credito=1170000, fecha=None):
-    """Borrador RC-FIN02 por la API con dos líneas: caja (1105) al débito y ventas (4120) al crédito."""
+def _comprobante(api, debito=1170000, credito=1170000, fecha=None, contra='4120'):
+    """Borrador RC-FIN02 por la API con dos líneas: caja (1105) al débito y ventas (4120, o contra) al crédito."""
     c = api.post('/api/v1/finanzas/comprobantes/', {'tipo': 'ingreso', 'numero': 'RC-FIN02', 'descripcion': 'Venta de contado',
                                                     'fecha': fecha or str(_fila('select current_date')[0])}, format='json')
     assert c.status_code == 201, c.data
-    for cuenta, d, k in (('1105', debito, 0), ('4120', 0, credito)):
+    for cuenta, d, k in (('1105', debito, 0), (contra, 0, credito)):
         m = api.post(f"/api/v1/finanzas/comprobantes/{c.data['id']}/movimientos/",
                      {'cuenta': _fila('select id from finanzas.cuenta_contable where codigo = %s', cuenta)[0], 'debito': d, 'credito': k},
                      format='json')
@@ -183,9 +183,72 @@ def test_fin_03_anula_quien_tiene_el_permiso(fin_02):
         _fila("update finanzas.comprobante set estado = 'anulado', motivo_anulacion = 'x' where id = %s returning id", comprobante['id'])
 
 
-@pytest.mark.skip(reason='FIN-04: por construir')
-def test_fin_04_cerrar_periodo_contable_flujo_principal():
-    """FIN-04 · Cerrar el periodo contable"""
+def _periodo():
+    return _fila("select id from finanzas.periodo_contable where anio = extract(year from current_date) "
+                 "and mes = extract(month from current_date)")[0]
+
+
+def _cerrar(api, periodo):
+    return api.post(f'/api/v1/finanzas/periodos-contable/{periodo}/cerrar/')
+
+
+def test_fin_04_cerrar_periodo_contable_flujo_principal(fin_02):
+    """FIN-04 de punta a punta por la API: comprobante contabilizado -> cerrar el mes -> queda cerrado con quién y
+    cuándo, se congelan resultados y balance y se publica finanzas.periodo_cerrado"""
+    contador, _ = fin_02
+    assert _contabilizar(contador, _comprobante(contador)).status_code == 200
+    r = _cerrar(contador, _periodo())
+    assert (r.status_code, r.data['estado']) == (200, 'cerrado'), r.data
+    assert r.data['cerrado_por'] is not None and r.data['cerrado_en']
+    assert _fila("select string_agg(tipo || ' ' || coalesce(datos->>'utilidad_neta', datos->>'cuadra'), ', ' order by tipo) "
+                 "from finanzas.estado_financiero where desde = date_trunc('month', current_date)") == ('balance_general true, resultados_variable 1170000.00',)
+    assert _fila("select count(*) from nucleo.evento_salida where tipo_evento = 'finanzas.periodo_cerrado' and entidad_id = %s", _periodo())[0] == 1
+
+
+def test_fin_04_hay_borradores(fin_02):
+    """1a: hay borradores del mes -> 422 con su número y el periodo sigue abierto"""
+    contador, _ = fin_02
+    _comprobante(contador)
+    r = _cerrar(contador, _periodo())
+    assert r.status_code == 422 and 'RC-FIN02' in r.data['detalle'], r.data
+    assert contador.get(f'/api/v1/finanzas/periodos-contable/{_periodo()}/').data['estado'] == 'abierto'
+
+
+def test_fin_04_balance_descuadrado(fin_02):
+    """Balance que no cuadra (contrapartida en una cuenta de orden, fuera del balance) -> 422 con la diferencia y no se
+    congela nada (decisión del usuario: no se cierra)"""
+    contador, _ = fin_02
+    _fila("insert into finanzas.cuenta_contable (codigo, nombre, naturaleza, nivel, acepta_movimiento) "
+          "values ('8305', 'Prueba cuenta de orden', 'credito', 3, true) returning id")
+    assert _contabilizar(contador, _comprobante(contador, contra='8305')).status_code == 200
+    r = _cerrar(contador, _periodo())
+    assert r.status_code == 422 and 'no cuadra' in r.data['detalle'], r.data
+    assert _fila("select count(*) from finanzas.estado_financiero where desde = date_trunc('month', current_date)")[0] == 0
+
+
+def test_fin_04_cerrado_no_se_reabre(fin_02):
+    """Cerrar dos veces -> 400; PATCH a un periodo cerrado -> 422; la base no deja reabrir ni editar lo congelado"""
+    contador, _ = fin_02
+    periodo = _periodo()
+    assert _cerrar(contador, periodo).status_code == 200
+    assert _cerrar(contador, periodo).status_code == 400
+    r = contador.patch(f'/api/v1/finanzas/periodos-contable/{periodo}/', {'mes': 1}, format='json')
+    assert r.status_code == 422 and 'no se reabre' in r.data['detalle'], r.data
+    with pytest.raises(Exception, match='no se reabre'), transaction.atomic():
+        _fila("update finanzas.periodo_contable set estado = 'abierto' where id = %s returning id", periodo)
+    with pytest.raises(Exception, match='es de solo inserci'), transaction.atomic():
+        _fila("update finanzas.estado_financiero set datos = '{}' where desde = date_trunc('month', current_date) returning id")
+
+
+def test_fin_04_cierra_quien_tiene_el_permiso(fin_02):
+    """Cerrar exige finanzas.cerrar_periodo (contador o administrador): el vendedor recibe 403; la base tampoco deja que
+    un agente cierre"""
+    contador, predio_id = fin_02
+    assert _cerrar(_api('vendedor', 'vendedor-fin04@prueba.local', predio_id), _periodo()).status_code == 403
+    fijar(Contexto(usuario_id=_fila('select min(id) from nucleo.usuario')[0], predio_id=predio_id,
+                   agente_id=_fila("select id from ia.agente where codigo = 'asistente_contable'")[0]))
+    with pytest.raises(Exception, match='Un agente de IA no puede cerrar'), transaction.atomic():
+        _fila("update finanzas.periodo_contable set estado = 'cerrado' where id = %s returning id", _periodo())
 
 
 @pytest.mark.skip(reason='FIN-05: por construir')

@@ -59,7 +59,8 @@ class PeriodoContableSerializer(serializers.ModelSerializer):
     class Meta:
         model = models.PeriodoContable  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # Nace abierto; se cierra con POST /periodos-contable/{id}/cerrar/ (FIN-04) y no se reabre
+        read_only_fields = SOLO_LECTURA + ('estado', 'cerrado_por', 'cerrado_en')
 
 
 # finanzas.clasificacion_costo <-> JSON en /api/v1/finanzas/clasificaciones-costo/

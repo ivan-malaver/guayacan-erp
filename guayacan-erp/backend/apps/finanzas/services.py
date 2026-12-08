@@ -102,24 +102,31 @@ def fin_03_anular_comprobante_registrar_nota(*, usuario, comprobante_id, motivo)
     return comprobante
 
 
-def fin_04_cerrar_periodo_contable(*, usuario, **datos):
+def fin_04_cerrar_periodo_contable(*, usuario, periodo_id):
     """FIN-04 · Cerrar el periodo contable
 
     Actores: Contador; secundarios: Tareas programadas
     Fase 1
-    Tablas: finanzas.periodo_contable
-    Reglas en la base: formato y permisos de DRF
+    Tablas: finanzas.periodo_contable, finanzas.estado_financiero
+    Reglas en la base: finanzas.proteger_periodo() (sin borradores del mes, balance cuadrado, solo una persona; congela
+    el estado de resultados y el balance; cerrado no se reabre, migración 023), finanzas.proteger_comprobante()
     Endpoints: POST /api/v1/finanzas/periodos-contable/{id}/cerrar/
     Requerimientos: RNF-13
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    El contador revisa el mes (depreciación y nómina causadas) y lo cierra; la base lista los borradores que lo impiden
+    y guarda los estados congelados. Devuelve el periodo cerrado.
     """
-    # Por construir. Pasos sugeridos para FIN-04:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('finanzas.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('FIN-04: por construir')
+    with transaction.atomic():
+        periodo = models.PeriodoContable.objects.select_for_update().filter(pk=periodo_id).first()
+        if not periodo:
+            raise NotFound(f'No hay periodo contable {periodo_id}')
+        if periodo.estado == 'cerrado':  # sin esto la base respondería 422 'no se reabre'; es un estado, no una regla
+            raise ValidationError({'estado': f'El periodo {periodo.anio}-{periodo.mes} ya está cerrado'})
+        periodo.estado = 'cerrado'
+        periodo.save(update_fields=['estado'])
+        periodo.refresh_from_db()
+        publicar('finanzas.periodo_cerrado', 'finanzas.periodo_contable', periodo.id, {'anio': periodo.anio, 'mes': periodo.mes})
+    return periodo
 
 
 def fin_05_clasificar_costos_distribuirlos_actividades(*, usuario, **datos):

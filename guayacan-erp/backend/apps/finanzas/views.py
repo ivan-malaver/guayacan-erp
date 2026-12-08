@@ -78,6 +78,15 @@ class MovimientoContableViewSet(VistaModelo):
     serializer_class = serializers.MovimientoContableSerializer
 
 
+class CerrarPeriodo(APIView):
+    """FIN-04 · POST /api/v1/finanzas/periodos-contable/{id}/cerrar/: cierra el mes y congela sus estados financieros."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('finanzas.cerrar_periodo')]
+
+    def post(self, request, id):
+        return Response(serializers.PeriodoContableSerializer(services.fin_04_cerrar_periodo_contable(usuario=request.user, periodo_id=id)).data)
+
+
 # CRUD de finanzas.periodo_contable en /api/v1/finanzas/periodos-contable/
 class PeriodoContableViewSet(VistaModelo):
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)

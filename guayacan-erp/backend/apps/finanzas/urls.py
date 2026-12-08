@@ -37,7 +37,7 @@ router.register('reportes-indicadores', views.ReporteIndicadoresViewSet, basenam
 urlpatterns = [
     # --- Acciones de los casos de uso (responden 501 «por construir» hasta que se programen)
     # FIN-04 · Cerrar el periodo contable: POST /api/v1/finanzas/periodos-contable/{id}/cerrar/
-    path('periodos-contable/<int:id>/cerrar/', PorConstruir.as_view(caso_de_uso='FIN-04', metodo='POST'), name='fin-04-periodos-contable-id-cerrar'),
+    path('periodos-contable/<int:id>/cerrar/', views.CerrarPeriodo.as_view(), name='fin-04-periodos-contable-id-cerrar'),
     # FIN-07 · Generar los estados financieros: GET /api/v1/finanzas/estado-resultados/
     path('estado-resultados/', PorConstruir.as_view(caso_de_uso='FIN-07', metodo='GET'), name='fin-07-estado-resultados'),
     # FIN-07 · Generar los estados financieros: GET /api/v1/finanzas/balance/
