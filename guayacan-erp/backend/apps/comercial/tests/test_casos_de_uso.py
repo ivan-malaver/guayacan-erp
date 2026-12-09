@@ -757,9 +757,56 @@ def test_vta_08_sin_la_funcion_venta_credito(vta_08):
     assert contador.get('/api/v1/comercial/cartera/').status_code == 422
 
 
-@pytest.mark.skip(reason='VTA-09: por construir')
-def test_vta_09_generar_pedidos_recurrentes_flujo_principal():
-    """VTA-09 · Generar pedidos recurrentes"""
+@pytest.fixture
+def vta_09(vta_03):
+    """El cliente de VTA-03 con un pedido semanal de 30 huevos HUE-AA-30 que toca hoy.
+    Devuelve (vendedor, recurrente, linea, activar) y activar(bool) enciende o apaga pedidos_recurrentes."""
+    vendedor, pedido, producto, _, _, _ = vta_03
+
+    def activar(activa):
+        _fila("insert into nucleo.funcionalidad (predio_id, codigo, descripcion, fase, activa) "
+              "values (nucleo.predio_actual(), 'pedidos_recurrentes', 'Pedidos recurrentes', 2, %s) "
+              "on conflict (predio_id, codigo) do update set activa = excluded.activa returning id", activa)
+
+    r = vendedor.post('/api/v1/comercial/pedidos-recurrente/', {'cliente': pedido['cliente'], 'frecuencia': 'semanal',
+                      'proxima_fecha': str(_fila('select current_date')[0])}, format='json')
+    assert r.status_code == 201, r.data
+    linea = vendedor.post('/api/v1/comercial/pedidos-recurrente-detalle/', {'pedido_recurrente': r.data['id'], 'producto': producto,
+                          'cantidad': '30'}, format='json')
+    assert linea.status_code == 201, linea.data
+    return vendedor, r.data['id'], linea.data['id'], activar
+
+
+def test_vta_09_generar_pedidos_recurrentes_flujo_principal(vta_09):
+    """VTA-09 · Con la función apagada la tarea no genera nada (2a); encendida crea el pedido del día en borrador con el
+    precio vigente y corre la próxima fecha 7 días; el vendedor lo confirma (VTA-03) y repetir la tarea no lo duplica."""
+    vendedor, recurrente, _, activar = vta_09
+    activar(False)
+    assert services.vta_09_generar_pedidos_recurrentes() == 0
+    activar(True)
+    assert services.vta_09_generar_pedidos_recurrentes() == 1
+    pedido, estado = _fila('select id, estado from comercial.pedido where pedido_recurrente_id = %s', recurrente)
+    assert estado == 'borrador'
+    assert _fila('select cantidad, precio_unitario > 0 from comercial.pedido_detalle where pedido_id = %s', pedido) == (30, True)
+    assert _fila('select proxima_fecha - current_date from comercial.pedido_recurrente where id = %s', recurrente) == (7,)
+    r = _confirmar(vendedor, {'id': pedido})
+    assert (r.status_code, r.data['estado']) == (200, 'confirmado'), r.data
+    assert services.vta_09_generar_pedidos_recurrentes() == 0
+
+
+def test_vta_09_linea_sin_precio_vigente(vta_09):
+    """Un producto sin precio en la lista del cliente haría fallar la tarea de toda la finca: se rechaza al configurarlo."""
+    vendedor, recurrente, linea, _ = vta_09
+    sin_precio = _fila("select p.id from inventario.producto p where not exists (select 1 from comercial.precio_producto pp "
+                       "join comercial.lista_precios l on l.id = pp.lista_precios_id and l.codigo = 'PUBLICO' "
+                       "where pp.producto_id = p.id and pp.vigente_hasta is null) limit 1")
+    assert sin_precio, 'La base no tiene un producto sin precio para la prueba'
+    r = vendedor.post('/api/v1/comercial/pedidos-recurrente-detalle/', {'pedido_recurrente': recurrente, 'producto': sin_precio[0],
+                      'cantidad': '5'}, format='json')
+    assert r.status_code == 400 and 'no tiene precio vigente' in str(r.data['producto']), r.data
+    r = vendedor.patch(f'/api/v1/comercial/pedidos-recurrente-detalle/{linea}/', {'producto': sin_precio[0]}, format='json')
+    assert r.status_code == 400, r.data
+    assert vendedor.patch(f'/api/v1/comercial/pedidos-recurrente-detalle/{linea}/', {'cantidad': '40'}, format='json').status_code == 200
 
 
 @pytest.mark.skip(reason='VTA-10: por construir')

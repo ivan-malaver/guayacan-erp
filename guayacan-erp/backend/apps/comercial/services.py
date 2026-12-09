@@ -167,6 +167,15 @@ def actualizar_pedido(*, usuario, pedido_id, **datos):
     return pedido
 
 
+def _precio_vigente(cliente, producto):
+    """Precio vigente del producto en la lista del cliente (o PUBLICO); 400 si no hay."""
+    lista = cliente.lista_precios_id or models.ListaPrecios.objects.filter(codigo='PUBLICO').values_list('id', flat=True).first()
+    precio = models.PrecioProducto.objects.filter(producto=producto, lista_precios_id=lista, vigente_hasta__isnull=True).first()
+    if not precio:
+        raise ValidationError({'producto': f'{producto.nombre} no tiene precio vigente en la lista del cliente'})
+    return precio
+
+
 def guardar_linea(*, usuario, pedido_id, linea=None, **datos):
     """VTA-03 pasos 1-2 · Crea o cambia una línea con el precio vigente de la lista del cliente (o PUBLICO).
 
@@ -178,10 +187,7 @@ def guardar_linea(*, usuario, pedido_id, linea=None, **datos):
         linea = linea or models.PedidoDetalle(pedido=pedido)
         for campo, valor in datos.items():
             setattr(linea, campo, valor)
-        lista = pedido.cliente.lista_precios_id or models.ListaPrecios.objects.filter(codigo='PUBLICO').values_list('id', flat=True).first()
-        precio = models.PrecioProducto.objects.filter(producto=linea.producto, lista_precios_id=lista, vigente_hasta__isnull=True).first()
-        if not precio:
-            raise ValidationError({'producto': f'{linea.producto.nombre} no tiene precio vigente en la lista del cliente'})
+        precio = _precio_vigente(pedido.cliente, linea.producto)
         linea.precio_producto = precio
         linea.precio_unitario = precio.precio_unitario
         linea.tarifa_iva = linea.producto.tarifa_iva
@@ -480,7 +486,7 @@ def vta_08_vender_credito_controlar_cartera(*, usuario, cliente_id=None):
     return {'resumen': resumen, 'total': sum(resumen.values()), 'facturas': facturas}
 
 
-def vta_09_generar_pedidos_recurrentes(*, usuario, **datos):
+def vta_09_generar_pedidos_recurrentes(*, fecha=None):
     """VTA-09 · Generar pedidos recurrentes
 
     Actores: Tareas programadas, Vendedor
@@ -490,15 +496,22 @@ def vta_09_generar_pedidos_recurrentes(*, usuario, **datos):
     Endpoints: CRUD de sus tablas
     Requerimientos: RF-10
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Parámetros: fecha (por omisión hoy). Devuelve cuántos pedidos creó en borrador.
+    La corre la tarea diaria (config/celery.py, 'pedidos-recurrentes'). La base crea cada pedido que toca con los precios
+    vigentes y corre la próxima fecha; con la función apagada no genera nada (2a). El vendedor confirma con VTA-03.
     """
-    # Por construir. Pasos sugeridos para VTA-09:
-    # 1. with transaction.atomic():
-    # 2. La función «pedidos_recurrentes» debe estar encendida en la finca (la base lo exige con nucleo.exigir_funcion)
-    # 3. Llamar a la base: comercial.generar_pedidos_recurrentes()
-    # 4. publicar('comercial.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('VTA-09: por construir')
+    with transaction.atomic(), connection.cursor() as cur:
+        cur.execute('select comercial.generar_pedidos_recurrentes(coalesce(%s, current_date))', [fecha])
+        return cur.fetchone()[0]
+
+
+def guardar_linea_recurrente(serializer):
+    """VTA-09 paso 1 · Una línea sin precio vigente en la lista del cliente haría fallar la tarea de toda la finca:
+    se rechaza al configurarla (400)."""
+    datos = serializer.validated_data
+    recurrente = datos.get('pedido_recurrente') or serializer.instance.pedido_recurrente
+    _precio_vigente(recurrente.cliente, datos.get('producto') or serializer.instance.producto)
+    serializer.save()
 
 
 def vta_10_registrar_permuta(*, usuario, **datos):

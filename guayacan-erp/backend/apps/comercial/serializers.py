@@ -146,6 +146,7 @@ class PedidoRecurrenteSerializer(serializers.ModelSerializer):
         model = models.PedidoRecurrente  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
         read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        extra_kwargs = {c: {'required': False} for c in ('canal', 'forma_pago', 'activo')}  # whatsapp, contado y activo por defecto
 
 
 # comercial.pedido_recurrente_detalle <-> JSON en /api/v1/comercial/pedidos-recurrente-detalle/

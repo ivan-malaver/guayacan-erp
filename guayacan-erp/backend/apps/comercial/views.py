@@ -332,6 +332,11 @@ class PedidoRecurrenteDetalleViewSet(VistaModelo):
     # Cómo se convierten y validan los datos
     serializer_class = serializers.PedidoRecurrenteDetalleSerializer
 
+    def perform_create(self, serializer):  # VTA-09: el producto debe tener precio vigente en la lista del cliente
+        services.guardar_linea_recurrente(serializer)
+
+    perform_update = perform_create
+
 
 # CRUD de comercial.permuta en /api/v1/comercial/permutas/
 class PermutaViewSet(VistaModelo):
