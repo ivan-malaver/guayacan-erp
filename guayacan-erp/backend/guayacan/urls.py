@@ -7,6 +7,7 @@ from django.urls import path
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from apps.adopcion.views import AvisoPago, FichaPorEnlace
+from apps.comercial.views import TrazabilidadPublica
 
 from .autenticacion import Ingreso, MisFincas
 from .sincronizacion import SincronizarLote
@@ -26,7 +27,7 @@ urlpatterns = [
     # NUC-05 · Sube los registros capturados sin conexión en la app de campo
     path('sincronizacion/lote/', SincronizarLote.as_view(), name='nuc-05-sincronizar'),
     # Públicas (sin sesión): resuelven el código con una función de la base y nunca exponen otras fincas
-    path('publico/trazabilidad/<str:codigo>/', PorConstruirPublico.as_view(caso_de_uso='VTA-11', metodo='GET'), name='vta-11-trazabilidad'),
+    path('publico/trazabilidad/<str:codigo>/', TrazabilidadPublica.as_view(), name='vta-11-trazabilidad'),
     path('publico/certificados/<str:codigo>/', PorConstruirPublico.as_view(caso_de_uso='FOR-05', metodo='GET'), name='for-05-certificado'),
     # ADO-06: el adoptante sin cuenta sigue su árbol o animal con su enlace personal (límite de 60 por minuto)
     path('publico/adopcion/<str:enlace>/', FichaPorEnlace.as_view(), name='ado-06-ficha-publica'),

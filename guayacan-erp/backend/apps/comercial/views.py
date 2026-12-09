@@ -15,11 +15,13 @@ La seguridad no se programa aquí: el middleware fija la finca y el usuario, y P
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import SAFE_METHODS, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.adopcion.views import LimitePublico
+from guayacan.contexto import Contexto, fijar
 from guayacan.permisos import SoloPersonas, requiere
 from guayacan.vistas import VistaModelo
 
@@ -262,6 +264,32 @@ class RetiroLoteViewSet(EscribeConPermiso, VistaModelo):
 
     def perform_update(self, serializer):
         raise ValidationError({'estado': 'Un retiro no se edita: registre los avisos en /retiros-lote/{id}/avisos/ y ciérrelo con /cerrar/'})
+
+
+class Trazabilidad(APIView):
+    """VTA-11 paso 4 · GET /api/v1/comercial/trazabilidad/{lote}/: huellas del lote y a qué pedidos y clientes llegó."""
+
+    permission_classes = [IsAuthenticated, requiere('comercial.ver_trazabilidad')]
+
+    def get(self, request, lote):
+        return Response(services.vta_11_consultar_trazabilidad_lote(lote_id=lote, interno=True))
+
+
+class TrazabilidadPublica(APIView):
+    """VTA-11 · GET /api/v1/publico/trazabilidad/<finca>.<lote>/: lo que ve el cliente al escanear el QR (sin clientes).
+
+    Llega sin sesión: como en ADO-06, la finca del código fija la seguridad por filas."""
+
+    permission_classes = []
+    authentication_classes = []
+    throttle_classes = [LimitePublico]
+
+    def get(self, request, codigo):
+        finca, _, lote = codigo.partition('.')
+        if not (finca.isdigit() and lote.isdigit()):
+            raise NotFound('El lote no existe')
+        fijar(Contexto(predio_id=int(finca)))
+        return Response(services.vta_11_consultar_trazabilidad_lote(lote_id=int(lote)))
 
 
 class CerrarRetiro(APIView):

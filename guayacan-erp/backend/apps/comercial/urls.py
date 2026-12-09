@@ -56,6 +56,8 @@ urlpatterns = [
     path('cartera/', views.Cartera.as_view(), name='vta-08-cartera'),
     # VTA-12 paso 4 · Cerrar el retiro con todos los clientes avisados: POST /api/v1/comercial/retiros-lote/{id}/cerrar/
     path('retiros-lote/<int:id>/cerrar/', views.CerrarRetiro.as_view(), name='vta-12-retiros-lote-id-cerrar'),
+    # VTA-11 · Consultar la trazabilidad de un lote (interno, con pedidos y clientes)
+    path('trazabilidad/<int:lote>/', views.Trazabilidad.as_view(), name='vta-11-trazabilidad-interna'),
     # --- Rutas anidadas: los hijos de un registro; el padre llega en la ruta y se fija al crear
     path('pedidos/<int:padre>/lineas/', views.PedidoDetalleViewSet.as_view({'get': 'list', 'post': 'create'}, campo_padre='pedido'), name='comercial-lineas-lista'),
     path('pedidos/<int:padre>/lineas/<int:pk>/', views.PedidoDetalleViewSet.as_view({'get': 'retrieve', 'put': 'update', 'patch': 'partial_update'}, campo_padre='pedido'), name='comercial-lineas-detalle'),

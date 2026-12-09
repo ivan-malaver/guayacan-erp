@@ -16,6 +16,7 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
 # publicar aún no se usa (las funciones están vacías); «noqa» evita el aviso del revisor
+import json
 import logging
 import uuid
 from decimal import Decimal
@@ -521,24 +522,37 @@ def vta_10_registrar_permuta(*, usuario, **datos):
     raise NotImplementedError('VTA-10: por construir')
 
 
-def vta_11_consultar_trazabilidad_lote(*, usuario, **datos):
+def vta_11_consultar_trazabilidad_lote(*, lote_id, interno=False):
     """VTA-11 · Consultar la trazabilidad de un lote
 
     Actores: Cliente, Administrador
     Fase 1
     Tablas: comercial.huella_trazabilidad
     Reglas en la base: comercial.v_trazabilidad_lote, comercial.verificar_cadena_huellas()
-    Endpoints: GET /api/v1/publico/trazabilidad/{codigo}/
+    Endpoints: GET /api/v1/publico/trazabilidad/{finca}.{lote}/ (sin datos de clientes) y
+    GET /api/v1/comercial/trazabilidad/{lote}/ (interno: además el contenido de cada huella y a qué pedidos y clientes llegó)
     Requerimientos: RF-06
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Solo lectura, con la finca ya fijada. La cadena está íntegra si todas las huellas del lote verifican su SHA-256.
+    Zona, prácticas e insumos del origen (cosecha, postura) aún no salen: pendiente en el README.
     """
-    # Por construir. Pasos sugeridos para VTA-11:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: comercial.v_trazabilidad_lote, comercial.verificar_cadena_huellas()
-    # 4. publicar('comercial.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('VTA-11: por construir')
+    filas = consultar('select codigo_lote, producto, origen, fecha_produccion, fecha_vencimiento, estado_lote, pedido_id, pedido, '
+                      'estado_pedido, cliente_id, cliente, cantidad, estado_reserva '
+                      'from comercial.v_trazabilidad_lote where lote_inventario_id = %s order by pedido_id', [lote_id])
+    if not filas:
+        raise NotFound('El lote no existe')
+    # shortcut: verifica toda la cadena de la finca en cada consulta; si crece mucho, guardar la última verificación
+    huellas = consultar('select h.hecho, h.contenido::text as contenido, v.valida from comercial.verificar_cadena_huellas() v '
+                        'join comercial.huella_trazabilidad h on h.id = v.huella_id where h.lote_inventario_id = %s order by h.id',
+                        [lote_id])
+    lote = {k: filas[0][k] for k in ('codigo_lote', 'producto', 'origen', 'fecha_produccion', 'fecha_vencimiento', 'estado_lote')}
+    respuesta = {'lote': lote, 'cadena_integra': all(h['valida'] for h in huellas),
+                 'hechos': [h['hecho'] for h in huellas]}
+    if interno:
+        respuesta['hechos'] = [{'hecho': h['hecho'], 'contenido': json.loads(h['contenido']), 'valida': h['valida']} for h in huellas]
+        respuesta['destinos'] = [{k: f[k] for k in ('pedido_id', 'pedido', 'estado_pedido', 'cliente_id', 'cliente', 'cantidad',
+                                                    'estado_reserva')} for f in filas if f['pedido_id']]
+    return respuesta
 
 
 def vta_12_retirar_lote_mercado(*, usuario, lote_inventario, motivo):

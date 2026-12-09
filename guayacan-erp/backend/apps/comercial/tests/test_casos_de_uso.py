@@ -767,9 +767,29 @@ def test_vta_10_registrar_permuta_flujo_principal():
     """VTA-10 · Registrar una permuta"""
 
 
-@pytest.mark.skip(reason='VTA-11: por construir')
-def test_vta_11_consultar_trazabilidad_lote_flujo_principal():
-    """VTA-11 · Consultar la trazabilidad de un lote"""
+def test_vta_11_consultar_trazabilidad_lote_flujo_principal(vta_12):
+    """VTA-11 · El cliente escanea el QR (sin sesión): ve el producto, las fechas, los hechos del lote y que la cadena está
+    íntegra, sin datos de clientes. El administrador ve además el contenido de cada huella y a qué pedido y cliente llegó."""
+    admin, lote, predio_id = vta_12
+    r = APIClient().get(f'/api/v1/publico/trazabilidad/{predio_id}.{lote}/')
+    assert r.status_code == 200, r.data
+    assert (r.data['lote']['codigo_lote'], r.data['hechos'], r.data['cadena_integra']) == ('PRB-HUE-A', ['lote_creado', 'despachado'], True)
+    assert 'destinos' not in r.data and 'Cliente VTA-03' not in str(r.data)
+    r = admin.get(f'/api/v1/comercial/trazabilidad/{lote}/')
+    assert r.status_code == 200, r.data
+    assert [(d['cliente'], d['cantidad'], d['estado_reserva']) for d in r.data['destinos']] == [('Cliente VTA-03', 50, 'despachada')]
+    assert r.data['hechos'][1]['contenido']['cantidad'] == 50 and r.data['cadena_integra']
+
+
+def test_vta_11_lote_inexistente_y_permiso(vta_12):
+    """1a: código inexistente o mal formado responde 404; la consulta interna exige comercial.ver_trazabilidad."""
+    _, lote, predio_id = vta_12
+    publico = APIClient()
+    for codigo in (f'{predio_id}.999999999', f'{predio_id}.PRB-HUE-A', 'sin-finca'):
+        assert publico.get(f'/api/v1/publico/trazabilidad/{codigo}/').status_code == 404, codigo
+    vendedor = _api('vendedor', 'vendedor-vta11@prueba.local', predio_id)
+    assert vendedor.get(f'/api/v1/comercial/trazabilidad/{lote}/').status_code == 403
+    assert publico.get(f'/api/v1/comercial/trazabilidad/{lote}/').status_code == 401
 
 
 @pytest.fixture
