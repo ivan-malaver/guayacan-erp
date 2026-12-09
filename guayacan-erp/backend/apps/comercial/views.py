@@ -339,11 +339,18 @@ class PedidoRecurrenteDetalleViewSet(VistaModelo):
 
 
 # CRUD de comercial.permuta en /api/v1/comercial/permutas/
-class PermutaViewSet(VistaModelo):
+class PermutaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'comercial.registrar_permuta'
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Permuta.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.PermutaSerializer
+
+    def perform_create(self, serializer):  # VTA-10: comercial.aplicar_permuta() valida y crea el pago de compensación
+        serializer.instance = services.vta_10_registrar_permuta(usuario=self.request.user, **serializer.validated_data)
+
+    def perform_update(self, serializer):
+        raise ValidationError({'valor_compensado': 'Una permuta no se edita: ya compensó la factura'})
 
 
 # CRUD de comercial.huella_trazabilidad en /api/v1/comercial/huellas-trazabilidad/

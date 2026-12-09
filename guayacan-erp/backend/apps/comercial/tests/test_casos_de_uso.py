@@ -809,9 +809,57 @@ def test_vta_09_linea_sin_precio_vigente(vta_09):
     assert vendedor.patch(f'/api/v1/comercial/pedidos-recurrente-detalle/{linea}/', {'cantidad': '40'}, format='json').status_code == 200
 
 
-@pytest.mark.skip(reason='VTA-10: por construir')
-def test_vta_10_registrar_permuta_flujo_principal():
-    """VTA-10 · Registrar una permuta"""
+@pytest.fixture
+def vta_10(vta_07):
+    """La factura vencida de VTA-07 (cliente bloqueado por mora) y un documento soporte del vecino por el mismo valor
+    más $1.000. Devuelve (vendedor, contador, factura, cliente, total, permuta, activar)."""
+    vendedor, contador, _, factura, cliente, _, total, _ = vta_07
+    tercero = _fila("insert into terceros.tercero (tipo_persona, nombres, es_proveedor) values ('natural', 'Vecino VTA-10', true) "
+                    "returning id")[0]
+    proveedor = _fila("insert into terceros.proveedor (tercero_id, categoria) values (%s, 'otro') returning id", tercero)[0]
+    soporte = _fila("insert into compras.documento_soporte (proveedor_id, prefijo, numero, fecha, descripcion, total) "
+                    "values (%s, 'DSPRB', 1, current_date, 'Bultos de abono a cambio de huevo', %s) returning id", proveedor, total + 1000)[0]
+
+    def activar(activa):
+        _fila("insert into nucleo.funcionalidad (predio_id, codigo, descripcion, fase, activa) "
+              "values (nucleo.predio_actual(), 'permuta', 'Permuta', 2, %s) "
+              "on conflict (predio_id, codigo) do update set activa = excluded.activa returning id", activa)
+
+    activar(True)
+    permuta = {'factura': factura, 'documento_soporte': soporte, 'valor_compensado': str(total), 'acuerdo': 'Abono por huevo'}
+    return vendedor, contador, factura, cliente, total, permuta, activar
+
+
+def test_vta_10_registrar_permuta_flujo_principal(vta_10):
+    """VTA-10 · El contador compensa la factura con el documento soporte: la base crea el pago confirmado de compensación,
+    la factura queda en cero, el cliente sale de la mora y se publica comercial.permuta_registrada para la contabilidad."""
+    _, contador, factura, cliente, total, permuta, _ = vta_10
+    r = contador.post('/api/v1/comercial/permutas/', permuta, format='json')
+    assert (r.status_code, r.data['registrado_por'] is not None) == (201, True), r.data
+    assert _fila("select estado, valor from comercial.pago where factura_id = %s and medio = 'compensacion_permuta'", factura) == \
+        ('confirmado', total)
+    assert _fila('select saldo from comercial.factura where id = %s', factura) == (0,)
+    assert not _bloqueado(cliente)
+    assert _evento('comercial.permuta_registrada', r.data['id']) == 1
+
+
+def test_vta_10_alternos_y_permiso(vta_10):
+    """2a: más que el saldo de la factura o lo disponible del soporte se rechaza (422); apagada no se registra; la permuta
+    no se edita, su compensación no se reversa y solo registra quien tiene comercial.registrar_permuta."""
+    vendedor, contador, factura, _, total, permuta, activar = vta_10
+    url = '/api/v1/comercial/permutas/'
+    r = contador.post(url, {**permuta, 'valor_compensado': str(total + 1)}, format='json')
+    assert r.status_code == 422 and 'supera' in r.data['detalle'], r.data
+    assert vendedor.post(url, permuta, format='json').status_code == 403
+    activar(False)
+    assert contador.post(url, permuta, format='json').status_code == 422
+    activar(True)
+    p = contador.post(url, {**permuta, 'valor_compensado': '1000'}, format='json').data['id']
+    assert contador.patch(f'{url}{p}/', {'acuerdo': 'Otro'}, format='json').status_code == 400
+    pago = _fila("select id from comercial.pago where factura_id = %s and medio = 'compensacion_permuta'", factura)[0]
+    r = contador.post(f'/api/v1/comercial/pagos/{pago}/reversar/', {'motivo': 'error'}, format='json')
+    assert r.status_code == 400 and 'no se reversa' in str(r.data['medio']), r.data
+    assert _fila('select saldo from comercial.factura where id = %s', factura) == (total - 1000,)
 
 
 def test_vta_11_consultar_trazabilidad_lote_flujo_principal(vta_12):

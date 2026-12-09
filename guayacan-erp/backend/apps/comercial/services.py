@@ -426,6 +426,8 @@ def reversar_pago(*, usuario, pago_id, motivo):
             raise NotFound(f'No hay pago {pago_id}')
         if pago.estado != 'confirmado':  # sin esto, reversar otra vez repetiría el aviso al vendedor
             raise ValidationError({'estado': f'Solo se reversa un pago confirmado; este está {pago.estado}'})
+        if pago.medio == 'compensacion_permuta':  # la permuta no se borra: la factura volvería a deber lo ya compensado
+            raise ValidationError({'medio': 'Una compensación de permuta no se reversa'})
         pago.estado = 'reversado'
         pago.save(update_fields=['estado'])
         with connection.cursor() as cur:
@@ -520,19 +522,22 @@ def vta_10_registrar_permuta(*, usuario, **datos):
     Actores: Contador; secundarios: DIAN
     Fase 2 · función permuta
     Tablas: comercial.permuta, compras.documento_soporte, comercial.factura
-    Reglas en la base: comercial.aplicar_permuta()
-    Endpoints: CRUD de sus tablas
+    Reglas en la base: comercial.aplicar_permuta() (función encendida; no más que el saldo de la factura ni lo
+    disponible del documento soporte; crea el pago confirmado de compensación), nucleo.impedir_cambio()
+    Endpoints: POST /api/v1/comercial/permutas/ {factura, documento_soporte, valor_compensado, acuerdo}
     Requerimientos: RNF-13
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    La base hace todo al insertar; aquí se recalcula la mora (el cliente puede quedar al día, como en VTA-07) y se
+    publica comercial.permuta_registrada para la contabilidad (FIN-02). Devuelve la permuta.
     """
-    # Por construir. Pasos sugeridos para VTA-10:
-    # 1. with transaction.atomic():
-    # 2. La función «permuta» debe estar encendida en la finca (la base lo exige con nucleo.exigir_funcion)
-    # 3. Llamar a la base: comercial.aplicar_permuta()
-    # 4. publicar('comercial.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('VTA-10: por construir')
+    with transaction.atomic():
+        permuta = models.Permuta.objects.create(registrado_por_id=usuario.id, **datos)
+        with connection.cursor() as cur:
+            cur.execute('select comercial.actualizar_mora()')
+        publicar('comercial.permuta_registrada', 'comercial.permuta', permuta.id,
+                 {'factura_id': permuta.factura_id, 'documento_soporte_id': permuta.documento_soporte_id,
+                  'valor': str(permuta.valor_compensado)})
+    return permuta
 
 
 def vta_11_consultar_trazabilidad_lote(*, lote_id, interno=False):

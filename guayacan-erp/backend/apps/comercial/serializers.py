@@ -162,7 +162,7 @@ class PermutaSerializer(serializers.ModelSerializer):
     class Meta:
         model = models.Permuta  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        read_only_fields = SOLO_LECTURA + ('registrado_por',)  # VTA-10: lo pone el servicio
 
 
 # comercial.huella_trazabilidad <-> JSON en /api/v1/comercial/huellas-trazabilidad/
