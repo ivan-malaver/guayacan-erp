@@ -7,6 +7,8 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
+from rest_framework import serializers
+
 from guayacan.serializadores import ModeloSerializer
 
 from . import models
@@ -38,6 +40,14 @@ class ProductoSerializer(ModeloSerializer):
         fields = '__all__'  # expone todas sus columnas
         read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
 
+    def validate(self, datos):
+        """INV-01 paso 2: sin vida útil, los lotes de un perecedero nacerían sin vencimiento y nadie los vigilaría."""
+        perecedero = datos.get('perecedero', getattr(self.instance, 'perecedero', False))
+        vida = datos.get('vida_util_ambiente_dias', getattr(self.instance, 'vida_util_ambiente_dias', None))
+        if perecedero and not vida:
+            raise serializers.ValidationError({'vida_util_ambiente_dias': 'Un producto perecedero necesita su vida útil al ambiente'})
+        return datos
+
 
 # inventario.bodega <-> JSON en /api/v1/inventario/bodegas/
 class BodegaSerializer(ModeloSerializer):
@@ -45,6 +55,13 @@ class BodegaSerializer(ModeloSerializer):
         model = models.Bodega  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
         read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+
+    def validate(self, datos):
+        """INV-01 paso 3: el rango de temperatura va de menor a mayor (3a: refrigerada sin sensor se permite)."""
+        minima, maxima = (datos.get(c, getattr(self.instance, c, None)) for c in ('temperatura_min_c', 'temperatura_max_c'))
+        if minima is not None and maxima is not None and minima >= maxima:
+            raise serializers.ValidationError({'temperatura_max_c': 'Debe ser mayor que la temperatura mínima'})
+        return datos
 
 
 # inventario.lote_inventario <-> JSON en /api/v1/inventario/lotes-inventario/

@@ -11,7 +11,7 @@ Por qué existe si la base ya protege: la base vuelve a verificar lo crítico (n
 reglas). Revisar antes en la API solo evita llamadas inútiles y da un mensaje 403 más claro.
 """
 from django.db import connection
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission, IsAuthenticated
 
 
 def tiene_permiso(usuario_id, codigo):
@@ -49,3 +49,14 @@ class SoloPersonas(BasePermission):
     def has_permission(self, request, view):
         ctx = getattr(request, 'contexto_finca', None)
         return ctx is None or ctx.agente_id is None
+
+
+class EscribeConPermiso:
+    """Todos consultan; crear o cambiar exige permiso_escritura y una persona (precios, retiros, catálogo...)."""
+
+    permiso_escritura = None
+
+    def get_permissions(self):
+        if self.request.method in SAFE_METHODS:
+            return super().get_permissions()
+        return [IsAuthenticated(), SoloPersonas(), requiere(self.permiso_escritura)()]

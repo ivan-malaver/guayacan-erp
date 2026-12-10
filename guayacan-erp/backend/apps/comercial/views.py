@@ -16,27 +16,16 @@ cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, l
 Generado por docs/uml/fuentes/gen_apps.py."""
 from rest_framework import status
 from rest_framework.exceptions import NotFound, ValidationError
-from rest_framework.permissions import SAFE_METHODS, IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.adopcion.views import LimitePublico
 from guayacan.contexto import Contexto, fijar
-from guayacan.permisos import SoloPersonas, requiere
+from guayacan.permisos import EscribeConPermiso, SoloPersonas, requiere
 from guayacan.vistas import VistaModelo
 
 from . import models, serializers, services
-
-
-class EscribeConPermiso:
-    """Todos consultan; crear o cambiar exige permiso_escritura y una persona (VTA-01 precios, VTA-12 retiros)."""
-
-    permiso_escritura = None
-
-    def get_permissions(self):
-        if self.request.method in SAFE_METHODS:
-            return super().get_permissions()
-        return [IsAuthenticated(), SoloPersonas(), requiere(self.permiso_escritura)()]
 
 
 # CRUD de comercial.lista_precios en /api/v1/comercial/listas-precios/

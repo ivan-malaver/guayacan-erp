@@ -14,13 +14,15 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
+from guayacan.permisos import EscribeConPermiso
 from guayacan.vistas import VistaModelo
 
 from . import models, serializers
 
 
 # CRUD de inventario.unidad_medida en /api/v1/inventario/unidades-medida/
-class UnidadMedidaViewSet(VistaModelo):
+class UnidadMedidaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'inventario.gestionar_catalogo_compartido'  # INV-01
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.UnidadMedida.objects.all()
     # Cómo se convierten y validan los datos
@@ -28,7 +30,8 @@ class UnidadMedidaViewSet(VistaModelo):
 
 
 # CRUD de inventario.categoria_producto en /api/v1/inventario/categorias-producto/
-class CategoriaProductoViewSet(VistaModelo):
+class CategoriaProductoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'inventario.gestionar_catalogo_compartido'  # INV-01
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.CategoriaProducto.objects.all()
     # Cómo se convierten y validan los datos
@@ -36,7 +39,8 @@ class CategoriaProductoViewSet(VistaModelo):
 
 
 # CRUD de inventario.producto en /api/v1/inventario/productos/
-class ProductoViewSet(VistaModelo):
+class ProductoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'inventario.gestionar_catalogo'  # INV-01
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Producto.objects.all()
     # Cómo se convierten y validan los datos
@@ -44,7 +48,8 @@ class ProductoViewSet(VistaModelo):
 
 
 # CRUD de inventario.bodega en /api/v1/inventario/bodegas/
-class BodegaViewSet(VistaModelo):
+class BodegaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'inventario.gestionar_catalogo'  # INV-01
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Bodega.objects.all()
     # Cómo se convierten y validan los datos

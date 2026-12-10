@@ -21,26 +21,6 @@ from django.db import transaction  # noqa: F401
 from guayacan.eventos import publicar  # noqa: F401
 
 
-def inv_01_gestionar_productos_unidades_bodegas(*, usuario, **datos):
-    """INV-01 · Gestionar productos, unidades y bodegas
-
-    Actores: Administrador
-    Fase 1
-    Tablas: inventario.producto, inventario.unidad_medida, inventario.categoria_producto, inventario.bodega
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RF-09
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para INV-01:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('inventario.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('INV-01: por construir')
-
-
 def inv_02_recibir_lote_bodega_etiquetarlo(*, usuario, **datos):
     """INV-02 · Recibir un lote en bodega y etiquetarlo
 

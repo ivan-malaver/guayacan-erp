@@ -6,7 +6,7 @@ Catálogo de productos, bodegas, lotes de inventario y kardex de movimientos.
 
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
-| INV-01 | Gestionar productos, unidades y bodegas | 1 | Administrador | CRUD |
+| INV-01 | Gestionar productos, unidades y bodegas | 1 | Administrador | CRUD `/api/v1/inventario/productos/` y `/bodegas/` (escribir exige `inventario.gestionar_catalogo`: administrador y encargado de finca); `/unidades-medida/` y `/categorias-producto/` son de todas las fincas (escribir exige `inventario.gestionar_catalogo_compartido`: administrador); migración 031. 1a SKU repetido: 409; perecedero sin vida útil al ambiente o bodega con mínima ≥ máxima: 400; 3a refrigerada sin sensor se permite |
 | INV-02 | Recibir un lote en bodega y etiquetarlo | 1 | Operario de campo | CRUD |
 | INV-03 | Escanear un código y pesar con báscula | 1 | Operario de campo, Vendedor | CRUD |
 | INV-04 | Registrar merma, ajuste o traslado | 1 | Operario de campo, Encargado de finca | CRUD |
