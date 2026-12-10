@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # ambiental.factor_emision <-> JSON en /api/v1/ambiental/factores-emision/
-class FactorEmisionSerializer(serializers.ModelSerializer):
+class FactorEmisionSerializer(ModeloSerializer):
     class Meta:
         model = models.FactorEmision  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class FactorEmisionSerializer(serializers.ModelSerializer):
 
 
 # ambiental.registro_ambiental <-> JSON en /api/v1/ambiental/registros-ambiental/
-class RegistroAmbientalSerializer(serializers.ModelSerializer):
+class RegistroAmbientalSerializer(ModeloSerializer):
     class Meta:
         model = models.RegistroAmbiental  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

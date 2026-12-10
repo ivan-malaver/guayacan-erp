@@ -9,6 +9,8 @@ Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros cam
 aquí mismo, debajo de los generados."""
 from rest_framework import serializers
 
+from guayacan.serializadores import ModeloSerializer
+
 from . import models
 
 # Campos que pone la base (identificador, finca, fechas de control): el usuario puede verlos pero no enviarlos
@@ -16,7 +18,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # agenda.recurso <-> JSON en /api/v1/agenda/recursos/
-class RecursoSerializer(serializers.ModelSerializer):
+class RecursoSerializer(ModeloSerializer):
     class Meta:
         model = models.Recurso  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +26,7 @@ class RecursoSerializer(serializers.ModelSerializer):
 
 
 # agenda.cita <-> JSON en /api/v1/agenda/citas/
-class CitaSerializer(serializers.ModelSerializer):
+class CitaSerializer(ModeloSerializer):
     class Meta:
         model = models.Cita  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +34,7 @@ class CitaSerializer(serializers.ModelSerializer):
 
 
 # agenda.visita <-> JSON en /api/v1/agenda/visitas/
-class VisitaSerializer(serializers.ModelSerializer):
+class VisitaSerializer(ModeloSerializer):
     class Meta:
         model = models.Visita  # tabla que representa
         # AGD-03: la huella del pase no se muestra (con ella se podría adivinar el código por fuerza bruta)
@@ -51,7 +53,7 @@ class DecisionVisitaSerializer(serializers.Serializer):
 
 
 # agenda.registro_acceso <-> JSON en /api/v1/agenda/registros-acceso/
-class RegistroAccesoSerializer(serializers.ModelSerializer):
+class RegistroAccesoSerializer(ModeloSerializer):
     # AGD-04: lo que lee el portero; el servicio lo convierte en visita o empleado (solo se reciben)
     codigo_pase = serializers.CharField(max_length=40, required=False, write_only=True)
     codigo_carne = serializers.CharField(max_length=80, required=False, write_only=True)

@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # documental.documento <-> JSON en /api/v1/documental/documentos/
-class DocumentoSerializer(serializers.ModelSerializer):
+class DocumentoSerializer(ModeloSerializer):
     class Meta:
         model = models.Documento  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class DocumentoSerializer(serializers.ModelSerializer):
 
 
 # documental.version_documento <-> JSON en /api/v1/documental/documentos/{id}/versiones/
-class VersionDocumentoSerializer(serializers.ModelSerializer):
+class VersionDocumentoSerializer(ModeloSerializer):
     class Meta:
         model = models.VersionDocumento  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class VersionDocumentoSerializer(serializers.ModelSerializer):
 
 
 # documental.vinculo_documento <-> JSON en /api/v1/documental/vinculos-documento/
-class VinculoDocumentoSerializer(serializers.ModelSerializer):
+class VinculoDocumentoSerializer(ModeloSerializer):
     class Meta:
         model = models.VinculoDocumento  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # estrategia.linea_negocio <-> JSON en /api/v1/estrategia/lineas-negocio/
-class LineaNegocioSerializer(serializers.ModelSerializer):
+class LineaNegocioSerializer(ModeloSerializer):
     class Meta:
         model = models.LineaNegocio  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class LineaNegocioSerializer(serializers.ModelSerializer):
 
 
 # estrategia.factor_dofa <-> JSON en /api/v1/estrategia/factores-dofa/
-class FactorDofaSerializer(serializers.ModelSerializer):
+class FactorDofaSerializer(ModeloSerializer):
     class Meta:
         model = models.FactorDofa  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class FactorDofaSerializer(serializers.ModelSerializer):
 
 
 # estrategia.estudio_mercado <-> JSON en /api/v1/estrategia/estudios-mercado/
-class EstudioMercadoSerializer(serializers.ModelSerializer):
+class EstudioMercadoSerializer(ModeloSerializer):
     class Meta:
         model = models.EstudioMercado  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -40,7 +40,7 @@ class EstudioMercadoSerializer(serializers.ModelSerializer):
 
 
 # estrategia.iniciativa <-> JSON en /api/v1/estrategia/iniciativas/
-class IniciativaSerializer(serializers.ModelSerializer):
+class IniciativaSerializer(ModeloSerializer):
     class Meta:
         model = models.Iniciativa  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -48,7 +48,7 @@ class IniciativaSerializer(serializers.ModelSerializer):
 
 
 # estrategia.evaluacion_proyecto <-> JSON en /api/v1/estrategia/evaluaciones-proyecto/
-class EvaluacionProyectoSerializer(serializers.ModelSerializer):
+class EvaluacionProyectoSerializer(ModeloSerializer):
     class Meta:
         model = models.EvaluacionProyecto  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -56,7 +56,7 @@ class EvaluacionProyectoSerializer(serializers.ModelSerializer):
 
 
 # estrategia.flujo_proyecto <-> JSON en /api/v1/estrategia/evaluaciones-proyecto/{id}/flujos/
-class FlujoProyectoSerializer(serializers.ModelSerializer):
+class FlujoProyectoSerializer(ModeloSerializer):
     class Meta:
         model = models.FlujoProyecto  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -64,7 +64,7 @@ class FlujoProyectoSerializer(serializers.ModelSerializer):
 
 
 # estrategia.reinversion <-> JSON en /api/v1/estrategia/reinversiones/
-class ReinversionSerializer(serializers.ModelSerializer):
+class ReinversionSerializer(ModeloSerializer):
     class Meta:
         model = models.Reinversion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -72,7 +72,7 @@ class ReinversionSerializer(serializers.ModelSerializer):
 
 
 # estrategia.seguimiento_iniciativa <-> JSON en /api/v1/estrategia/seguimientos-iniciativa/
-class SeguimientoIniciativaSerializer(serializers.ModelSerializer):
+class SeguimientoIniciativaSerializer(ModeloSerializer):
     class Meta:
         model = models.SeguimientoIniciativa  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -80,7 +80,7 @@ class SeguimientoIniciativaSerializer(serializers.ModelSerializer):
 
 
 # estrategia.objetivo <-> JSON en /api/v1/estrategia/objetivos/
-class ObjetivoSerializer(serializers.ModelSerializer):
+class ObjetivoSerializer(ModeloSerializer):
     class Meta:
         model = models.Objetivo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

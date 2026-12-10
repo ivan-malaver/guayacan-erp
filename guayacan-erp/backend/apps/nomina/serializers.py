@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # nomina.concepto_nomina <-> JSON en /api/v1/nomina/conceptos-nomina/
-class ConceptoNominaSerializer(serializers.ModelSerializer):
+class ConceptoNominaSerializer(ModeloSerializer):
     class Meta:
         model = models.ConceptoNomina  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class ConceptoNominaSerializer(serializers.ModelSerializer):
 
 
 # nomina.periodo_nomina <-> JSON en /api/v1/nomina/periodos-nomina/
-class PeriodoNominaSerializer(serializers.ModelSerializer):
+class PeriodoNominaSerializer(ModeloSerializer):
     class Meta:
         model = models.PeriodoNomina  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class PeriodoNominaSerializer(serializers.ModelSerializer):
 
 
 # nomina.novedad <-> JSON en /api/v1/nomina/novedades/
-class NovedadSerializer(serializers.ModelSerializer):
+class NovedadSerializer(ModeloSerializer):
     class Meta:
         model = models.Novedad  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -40,7 +40,7 @@ class NovedadSerializer(serializers.ModelSerializer):
 
 
 # nomina.liquidacion <-> JSON en /api/v1/nomina/liquidaciones/
-class LiquidacionSerializer(serializers.ModelSerializer):
+class LiquidacionSerializer(ModeloSerializer):
     class Meta:
         model = models.Liquidacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -48,7 +48,7 @@ class LiquidacionSerializer(serializers.ModelSerializer):
 
 
 # nomina.liquidacion_detalle <-> JSON en /api/v1/nomina/liquidaciones/{id}/detalles/
-class LiquidacionDetalleSerializer(serializers.ModelSerializer):
+class LiquidacionDetalleSerializer(ModeloSerializer):
     class Meta:
         model = models.LiquidacionDetalle  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -56,7 +56,7 @@ class LiquidacionDetalleSerializer(serializers.ModelSerializer):
 
 
 # nomina.provision_prestacion <-> JSON en /api/v1/nomina/provisiones-prestacion/
-class ProvisionPrestacionSerializer(serializers.ModelSerializer):
+class ProvisionPrestacionSerializer(ModeloSerializer):
     class Meta:
         model = models.ProvisionPrestacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -64,7 +64,7 @@ class ProvisionPrestacionSerializer(serializers.ModelSerializer):
 
 
 # nomina.documento_nomina_electronica <-> JSON en /api/v1/nomina/documentos-nomina-electronica/
-class DocumentoNominaElectronicaSerializer(serializers.ModelSerializer):
+class DocumentoNominaElectronicaSerializer(ModeloSerializer):
     class Meta:
         model = models.DocumentoNominaElectronica  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -72,7 +72,7 @@ class DocumentoNominaElectronicaSerializer(serializers.ModelSerializer):
 
 
 # nomina.planilla_pila <-> JSON en /api/v1/nomina/planillas-pila/
-class PlanillaPilaSerializer(serializers.ModelSerializer):
+class PlanillaPilaSerializer(ModeloSerializer):
     class Meta:
         model = models.PlanillaPila  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -80,7 +80,7 @@ class PlanillaPilaSerializer(serializers.ModelSerializer):
 
 
 # nomina.pago_nomina <-> JSON en /api/v1/nomina/pagos-nomina/
-class PagoNominaSerializer(serializers.ModelSerializer):
+class PagoNominaSerializer(ModeloSerializer):
     class Meta:
         model = models.PagoNomina  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -88,7 +88,7 @@ class PagoNominaSerializer(serializers.ModelSerializer):
 
 
 # nomina.exportacion_nomina <-> JSON en /api/v1/nomina/exportaciones-nomina/
-class ExportacionNominaSerializer(serializers.ModelSerializer):
+class ExportacionNominaSerializer(ModeloSerializer):
     class Meta:
         model = models.ExportacionNomina  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

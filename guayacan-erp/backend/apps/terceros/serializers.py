@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # terceros.tercero <-> JSON en /api/v1/terceros/terceros/
-class TerceroSerializer(serializers.ModelSerializer):
+class TerceroSerializer(ModeloSerializer):
     class Meta:
         model = models.Tercero  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class TerceroSerializer(serializers.ModelSerializer):
 
 
 # terceros.consentimiento_datos <-> JSON en /api/v1/terceros/consentimientos/
-class ConsentimientoDatosSerializer(serializers.ModelSerializer):
+class ConsentimientoDatosSerializer(ModeloSerializer):
     class Meta:
         model = models.ConsentimientoDatos  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class ConsentimientoDatosSerializer(serializers.ModelSerializer):
 
 
 # terceros.cliente <-> JSON en /api/v1/terceros/clientes/
-class ClienteSerializer(serializers.ModelSerializer):
+class ClienteSerializer(ModeloSerializer):
     class Meta:
         model = models.Cliente  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -41,7 +41,7 @@ class ClienteSerializer(serializers.ModelSerializer):
 
 
 # terceros.proveedor <-> JSON en /api/v1/terceros/proveedores/
-class ProveedorSerializer(serializers.ModelSerializer):
+class ProveedorSerializer(ModeloSerializer):
     class Meta:
         model = models.Proveedor  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -49,7 +49,7 @@ class ProveedorSerializer(serializers.ModelSerializer):
 
 
 # terceros.empleado <-> JSON en /api/v1/terceros/empleados/
-class EmpleadoSerializer(serializers.ModelSerializer):
+class EmpleadoSerializer(ModeloSerializer):
     class Meta:
         model = models.Empleado  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

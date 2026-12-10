@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # riego.fuente_agua <-> JSON en /api/v1/riego/fuentes-agua/
-class FuenteAguaSerializer(serializers.ModelSerializer):
+class FuenteAguaSerializer(ModeloSerializer):
     class Meta:
         model = models.FuenteAgua  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class FuenteAguaSerializer(serializers.ModelSerializer):
 
 
 # riego.tanque <-> JSON en /api/v1/riego/tanques/
-class TanqueSerializer(serializers.ModelSerializer):
+class TanqueSerializer(ModeloSerializer):
     class Meta:
         model = models.Tanque  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class TanqueSerializer(serializers.ModelSerializer):
 
 
 # riego.sistema_riego <-> JSON en /api/v1/riego/sistemas-riego/
-class SistemaRiegoSerializer(serializers.ModelSerializer):
+class SistemaRiegoSerializer(ModeloSerializer):
     class Meta:
         model = models.SistemaRiego  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -40,7 +40,7 @@ class SistemaRiegoSerializer(serializers.ModelSerializer):
 
 
 # riego.valvula <-> JSON en /api/v1/riego/valvulas/
-class ValvulaSerializer(serializers.ModelSerializer):
+class ValvulaSerializer(ModeloSerializer):
     class Meta:
         model = models.Valvula  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -48,7 +48,7 @@ class ValvulaSerializer(serializers.ModelSerializer):
 
 
 # riego.evento_riego <-> JSON en /api/v1/riego/eventos-riego/
-class EventoRiegoSerializer(serializers.ModelSerializer):
+class EventoRiegoSerializer(ModeloSerializer):
     class Meta:
         model = models.EventoRiego  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # seguridad.factor_autenticacion <-> JSON en /api/v1/seguridad/factores-autenticacion/
-class FactorAutenticacionSerializer(serializers.ModelSerializer):
+class FactorAutenticacionSerializer(ModeloSerializer):
     class Meta:
         model = models.FactorAutenticacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class FactorAutenticacionSerializer(serializers.ModelSerializer):
 
 
 # seguridad.sesion_usuario <-> JSON en /api/v1/seguridad/sesiones-usuario/
-class SesionUsuarioSerializer(serializers.ModelSerializer):
+class SesionUsuarioSerializer(ModeloSerializer):
     class Meta:
         model = models.SesionUsuario  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class SesionUsuarioSerializer(serializers.ModelSerializer):
 
 
 # seguridad.intento_acceso <-> JSON en /api/v1/seguridad/intentos-acceso/
-class IntentoAccesoSerializer(serializers.ModelSerializer):
+class IntentoAccesoSerializer(ModeloSerializer):
     class Meta:
         model = models.IntentoAcceso  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -40,7 +40,7 @@ class IntentoAccesoSerializer(serializers.ModelSerializer):
 
 
 # seguridad.regla_deteccion <-> JSON en /api/v1/seguridad/reglas-deteccion/
-class ReglaDeteccionSerializer(serializers.ModelSerializer):
+class ReglaDeteccionSerializer(ModeloSerializer):
     class Meta:
         model = models.ReglaDeteccion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -48,7 +48,7 @@ class ReglaDeteccionSerializer(serializers.ModelSerializer):
 
 
 # seguridad.bloqueo <-> JSON en /api/v1/seguridad/bloqueos/
-class BloqueoSerializer(serializers.ModelSerializer):
+class BloqueoSerializer(ModeloSerializer):
     class Meta:
         model = models.Bloqueo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -56,7 +56,7 @@ class BloqueoSerializer(serializers.ModelSerializer):
 
 
 # seguridad.senuelo <-> JSON en /api/v1/seguridad/senuelos/
-class SenueloSerializer(serializers.ModelSerializer):
+class SenueloSerializer(ModeloSerializer):
     class Meta:
         model = models.Senuelo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -64,7 +64,7 @@ class SenueloSerializer(serializers.ModelSerializer):
 
 
 # seguridad.alerta_seguridad <-> JSON en /api/v1/seguridad/alertas-seguridad/
-class AlertaSeguridadSerializer(serializers.ModelSerializer):
+class AlertaSeguridadSerializer(ModeloSerializer):
     class Meta:
         model = models.AlertaSeguridad  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -72,7 +72,7 @@ class AlertaSeguridadSerializer(serializers.ModelSerializer):
 
 
 # seguridad.incidente <-> JSON en /api/v1/seguridad/incidentes/
-class IncidenteSerializer(serializers.ModelSerializer):
+class IncidenteSerializer(ModeloSerializer):
     class Meta:
         model = models.Incidente  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -80,7 +80,7 @@ class IncidenteSerializer(serializers.ModelSerializer):
 
 
 # seguridad.ejecucion_prueba <-> JSON en /api/v1/seguridad/ejecuciones-prueba/
-class EjecucionPruebaSerializer(serializers.ModelSerializer):
+class EjecucionPruebaSerializer(ModeloSerializer):
     class Meta:
         model = models.EjecucionPrueba  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -88,7 +88,7 @@ class EjecucionPruebaSerializer(serializers.ModelSerializer):
 
 
 # seguridad.copia_seguridad <-> JSON en /api/v1/seguridad/copias-seguridad/
-class CopiaSeguridadSerializer(serializers.ModelSerializer):
+class CopiaSeguridadSerializer(ModeloSerializer):
     class Meta:
         model = models.CopiaSeguridad  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

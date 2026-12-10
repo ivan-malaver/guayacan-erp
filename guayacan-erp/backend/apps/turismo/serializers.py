@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # turismo.alojamiento <-> JSON en /api/v1/turismo/alojamientos/
-class AlojamientoSerializer(serializers.ModelSerializer):
+class AlojamientoSerializer(ModeloSerializer):
     class Meta:
         model = models.Alojamiento  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class AlojamientoSerializer(serializers.ModelSerializer):
 
 
 # turismo.plan_turistico <-> JSON en /api/v1/turismo/planes-turistico/
-class PlanTuristicoSerializer(serializers.ModelSerializer):
+class PlanTuristicoSerializer(ModeloSerializer):
     class Meta:
         model = models.PlanTuristico  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class PlanTuristicoSerializer(serializers.ModelSerializer):
 
 
 # turismo.reserva <-> JSON en /api/v1/turismo/reservas/
-class ReservaSerializer(serializers.ModelSerializer):
+class ReservaSerializer(ModeloSerializer):
     class Meta:
         model = models.Reserva  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -40,7 +40,7 @@ class ReservaSerializer(serializers.ModelSerializer):
 
 
 # turismo.bloqueo_calendario <-> JSON en /api/v1/turismo/bloqueos-calendario/
-class BloqueoCalendarioSerializer(serializers.ModelSerializer):
+class BloqueoCalendarioSerializer(ModeloSerializer):
     class Meta:
         model = models.BloqueoCalendario  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

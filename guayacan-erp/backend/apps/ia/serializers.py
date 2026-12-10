@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # ia.agente <-> JSON en /api/v1/ia/agentes/
-class AgenteSerializer(serializers.ModelSerializer):
+class AgenteSerializer(ModeloSerializer):
     class Meta:
         model = models.Agente  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class AgenteSerializer(serializers.ModelSerializer):
 
 
 # ia.herramienta <-> JSON en /api/v1/ia/herramientas/
-class HerramientaSerializer(serializers.ModelSerializer):
+class HerramientaSerializer(ModeloSerializer):
     class Meta:
         model = models.Herramienta  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class HerramientaSerializer(serializers.ModelSerializer):
 
 
 # ia.agente_herramienta <-> JSON en /api/v1/ia/agentes/{id}/herramientas/
-class AgenteHerramientaSerializer(serializers.ModelSerializer):
+class AgenteHerramientaSerializer(ModeloSerializer):
     class Meta:
         model = models.AgenteHerramienta  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -40,7 +40,7 @@ class AgenteHerramientaSerializer(serializers.ModelSerializer):
 
 
 # ia.solicitud_aprobacion <-> JSON en /api/v1/ia/solicitudes-aprobacion/
-class SolicitudAprobacionSerializer(serializers.ModelSerializer):
+class SolicitudAprobacionSerializer(ModeloSerializer):
     class Meta:
         model = models.SolicitudAprobacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -48,7 +48,7 @@ class SolicitudAprobacionSerializer(serializers.ModelSerializer):
 
 
 # ia.documento_conocimiento <-> JSON en /api/v1/ia/documentos-conocimiento/
-class DocumentoConocimientoSerializer(serializers.ModelSerializer):
+class DocumentoConocimientoSerializer(ModeloSerializer):
     class Meta:
         model = models.DocumentoConocimiento  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -56,7 +56,7 @@ class DocumentoConocimientoSerializer(serializers.ModelSerializer):
 
 
 # ia.fragmento_conocimiento <-> JSON en /api/v1/ia/fragmentos-conocimiento/
-class FragmentoConocimientoSerializer(serializers.ModelSerializer):
+class FragmentoConocimientoSerializer(ModeloSerializer):
     class Meta:
         model = models.FragmentoConocimiento  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -64,7 +64,7 @@ class FragmentoConocimientoSerializer(serializers.ModelSerializer):
 
 
 # ia.recomendacion <-> JSON en /api/v1/ia/recomendaciones/
-class RecomendacionSerializer(serializers.ModelSerializer):
+class RecomendacionSerializer(ModeloSerializer):
     class Meta:
         model = models.Recomendacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -72,7 +72,7 @@ class RecomendacionSerializer(serializers.ModelSerializer):
 
 
 # ia.evaluacion_respuesta <-> JSON en /api/v1/ia/evaluaciones-respuesta/
-class EvaluacionRespuestaSerializer(serializers.ModelSerializer):
+class EvaluacionRespuestaSerializer(ModeloSerializer):
     class Meta:
         model = models.EvaluacionRespuesta  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -80,7 +80,7 @@ class EvaluacionRespuestaSerializer(serializers.ModelSerializer):
 
 
 # ia.consumo_ia <-> JSON en /api/v1/ia/consumos/
-class ConsumoIaSerializer(serializers.ModelSerializer):
+class ConsumoIaSerializer(ModeloSerializer):
     class Meta:
         model = models.ConsumoIa  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -88,7 +88,7 @@ class ConsumoIaSerializer(serializers.ModelSerializer):
 
 
 # ia.regla_conversacion <-> JSON en /api/v1/ia/reglas-conversacion/
-class ReglaConversacionSerializer(serializers.ModelSerializer):
+class ReglaConversacionSerializer(ModeloSerializer):
     class Meta:
         model = models.ReglaConversacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -96,7 +96,7 @@ class ReglaConversacionSerializer(serializers.ModelSerializer):
 
 
 # ia.escalamiento <-> JSON en /api/v1/ia/escalamientos/
-class EscalamientoSerializer(serializers.ModelSerializer):
+class EscalamientoSerializer(ModeloSerializer):
     class Meta:
         model = models.Escalamiento  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -104,7 +104,7 @@ class EscalamientoSerializer(serializers.ModelSerializer):
 
 
 # ia.modelo_pronostico <-> JSON en /api/v1/ia/modelos-pronostico/
-class ModeloPronosticoSerializer(serializers.ModelSerializer):
+class ModeloPronosticoSerializer(ModeloSerializer):
     class Meta:
         model = models.ModeloPronostico  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -112,7 +112,7 @@ class ModeloPronosticoSerializer(serializers.ModelSerializer):
 
 
 # ia.pronostico_demanda <-> JSON en /api/v1/ia/pronosticos-demanda/
-class PronosticoDemandaSerializer(serializers.ModelSerializer):
+class PronosticoDemandaSerializer(ModeloSerializer):
     class Meta:
         model = models.PronosticoDemanda  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -120,7 +120,7 @@ class PronosticoDemandaSerializer(serializers.ModelSerializer):
 
 
 # ia.diagnostico_imagen <-> JSON en /api/v1/ia/diagnosticos-imagen/
-class DiagnosticoImagenSerializer(serializers.ModelSerializer):
+class DiagnosticoImagenSerializer(ModeloSerializer):
     class Meta:
         model = models.DiagnosticoImagen  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -128,7 +128,7 @@ class DiagnosticoImagenSerializer(serializers.ModelSerializer):
 
 
 # ia.escenario <-> JSON en /api/v1/ia/escenarios/
-class EscenarioSerializer(serializers.ModelSerializer):
+class EscenarioSerializer(ModeloSerializer):
     class Meta:
         model = models.Escenario  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -136,7 +136,7 @@ class EscenarioSerializer(serializers.ModelSerializer):
 
 
 # ia.decision <-> JSON en /api/v1/ia/decisiones/
-class DecisionSerializer(serializers.ModelSerializer):
+class DecisionSerializer(ModeloSerializer):
     class Meta:
         model = models.Decision  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

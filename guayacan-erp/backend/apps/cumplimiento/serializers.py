@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # cumplimiento.norma <-> JSON en /api/v1/cumplimiento/normas/
-class NormaSerializer(serializers.ModelSerializer):
+class NormaSerializer(ModeloSerializer):
     class Meta:
         model = models.Norma  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class NormaSerializer(serializers.ModelSerializer):
 
 
 # cumplimiento.requisito <-> JSON en /api/v1/cumplimiento/requisitos/
-class RequisitoSerializer(serializers.ModelSerializer):
+class RequisitoSerializer(ModeloSerializer):
     class Meta:
         model = models.Requisito  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class RequisitoSerializer(serializers.ModelSerializer):
 
 
 # cumplimiento.expediente <-> JSON en /api/v1/cumplimiento/expedientes/
-class ExpedienteSerializer(serializers.ModelSerializer):
+class ExpedienteSerializer(ModeloSerializer):
     class Meta:
         model = models.Expediente  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -40,7 +40,7 @@ class ExpedienteSerializer(serializers.ModelSerializer):
 
 
 # cumplimiento.evaluacion_requisito <-> JSON en /api/v1/cumplimiento/evaluaciones-requisito/
-class EvaluacionRequisitoSerializer(serializers.ModelSerializer):
+class EvaluacionRequisitoSerializer(ModeloSerializer):
     class Meta:
         model = models.EvaluacionRequisito  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -48,7 +48,7 @@ class EvaluacionRequisitoSerializer(serializers.ModelSerializer):
 
 
 # cumplimiento.evidencia_requisito <-> JSON en /api/v1/cumplimiento/evidencias-requisito/
-class EvidenciaRequisitoSerializer(serializers.ModelSerializer):
+class EvidenciaRequisitoSerializer(ModeloSerializer):
     class Meta:
         model = models.EvidenciaRequisito  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -56,7 +56,7 @@ class EvidenciaRequisitoSerializer(serializers.ModelSerializer):
 
 
 # cumplimiento.auditoria_externa <-> JSON en /api/v1/cumplimiento/auditorias-externas/
-class AuditoriaExternaSerializer(serializers.ModelSerializer):
+class AuditoriaExternaSerializer(ModeloSerializer):
     class Meta:
         model = models.AuditoriaExterna  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -64,7 +64,7 @@ class AuditoriaExternaSerializer(serializers.ModelSerializer):
 
 
 # cumplimiento.no_conformidad <-> JSON en /api/v1/cumplimiento/no-conformidades/
-class NoConformidadSerializer(serializers.ModelSerializer):
+class NoConformidadSerializer(ModeloSerializer):
     class Meta:
         model = models.NoConformidad  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -72,7 +72,7 @@ class NoConformidadSerializer(serializers.ModelSerializer):
 
 
 # cumplimiento.accion_correctiva <-> JSON en /api/v1/cumplimiento/acciones-correctivas/
-class AccionCorrectivaSerializer(serializers.ModelSerializer):
+class AccionCorrectivaSerializer(ModeloSerializer):
     class Meta:
         model = models.AccionCorrectiva  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

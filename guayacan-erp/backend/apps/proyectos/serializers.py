@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # proyectos.proyecto <-> JSON en /api/v1/proyectos/proyectos/
-class ProyectoSerializer(serializers.ModelSerializer):
+class ProyectoSerializer(ModeloSerializer):
     class Meta:
         model = models.Proyecto  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class ProyectoSerializer(serializers.ModelSerializer):
 
 
 # proyectos.interesado <-> JSON en /api/v1/proyectos/interesados/
-class InteresadoSerializer(serializers.ModelSerializer):
+class InteresadoSerializer(ModeloSerializer):
     class Meta:
         model = models.Interesado  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class InteresadoSerializer(serializers.ModelSerializer):
 
 
 # proyectos.elemento_edt <-> JSON en /api/v1/proyectos/elementos-edt/
-class ElementoEdtSerializer(serializers.ModelSerializer):
+class ElementoEdtSerializer(ModeloSerializer):
     class Meta:
         model = models.ElementoEdt  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -40,7 +40,7 @@ class ElementoEdtSerializer(serializers.ModelSerializer):
 
 
 # proyectos.iteracion <-> JSON en /api/v1/proyectos/iteraciones/
-class IteracionSerializer(serializers.ModelSerializer):
+class IteracionSerializer(ModeloSerializer):
     class Meta:
         model = models.Iteracion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -48,7 +48,7 @@ class IteracionSerializer(serializers.ModelSerializer):
 
 
 # proyectos.actividad <-> JSON en /api/v1/proyectos/actividades/
-class ActividadSerializer(serializers.ModelSerializer):
+class ActividadSerializer(ModeloSerializer):
     class Meta:
         model = models.Actividad  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -56,7 +56,7 @@ class ActividadSerializer(serializers.ModelSerializer):
 
 
 # proyectos.dependencia <-> JSON en /api/v1/proyectos/actividades/{id}/dependencias/
-class DependenciaSerializer(serializers.ModelSerializer):
+class DependenciaSerializer(ModeloSerializer):
     class Meta:
         model = models.Dependencia  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -64,7 +64,7 @@ class DependenciaSerializer(serializers.ModelSerializer):
 
 
 # proyectos.riesgo <-> JSON en /api/v1/proyectos/riesgos/
-class RiesgoSerializer(serializers.ModelSerializer):
+class RiesgoSerializer(ModeloSerializer):
     class Meta:
         model = models.Riesgo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -72,7 +72,7 @@ class RiesgoSerializer(serializers.ModelSerializer):
 
 
 # proyectos.registro <-> JSON en /api/v1/proyectos/registros/
-class RegistroSerializer(serializers.ModelSerializer):
+class RegistroSerializer(ModeloSerializer):
     class Meta:
         model = models.Registro  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -80,7 +80,7 @@ class RegistroSerializer(serializers.ModelSerializer):
 
 
 # proyectos.solicitud_cambio <-> JSON en /api/v1/proyectos/solicitudes-cambio/
-class SolicitudCambioSerializer(serializers.ModelSerializer):
+class SolicitudCambioSerializer(ModeloSerializer):
     class Meta:
         model = models.SolicitudCambio  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -88,7 +88,7 @@ class SolicitudCambioSerializer(serializers.ModelSerializer):
 
 
 # proyectos.linea_base <-> JSON en /api/v1/proyectos/lineas-base/
-class LineaBaseSerializer(serializers.ModelSerializer):
+class LineaBaseSerializer(ModeloSerializer):
     class Meta:
         model = models.LineaBase  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -96,7 +96,7 @@ class LineaBaseSerializer(serializers.ModelSerializer):
 
 
 # proyectos.medicion_valor_ganado <-> JSON en /api/v1/proyectos/mediciones-valor-ganado/
-class MedicionValorGanadoSerializer(serializers.ModelSerializer):
+class MedicionValorGanadoSerializer(ModeloSerializer):
     class Meta:
         model = models.MedicionValorGanado  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

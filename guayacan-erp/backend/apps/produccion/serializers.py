@@ -10,6 +10,7 @@ aquí mismo, debajo de los generados."""
 from rest_framework import serializers
 
 from apps.inventario.models import Bodega, Producto
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -18,7 +19,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # produccion.especie <-> JSON en /api/v1/produccion/especies/
-class EspecieSerializer(serializers.ModelSerializer):
+class EspecieSerializer(ModeloSerializer):
     class Meta:
         model = models.Especie  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -26,7 +27,7 @@ class EspecieSerializer(serializers.ModelSerializer):
 
 
 # produccion.lote_animal <-> JSON en /api/v1/produccion/lotes-animal/
-class LoteAnimalSerializer(serializers.ModelSerializer):
+class LoteAnimalSerializer(ModeloSerializer):
     class Meta:
         model = models.LoteAnimal  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -36,7 +37,7 @@ class LoteAnimalSerializer(serializers.ModelSerializer):
 
 
 # produccion.animal <-> JSON en /api/v1/produccion/animales/
-class AnimalSerializer(serializers.ModelSerializer):
+class AnimalSerializer(ModeloSerializer):
     class Meta:
         model = models.Animal  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -53,7 +54,7 @@ class ClasificacionManualSerializer(serializers.Serializer):
 
 
 # produccion.registro_postura <-> JSON en /api/v1/produccion/registros-postura/
-class RegistroPosturaSerializer(serializers.ModelSerializer):
+class RegistroPosturaSerializer(ModeloSerializer):
     # PRO-02: clasificación opcional en el mismo envío; solo se reciben (no se muestran en la respuesta)
     clasificacion = ClasificacionManualSerializer(many=True, required=False, write_only=True)
     pesos_g = serializers.ListField(child=serializers.DecimalField(max_digits=5, decimal_places=1, min_value=0),
@@ -68,7 +69,7 @@ class RegistroPosturaSerializer(serializers.ModelSerializer):
 
 
 # produccion.registro_alimentacion <-> JSON en /api/v1/produccion/registros-alimentacion/
-class RegistroAlimentacionSerializer(serializers.ModelSerializer):
+class RegistroAlimentacionSerializer(ModeloSerializer):
     class Meta:
         model = models.RegistroAlimentacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -76,7 +77,7 @@ class RegistroAlimentacionSerializer(serializers.ModelSerializer):
 
 
 # produccion.evento_sanitario <-> JSON en /api/v1/produccion/eventos-sanitario/
-class EventoSanitarioSerializer(serializers.ModelSerializer):
+class EventoSanitarioSerializer(ModeloSerializer):
     class Meta:
         model = models.EventoSanitario  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -84,7 +85,7 @@ class EventoSanitarioSerializer(serializers.ModelSerializer):
 
 
 # produccion.registro_pesaje <-> JSON en /api/v1/produccion/registros-pesaje/
-class RegistroPesajeSerializer(serializers.ModelSerializer):
+class RegistroPesajeSerializer(ModeloSerializer):
     class Meta:
         model = models.RegistroPesaje  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -98,7 +99,7 @@ class CriaSerializer(serializers.Serializer):
 
 
 # produccion.evento_reproductivo <-> JSON en /api/v1/produccion/eventos-reproductivo/
-class EventoReproductivoSerializer(serializers.ModelSerializer):
+class EventoReproductivoSerializer(ModeloSerializer):
     # PRO-04: crías del parto y lote del destete; solo se reciben (no se muestran en la respuesta)
     crias = CriaSerializer(many=True, required=False, write_only=True)
     lote_destino = serializers.PrimaryKeyRelatedField(queryset=models.LoteAnimal.objects.all(), required=False, write_only=True)
@@ -110,7 +111,7 @@ class EventoReproductivoSerializer(serializers.ModelSerializer):
 
 
 # produccion.calidad_agua_estanque <-> JSON en /api/v1/produccion/calidad-agua/
-class CalidadAguaEstanqueSerializer(serializers.ModelSerializer):
+class CalidadAguaEstanqueSerializer(ModeloSerializer):
     class Meta:
         model = models.CalidadAguaEstanque  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -118,7 +119,7 @@ class CalidadAguaEstanqueSerializer(serializers.ModelSerializer):
 
 
 # produccion.cultivo <-> JSON en /api/v1/produccion/cultivos/
-class CultivoSerializer(serializers.ModelSerializer):
+class CultivoSerializer(ModeloSerializer):
     class Meta:
         model = models.Cultivo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -126,7 +127,7 @@ class CultivoSerializer(serializers.ModelSerializer):
 
 
 # produccion.siembra <-> JSON en /api/v1/produccion/siembras/
-class SiembraSerializer(serializers.ModelSerializer):
+class SiembraSerializer(ModeloSerializer):
     class Meta:
         model = models.Siembra  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -136,7 +137,7 @@ class SiembraSerializer(serializers.ModelSerializer):
 
 
 # produccion.labor_cultural <-> JSON en /api/v1/produccion/labores-cultural/
-class LaborCulturalSerializer(serializers.ModelSerializer):
+class LaborCulturalSerializer(ModeloSerializer):
     class Meta:
         model = models.LaborCultural  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -146,7 +147,7 @@ class LaborCulturalSerializer(serializers.ModelSerializer):
 
 
 # produccion.cosecha <-> JSON en /api/v1/produccion/cosechas/
-class CosechaSerializer(serializers.ModelSerializer):
+class CosechaSerializer(ModeloSerializer):
     # PRO-06: según el destino; solo se reciben (no se muestran en la respuesta)
     bodega = serializers.PrimaryKeyRelatedField(queryset=Bodega.objects.all(), required=False, write_only=True)
     costo_unitario = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=0, required=False, write_only=True)
@@ -160,7 +161,7 @@ class CosechaSerializer(serializers.ModelSerializer):
 
 
 # produccion.analisis_suelo <-> JSON en /api/v1/produccion/analisis-suelo/
-class AnalisisSueloSerializer(serializers.ModelSerializer):
+class AnalisisSueloSerializer(ModeloSerializer):
     class Meta:
         model = models.AnalisisSuelo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -168,7 +169,7 @@ class AnalisisSueloSerializer(serializers.ModelSerializer):
 
 
 # produccion.categoria_huevo <-> JSON en /api/v1/produccion/categorias-huevo/
-class CategoriaHuevoSerializer(serializers.ModelSerializer):
+class CategoriaHuevoSerializer(ModeloSerializer):
     class Meta:
         model = models.CategoriaHuevo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -176,7 +177,7 @@ class CategoriaHuevoSerializer(serializers.ModelSerializer):
 
 
 # produccion.clasificacion_postura <-> JSON en /api/v1/produccion/clasificaciones-postura/
-class ClasificacionPosturaSerializer(serializers.ModelSerializer):
+class ClasificacionPosturaSerializer(ModeloSerializer):
     class Meta:
         model = models.ClasificacionPostura  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -184,7 +185,7 @@ class ClasificacionPosturaSerializer(serializers.ModelSerializer):
 
 
 # produccion.registro_bioseguridad <-> JSON en /api/v1/produccion/registros-bioseguridad/
-class RegistroBioseguridadSerializer(serializers.ModelSerializer):
+class RegistroBioseguridadSerializer(ModeloSerializer):
     class Meta:
         model = models.RegistroBioseguridad  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -192,7 +193,7 @@ class RegistroBioseguridadSerializer(serializers.ModelSerializer):
 
 
 # produccion.produccion_abono <-> JSON en /api/v1/produccion/producciones-abono/
-class ProduccionAbonoSerializer(serializers.ModelSerializer):
+class ProduccionAbonoSerializer(ModeloSerializer):
     # PRO-09: solo si el abono entra a bodega; solo se reciben (no se muestran en la respuesta)
     producto = serializers.PrimaryKeyRelatedField(queryset=Producto.objects.all(), required=False, write_only=True)
     bodega = serializers.PrimaryKeyRelatedField(queryset=Bodega.objects.all(), required=False, write_only=True)

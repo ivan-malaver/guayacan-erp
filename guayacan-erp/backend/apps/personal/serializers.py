@@ -9,6 +9,8 @@ Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros cam
 aquí mismo, debajo de los generados."""
 from rest_framework import serializers
 
+from guayacan.serializadores import ModeloSerializer
+
 from . import models
 
 # Campos que pone la base (identificador, finca, fechas de control): el usuario puede verlos pero no enviarlos
@@ -16,7 +18,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # personal.cuadrilla <-> JSON en /api/v1/personal/cuadrillas/
-class CuadrillaSerializer(serializers.ModelSerializer):
+class CuadrillaSerializer(ModeloSerializer):
     class Meta:
         model = models.Cuadrilla  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +26,7 @@ class CuadrillaSerializer(serializers.ModelSerializer):
 
 
 # personal.cuadrilla_miembro <-> JSON en /api/v1/personal/cuadrillas-miembro/
-class CuadrillaMiembroSerializer(serializers.ModelSerializer):
+class CuadrillaMiembroSerializer(ModeloSerializer):
     class Meta:
         model = models.CuadrillaMiembro  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +34,7 @@ class CuadrillaMiembroSerializer(serializers.ModelSerializer):
 
 
 # personal.turno <-> JSON en /api/v1/personal/turnos/
-class TurnoSerializer(serializers.ModelSerializer):
+class TurnoSerializer(ModeloSerializer):
     class Meta:
         model = models.Turno  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -40,7 +42,7 @@ class TurnoSerializer(serializers.ModelSerializer):
 
 
 # personal.ausencia <-> JSON en /api/v1/personal/ausencias/
-class AusenciaSerializer(serializers.ModelSerializer):
+class AusenciaSerializer(ModeloSerializer):
     class Meta:
         model = models.Ausencia  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -48,7 +50,7 @@ class AusenciaSerializer(serializers.ModelSerializer):
 
 
 # personal.plantilla_tarea <-> JSON en /api/v1/personal/plantillas-tarea/
-class PlantillaTareaSerializer(serializers.ModelSerializer):
+class PlantillaTareaSerializer(ModeloSerializer):
     class Meta:
         model = models.PlantillaTarea  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -56,7 +58,7 @@ class PlantillaTareaSerializer(serializers.ModelSerializer):
 
 
 # personal.tarea <-> JSON en /api/v1/personal/tareas/
-class TareaSerializer(serializers.ModelSerializer):
+class TareaSerializer(ModeloSerializer):
     class Meta:
         model = models.Tarea  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -76,7 +78,7 @@ class RevisionTareaSerializer(serializers.Serializer):
     motivo = serializers.CharField(required=False)
 
 
-class PasoTareaSerializer(serializers.ModelSerializer):
+class PasoTareaSerializer(ModeloSerializer):
     class Meta:
         model = models.PasoTarea  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -86,7 +88,7 @@ class PasoTareaSerializer(serializers.ModelSerializer):
 
 
 # personal.evidencia_tarea <-> JSON en /api/v1/personal/tareas/{id}/evidencias/
-class EvidenciaTareaSerializer(serializers.ModelSerializer):
+class EvidenciaTareaSerializer(ModeloSerializer):
     class Meta:
         model = models.EvidenciaTarea  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -94,7 +96,7 @@ class EvidenciaTareaSerializer(serializers.ModelSerializer):
 
 
 # personal.matriz_responsabilidad <-> JSON en /api/v1/personal/matrices-responsabilidad/
-class MatrizResponsabilidadSerializer(serializers.ModelSerializer):
+class MatrizResponsabilidadSerializer(ModeloSerializer):
     class Meta:
         model = models.MatrizResponsabilidad  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -102,7 +104,7 @@ class MatrizResponsabilidadSerializer(serializers.ModelSerializer):
 
 
 # personal.asignacion_equipo <-> JSON en /api/v1/personal/asignaciones-equipo/
-class AsignacionEquipoSerializer(serializers.ModelSerializer):
+class AsignacionEquipoSerializer(ModeloSerializer):
     class Meta:
         model = models.AsignacionEquipo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -110,7 +112,7 @@ class AsignacionEquipoSerializer(serializers.ModelSerializer):
 
 
 # personal.credencial_trabajo <-> JSON en /api/v1/personal/credenciales-trabajo/
-class CredencialTrabajoSerializer(serializers.ModelSerializer):
+class CredencialTrabajoSerializer(ModeloSerializer):
     class Meta:
         model = models.CredencialTrabajo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -118,7 +120,7 @@ class CredencialTrabajoSerializer(serializers.ModelSerializer):
 
 
 # personal.jornada <-> JSON en /api/v1/personal/jornadas/
-class JornadaSerializer(serializers.ModelSerializer):
+class JornadaSerializer(ModeloSerializer):
     class Meta:
         model = models.Jornada  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -126,7 +128,7 @@ class JornadaSerializer(serializers.ModelSerializer):
 
 
 # personal.area_responsabilidad <-> JSON en /api/v1/personal/areas-responsabilidad/
-class AreaResponsabilidadSerializer(serializers.ModelSerializer):
+class AreaResponsabilidadSerializer(ModeloSerializer):
     class Meta:
         model = models.AreaResponsabilidad  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -134,7 +136,7 @@ class AreaResponsabilidadSerializer(serializers.ModelSerializer):
 
 
 # personal.miembro_area <-> JSON en /api/v1/personal/miembros-area/
-class MiembroAreaSerializer(serializers.ModelSerializer):
+class MiembroAreaSerializer(ModeloSerializer):
     class Meta:
         model = models.MiembroArea  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -142,7 +144,7 @@ class MiembroAreaSerializer(serializers.ModelSerializer):
 
 
 # personal.patron_turno <-> JSON en /api/v1/personal/patrones-turno/
-class PatronTurnoSerializer(serializers.ModelSerializer):
+class PatronTurnoSerializer(ModeloSerializer):
     class Meta:
         model = models.PatronTurno  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -150,7 +152,7 @@ class PatronTurnoSerializer(serializers.ModelSerializer):
 
 
 # personal.patron_turno_detalle <-> JSON en /api/v1/personal/patrones-turno/{id}/dias/
-class PatronTurnoDetalleSerializer(serializers.ModelSerializer):
+class PatronTurnoDetalleSerializer(ModeloSerializer):
     class Meta:
         model = models.PatronTurnoDetalle  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -158,7 +160,7 @@ class PatronTurnoDetalleSerializer(serializers.ModelSerializer):
 
 
 # personal.cronograma <-> JSON en /api/v1/personal/cronogramas/
-class CronogramaSerializer(serializers.ModelSerializer):
+class CronogramaSerializer(ModeloSerializer):
     class Meta:
         model = models.Cronograma  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -166,7 +168,7 @@ class CronogramaSerializer(serializers.ModelSerializer):
 
 
 # personal.asignacion_patron <-> JSON en /api/v1/personal/asignaciones-patron/
-class AsignacionPatronSerializer(serializers.ModelSerializer):
+class AsignacionPatronSerializer(ModeloSerializer):
     class Meta:
         model = models.AsignacionPatron  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -174,7 +176,7 @@ class AsignacionPatronSerializer(serializers.ModelSerializer):
 
 
 # personal.requerimiento_cobertura <-> JSON en /api/v1/personal/requerimientos-cobertura/
-class RequerimientoCoberturaSerializer(serializers.ModelSerializer):
+class RequerimientoCoberturaSerializer(ModeloSerializer):
     class Meta:
         model = models.RequerimientoCobertura  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -182,7 +184,7 @@ class RequerimientoCoberturaSerializer(serializers.ModelSerializer):
 
 
 # personal.disponibilidad <-> JSON en /api/v1/personal/disponibilidades/
-class DisponibilidadSerializer(serializers.ModelSerializer):
+class DisponibilidadSerializer(ModeloSerializer):
     class Meta:
         model = models.Disponibilidad  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

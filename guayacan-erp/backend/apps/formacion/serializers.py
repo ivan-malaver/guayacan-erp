@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # formacion.competencia <-> JSON en /api/v1/formacion/competencias/
-class CompetenciaSerializer(serializers.ModelSerializer):
+class CompetenciaSerializer(ModeloSerializer):
     class Meta:
         model = models.Competencia  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class CompetenciaSerializer(serializers.ModelSerializer):
 
 
 # formacion.curso <-> JSON en /api/v1/formacion/cursos/
-class CursoSerializer(serializers.ModelSerializer):
+class CursoSerializer(ModeloSerializer):
     class Meta:
         model = models.Curso  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class CursoSerializer(serializers.ModelSerializer):
 
 
 # formacion.leccion <-> JSON en /api/v1/formacion/lecciones/
-class LeccionSerializer(serializers.ModelSerializer):
+class LeccionSerializer(ModeloSerializer):
     class Meta:
         model = models.Leccion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -40,7 +40,7 @@ class LeccionSerializer(serializers.ModelSerializer):
 
 
 # formacion.evaluacion <-> JSON en /api/v1/formacion/evaluaciones/
-class EvaluacionSerializer(serializers.ModelSerializer):
+class EvaluacionSerializer(ModeloSerializer):
     class Meta:
         model = models.Evaluacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -48,7 +48,7 @@ class EvaluacionSerializer(serializers.ModelSerializer):
 
 
 # formacion.pregunta <-> JSON en /api/v1/formacion/preguntas/
-class PreguntaSerializer(serializers.ModelSerializer):
+class PreguntaSerializer(ModeloSerializer):
     class Meta:
         model = models.Pregunta  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -56,7 +56,7 @@ class PreguntaSerializer(serializers.ModelSerializer):
 
 
 # formacion.inscripcion <-> JSON en /api/v1/formacion/inscripciones/
-class InscripcionSerializer(serializers.ModelSerializer):
+class InscripcionSerializer(ModeloSerializer):
     class Meta:
         model = models.Inscripcion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -64,7 +64,7 @@ class InscripcionSerializer(serializers.ModelSerializer):
 
 
 # formacion.progreso <-> JSON en /api/v1/formacion/progresos/
-class ProgresoSerializer(serializers.ModelSerializer):
+class ProgresoSerializer(ModeloSerializer):
     class Meta:
         model = models.Progreso  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -72,7 +72,7 @@ class ProgresoSerializer(serializers.ModelSerializer):
 
 
 # formacion.sesion_presencial <-> JSON en /api/v1/formacion/sesiones-presencial/
-class SesionPresencialSerializer(serializers.ModelSerializer):
+class SesionPresencialSerializer(ModeloSerializer):
     class Meta:
         model = models.SesionPresencial  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -80,7 +80,7 @@ class SesionPresencialSerializer(serializers.ModelSerializer):
 
 
 # formacion.asistencia <-> JSON en /api/v1/formacion/asistencias/
-class AsistenciaSerializer(serializers.ModelSerializer):
+class AsistenciaSerializer(ModeloSerializer):
     class Meta:
         model = models.Asistencia  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -88,7 +88,7 @@ class AsistenciaSerializer(serializers.ModelSerializer):
 
 
 # formacion.certificado <-> JSON en /api/v1/formacion/certificados/
-class CertificadoSerializer(serializers.ModelSerializer):
+class CertificadoSerializer(ModeloSerializer):
     class Meta:
         model = models.Certificado  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -96,7 +96,7 @@ class CertificadoSerializer(serializers.ModelSerializer):
 
 
 # formacion.habilitacion <-> JSON en /api/v1/formacion/habilitaciones/
-class HabilitacionSerializer(serializers.ModelSerializer):
+class HabilitacionSerializer(ModeloSerializer):
     class Meta:
         model = models.Habilitacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -104,7 +104,7 @@ class HabilitacionSerializer(serializers.ModelSerializer):
 
 
 # formacion.necesidad_formacion <-> JSON en /api/v1/formacion/necesidades-formacion/
-class NecesidadFormacionSerializer(serializers.ModelSerializer):
+class NecesidadFormacionSerializer(ModeloSerializer):
     class Meta:
         model = models.NecesidadFormacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -112,7 +112,7 @@ class NecesidadFormacionSerializer(serializers.ModelSerializer):
 
 
 # formacion.encuesta <-> JSON en /api/v1/formacion/encuestas/
-class EncuestaSerializer(serializers.ModelSerializer):
+class EncuestaSerializer(ModeloSerializer):
     class Meta:
         model = models.Encuesta  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -120,7 +120,7 @@ class EncuestaSerializer(serializers.ModelSerializer):
 
 
 # formacion.queja_apelacion <-> JSON en /api/v1/formacion/quejas-apelacion/
-class QuejaApelacionSerializer(serializers.ModelSerializer):
+class QuejaApelacionSerializer(ModeloSerializer):
     class Meta:
         model = models.QuejaApelacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

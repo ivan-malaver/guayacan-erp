@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # crm.segmento <-> JSON en /api/v1/crm/segmentos/
-class SegmentoSerializer(serializers.ModelSerializer):
+class SegmentoSerializer(ModeloSerializer):
     class Meta:
         model = models.Segmento  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class SegmentoSerializer(serializers.ModelSerializer):
 
 
 # crm.campana <-> JSON en /api/v1/crm/campanas/
-class CampanaSerializer(serializers.ModelSerializer):
+class CampanaSerializer(ModeloSerializer):
     class Meta:
         model = models.Campana  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class CampanaSerializer(serializers.ModelSerializer):
 
 
 # crm.formulario_captura <-> JSON en /api/v1/crm/formularios-captura/
-class FormularioCapturaSerializer(serializers.ModelSerializer):
+class FormularioCapturaSerializer(ModeloSerializer):
     class Meta:
         model = models.FormularioCaptura  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -40,7 +40,7 @@ class FormularioCapturaSerializer(serializers.ModelSerializer):
 
 
 # crm.prospecto <-> JSON en /api/v1/crm/prospectos/
-class ProspectoSerializer(serializers.ModelSerializer):
+class ProspectoSerializer(ModeloSerializer):
     class Meta:
         model = models.Prospecto  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -48,7 +48,7 @@ class ProspectoSerializer(serializers.ModelSerializer):
 
 
 # crm.contacto_empresa <-> JSON en /api/v1/crm/contactos-empresa/
-class ContactoEmpresaSerializer(serializers.ModelSerializer):
+class ContactoEmpresaSerializer(ModeloSerializer):
     class Meta:
         model = models.ContactoEmpresa  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -56,7 +56,7 @@ class ContactoEmpresaSerializer(serializers.ModelSerializer):
 
 
 # crm.interaccion <-> JSON en /api/v1/crm/interacciones/
-class InteraccionSerializer(serializers.ModelSerializer):
+class InteraccionSerializer(ModeloSerializer):
     class Meta:
         model = models.Interaccion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -64,7 +64,7 @@ class InteraccionSerializer(serializers.ModelSerializer):
 
 
 # crm.oportunidad <-> JSON en /api/v1/crm/oportunidades/
-class OportunidadSerializer(serializers.ModelSerializer):
+class OportunidadSerializer(ModeloSerializer):
     class Meta:
         model = models.Oportunidad  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

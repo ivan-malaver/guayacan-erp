@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # compras.orden_compra <-> JSON en /api/v1/compras/ordenes-compra/
-class OrdenCompraSerializer(serializers.ModelSerializer):
+class OrdenCompraSerializer(ModeloSerializer):
     class Meta:
         model = models.OrdenCompra  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class OrdenCompraSerializer(serializers.ModelSerializer):
 
 
 # compras.orden_compra_detalle <-> JSON en /api/v1/compras/ordenes-compra/{id}/lineas/
-class OrdenCompraDetalleSerializer(serializers.ModelSerializer):
+class OrdenCompraDetalleSerializer(ModeloSerializer):
     class Meta:
         model = models.OrdenCompraDetalle  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class OrdenCompraDetalleSerializer(serializers.ModelSerializer):
 
 
 # compras.cotizacion_proveedor <-> JSON en /api/v1/compras/cotizaciones-proveedor/
-class CotizacionProveedorSerializer(serializers.ModelSerializer):
+class CotizacionProveedorSerializer(ModeloSerializer):
     class Meta:
         model = models.CotizacionProveedor  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -40,7 +40,7 @@ class CotizacionProveedorSerializer(serializers.ModelSerializer):
 
 
 # compras.precio_mercado <-> JSON en /api/v1/compras/precios-mercado/
-class PrecioMercadoSerializer(serializers.ModelSerializer):
+class PrecioMercadoSerializer(ModeloSerializer):
     class Meta:
         model = models.PrecioMercado  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -48,7 +48,7 @@ class PrecioMercadoSerializer(serializers.ModelSerializer):
 
 
 # compras.documento_soporte <-> JSON en /api/v1/compras/documentos-soporte/
-class DocumentoSoporteSerializer(serializers.ModelSerializer):
+class DocumentoSoporteSerializer(ModeloSerializer):
     class Meta:
         model = models.DocumentoSoporte  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

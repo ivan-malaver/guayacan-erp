@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # activos.activo <-> JSON en /api/v1/activos/activos/
-class ActivoSerializer(serializers.ModelSerializer):
+class ActivoSerializer(ModeloSerializer):
     class Meta:
         model = models.Activo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class ActivoSerializer(serializers.ModelSerializer):
 
 
 # activos.plan_mantenimiento <-> JSON en /api/v1/activos/planes-mantenimiento/
-class PlanMantenimientoSerializer(serializers.ModelSerializer):
+class PlanMantenimientoSerializer(ModeloSerializer):
     class Meta:
         model = models.PlanMantenimiento  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class PlanMantenimientoSerializer(serializers.ModelSerializer):
 
 
 # activos.orden_trabajo <-> JSON en /api/v1/activos/ordenes-trabajo/
-class OrdenTrabajoSerializer(serializers.ModelSerializer):
+class OrdenTrabajoSerializer(ModeloSerializer):
     class Meta:
         model = models.OrdenTrabajo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -40,7 +40,7 @@ class OrdenTrabajoSerializer(serializers.ModelSerializer):
 
 
 # activos.repuesto_orden <-> JSON en /api/v1/activos/ordenes-trabajo/{id}/repuestos/
-class RepuestoOrdenSerializer(serializers.ModelSerializer):
+class RepuestoOrdenSerializer(ModeloSerializer):
     class Meta:
         model = models.RepuestoOrden  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -48,7 +48,7 @@ class RepuestoOrdenSerializer(serializers.ModelSerializer):
 
 
 # activos.uso_activo <-> JSON en /api/v1/activos/usos-activo/
-class UsoActivoSerializer(serializers.ModelSerializer):
+class UsoActivoSerializer(ModeloSerializer):
     class Meta:
         model = models.UsoActivo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -56,7 +56,7 @@ class UsoActivoSerializer(serializers.ModelSerializer):
 
 
 # activos.depreciacion <-> JSON en /api/v1/activos/depreciaciones/
-class DepreciacionSerializer(serializers.ModelSerializer):
+class DepreciacionSerializer(ModeloSerializer):
     class Meta:
         model = models.Depreciacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # inventario.unidad_medida <-> JSON en /api/v1/inventario/unidades-medida/
-class UnidadMedidaSerializer(serializers.ModelSerializer):
+class UnidadMedidaSerializer(ModeloSerializer):
     class Meta:
         model = models.UnidadMedida  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class UnidadMedidaSerializer(serializers.ModelSerializer):
 
 
 # inventario.categoria_producto <-> JSON en /api/v1/inventario/categorias-producto/
-class CategoriaProductoSerializer(serializers.ModelSerializer):
+class CategoriaProductoSerializer(ModeloSerializer):
     class Meta:
         model = models.CategoriaProducto  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class CategoriaProductoSerializer(serializers.ModelSerializer):
 
 
 # inventario.producto <-> JSON en /api/v1/inventario/productos/
-class ProductoSerializer(serializers.ModelSerializer):
+class ProductoSerializer(ModeloSerializer):
     class Meta:
         model = models.Producto  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -40,7 +40,7 @@ class ProductoSerializer(serializers.ModelSerializer):
 
 
 # inventario.bodega <-> JSON en /api/v1/inventario/bodegas/
-class BodegaSerializer(serializers.ModelSerializer):
+class BodegaSerializer(ModeloSerializer):
     class Meta:
         model = models.Bodega  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -48,7 +48,7 @@ class BodegaSerializer(serializers.ModelSerializer):
 
 
 # inventario.lote_inventario <-> JSON en /api/v1/inventario/lotes-inventario/
-class LoteInventarioSerializer(serializers.ModelSerializer):
+class LoteInventarioSerializer(ModeloSerializer):
     class Meta:
         model = models.LoteInventario  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -56,7 +56,7 @@ class LoteInventarioSerializer(serializers.ModelSerializer):
 
 
 # inventario.movimiento_inventario <-> JSON en /api/v1/inventario/movimientos-inventario/
-class MovimientoInventarioSerializer(serializers.ModelSerializer):
+class MovimientoInventarioSerializer(ModeloSerializer):
     class Meta:
         model = models.MovimientoInventario  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -64,7 +64,7 @@ class MovimientoInventarioSerializer(serializers.ModelSerializer):
 
 
 # inventario.etiqueta <-> JSON en /api/v1/inventario/etiquetas/
-class EtiquetaSerializer(serializers.ModelSerializer):
+class EtiquetaSerializer(ModeloSerializer):
     class Meta:
         model = models.Etiqueta  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -72,7 +72,7 @@ class EtiquetaSerializer(serializers.ModelSerializer):
 
 
 # inventario.lectura_codigo <-> JSON en /api/v1/inventario/lecturas-codigo/
-class LecturaCodigoSerializer(serializers.ModelSerializer):
+class LecturaCodigoSerializer(ModeloSerializer):
     class Meta:
         model = models.LecturaCodigo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -80,7 +80,7 @@ class LecturaCodigoSerializer(serializers.ModelSerializer):
 
 
 # inventario.pesaje <-> JSON en /api/v1/inventario/pesajes/
-class PesajeSerializer(serializers.ModelSerializer):
+class PesajeSerializer(ModeloSerializer):
     class Meta:
         model = models.Pesaje  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -88,7 +88,7 @@ class PesajeSerializer(serializers.ModelSerializer):
 
 
 # inventario.conteo_fisico <-> JSON en /api/v1/inventario/conteos/
-class ConteoFisicoSerializer(serializers.ModelSerializer):
+class ConteoFisicoSerializer(ModeloSerializer):
     class Meta:
         model = models.ConteoFisico  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -96,7 +96,7 @@ class ConteoFisicoSerializer(serializers.ModelSerializer):
 
 
 # inventario.conteo_detalle <-> JSON en /api/v1/inventario/conteos/{id}/detalles/
-class ConteoDetalleSerializer(serializers.ModelSerializer):
+class ConteoDetalleSerializer(ModeloSerializer):
     class Meta:
         model = models.ConteoDetalle  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -104,7 +104,7 @@ class ConteoDetalleSerializer(serializers.ModelSerializer):
 
 
 # inventario.vehiculo <-> JSON en /api/v1/inventario/vehiculos/
-class VehiculoSerializer(serializers.ModelSerializer):
+class VehiculoSerializer(ModeloSerializer):
     class Meta:
         model = models.Vehiculo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -112,7 +112,7 @@ class VehiculoSerializer(serializers.ModelSerializer):
 
 
 # inventario.excursion_temperatura <-> JSON en /api/v1/inventario/excursiones-temperatura/
-class ExcursionTemperaturaSerializer(serializers.ModelSerializer):
+class ExcursionTemperaturaSerializer(ModeloSerializer):
     class Meta:
         model = models.ExcursionTemperatura  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -120,7 +120,7 @@ class ExcursionTemperaturaSerializer(serializers.ModelSerializer):
 
 
 # inventario.bloqueo_lote <-> JSON en /api/v1/inventario/bloqueos-lote/
-class BloqueoLoteSerializer(serializers.ModelSerializer):
+class BloqueoLoteSerializer(ModeloSerializer):
     class Meta:
         model = models.BloqueoLote  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

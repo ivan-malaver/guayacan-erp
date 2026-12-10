@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # seguros.poliza <-> JSON en /api/v1/seguros/polizas/
-class PolizaSerializer(serializers.ModelSerializer):
+class PolizaSerializer(ModeloSerializer):
     class Meta:
         model = models.Poliza  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class PolizaSerializer(serializers.ModelSerializer):
 
 
 # seguros.bien_asegurado <-> JSON en /api/v1/seguros/bienes-asegurados/
-class BienAseguradoSerializer(serializers.ModelSerializer):
+class BienAseguradoSerializer(ModeloSerializer):
     class Meta:
         model = models.BienAsegurado  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class BienAseguradoSerializer(serializers.ModelSerializer):
 
 
 # seguros.indice_poliza <-> JSON en /api/v1/seguros/indices-poliza/
-class IndicePolizaSerializer(serializers.ModelSerializer):
+class IndicePolizaSerializer(ModeloSerializer):
     class Meta:
         model = models.IndicePoliza  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -40,7 +40,7 @@ class IndicePolizaSerializer(serializers.ModelSerializer):
 
 
 # seguros.aviso_siniestro <-> JSON en /api/v1/seguros/avisos-siniestro/
-class AvisoSiniestroSerializer(serializers.ModelSerializer):
+class AvisoSiniestroSerializer(ModeloSerializer):
     class Meta:
         model = models.AvisoSiniestro  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

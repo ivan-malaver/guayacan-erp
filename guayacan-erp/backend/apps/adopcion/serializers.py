@@ -13,6 +13,7 @@ from rest_framework import serializers
 
 from apps.agenda.models import Visita
 from apps.personal.models import Tarea
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -21,7 +22,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # adopcion.plan <-> JSON en /api/v1/adopcion/planes/
-class PlanSerializer(serializers.ModelSerializer):
+class PlanSerializer(ModeloSerializer):
     class Meta:
         model = models.Plan  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -29,7 +30,7 @@ class PlanSerializer(serializers.ModelSerializer):
 
 
 # adopcion.sitio <-> JSON en /api/v1/adopcion/sitios/
-class SitioSerializer(serializers.ModelSerializer):
+class SitioSerializer(ModeloSerializer):
     class Meta:
         model = models.Sitio  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -37,7 +38,7 @@ class SitioSerializer(serializers.ModelSerializer):
 
 
 # adopcion.bien <-> JSON en /api/v1/adopcion/bienes/
-class BienSerializer(serializers.ModelSerializer):
+class BienSerializer(ModeloSerializer):
     class Meta:
         model = models.Bien  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -45,7 +46,7 @@ class BienSerializer(serializers.ModelSerializer):
 
 
 # adopcion.contrato <-> JSON en /api/v1/adopcion/contratos/
-class ContratoSerializer(serializers.ModelSerializer):
+class ContratoSerializer(ModeloSerializer):
     class Meta:
         model = models.Contrato  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -53,7 +54,7 @@ class ContratoSerializer(serializers.ModelSerializer):
 
 
 # adopcion.cuota <-> JSON en /api/v1/adopcion/cuotas/
-class CuotaSerializer(serializers.ModelSerializer):
+class CuotaSerializer(ModeloSerializer):
     class Meta:
         model = models.Cuota  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -61,7 +62,7 @@ class CuotaSerializer(serializers.ModelSerializer):
 
 
 # adopcion.seguimiento <-> JSON en /api/v1/adopcion/seguimientos/
-class SeguimientoSerializer(serializers.ModelSerializer):
+class SeguimientoSerializer(ModeloSerializer):
     class Meta:
         model = models.Seguimiento  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -71,7 +72,7 @@ class SeguimientoSerializer(serializers.ModelSerializer):
 
 
 # adopcion.liquidacion <-> JSON en /api/v1/adopcion/liquidaciones/
-class LiquidacionSerializer(serializers.ModelSerializer):
+class LiquidacionSerializer(ModeloSerializer):
     class Meta:
         model = models.Liquidacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -83,7 +84,7 @@ class LiquidacionSerializer(serializers.ModelSerializer):
 
 
 # adopcion.movimiento_saldo <-> JSON en /api/v1/adopcion/movimientos-saldo/
-class MovimientoSaldoSerializer(serializers.ModelSerializer):
+class MovimientoSaldoSerializer(ModeloSerializer):
     class Meta:
         model = models.MovimientoSaldo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

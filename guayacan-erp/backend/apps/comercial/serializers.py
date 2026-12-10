@@ -10,6 +10,7 @@ aquí mismo, debajo de los generados."""
 from rest_framework import serializers
 
 from apps.inventario.models import Vehiculo
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -18,7 +19,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # comercial.lista_precios <-> JSON en /api/v1/comercial/listas-precios/
-class ListaPreciosSerializer(serializers.ModelSerializer):
+class ListaPreciosSerializer(ModeloSerializer):
     class Meta:
         model = models.ListaPrecios  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -26,7 +27,7 @@ class ListaPreciosSerializer(serializers.ModelSerializer):
 
 
 # comercial.precio_producto <-> JSON en /api/v1/comercial/precios-producto/
-class PrecioProductoSerializer(serializers.ModelSerializer):
+class PrecioProductoSerializer(ModeloSerializer):
     # VTA-01 2a/2b: acepta el aviso de margen bajo o de cambio grande
     confirmar = serializers.BooleanField(write_only=True, default=False)
 
@@ -39,7 +40,7 @@ class PrecioProductoSerializer(serializers.ModelSerializer):
 
 
 # comercial.propuesta_precio <-> JSON en /api/v1/comercial/propuestas-precio/
-class PropuestaPrecioSerializer(serializers.ModelSerializer):
+class PropuestaPrecioSerializer(ModeloSerializer):
     class Meta:
         model = models.PropuestaPrecio  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -48,7 +49,7 @@ class PropuestaPrecioSerializer(serializers.ModelSerializer):
 
 
 # comercial.pedido <-> JSON en /api/v1/comercial/pedidos/
-class PedidoSerializer(serializers.ModelSerializer):
+class PedidoSerializer(ModeloSerializer):
     class Meta:
         model = models.Pedido  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -58,7 +59,7 @@ class PedidoSerializer(serializers.ModelSerializer):
 
 
 # comercial.pedido_detalle <-> JSON en /api/v1/comercial/pedidos/{id}/lineas/
-class PedidoDetalleSerializer(serializers.ModelSerializer):
+class PedidoDetalleSerializer(ModeloSerializer):
     class Meta:
         model = models.PedidoDetalle  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -68,7 +69,7 @@ class PedidoDetalleSerializer(serializers.ModelSerializer):
 
 
 # comercial.factura <-> JSON en /api/v1/comercial/facturas/
-class FacturaSerializer(serializers.ModelSerializer):
+class FacturaSerializer(ModeloSerializer):
     class Meta:
         model = models.Factura  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -78,7 +79,7 @@ class FacturaSerializer(serializers.ModelSerializer):
 
 
 # comercial.pago <-> JSON en /api/v1/comercial/pagos/
-class PagoSerializer(serializers.ModelSerializer):
+class PagoSerializer(ModeloSerializer):
     class Meta:
         model = models.Pago  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -92,7 +93,7 @@ class ReversoSerializer(serializers.Serializer):
 
 
 # comercial.entrega <-> JSON en /api/v1/comercial/entregas/
-class EntregaSerializer(serializers.ModelSerializer):
+class EntregaSerializer(ModeloSerializer):
     class Meta:
         model = models.Entrega  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -115,7 +116,7 @@ class EstadoEntregaSerializer(serializers.Serializer):
 
 
 # comercial.reserva_lote <-> JSON en /api/v1/comercial/reservas-lote/
-class ReservaLoteSerializer(serializers.ModelSerializer):
+class ReservaLoteSerializer(ModeloSerializer):
     class Meta:
         model = models.ReservaLote  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -123,7 +124,7 @@ class ReservaLoteSerializer(serializers.ModelSerializer):
 
 
 # comercial.retiro_lote <-> JSON en /api/v1/comercial/retiros-lote/
-class RetiroLoteSerializer(serializers.ModelSerializer):
+class RetiroLoteSerializer(ModeloSerializer):
     class Meta:
         model = models.RetiroLote  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -132,7 +133,7 @@ class RetiroLoteSerializer(serializers.ModelSerializer):
 
 
 # comercial.retiro_aviso <-> JSON en /api/v1/comercial/retiros-aviso/
-class RetiroAvisoSerializer(serializers.ModelSerializer):
+class RetiroAvisoSerializer(ModeloSerializer):
     class Meta:
         model = models.RetiroAviso  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -141,7 +142,7 @@ class RetiroAvisoSerializer(serializers.ModelSerializer):
 
 
 # comercial.pedido_recurrente <-> JSON en /api/v1/comercial/pedidos-recurrente/
-class PedidoRecurrenteSerializer(serializers.ModelSerializer):
+class PedidoRecurrenteSerializer(ModeloSerializer):
     class Meta:
         model = models.PedidoRecurrente  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -150,7 +151,7 @@ class PedidoRecurrenteSerializer(serializers.ModelSerializer):
 
 
 # comercial.pedido_recurrente_detalle <-> JSON en /api/v1/comercial/pedidos-recurrente-detalle/
-class PedidoRecurrenteDetalleSerializer(serializers.ModelSerializer):
+class PedidoRecurrenteDetalleSerializer(ModeloSerializer):
     class Meta:
         model = models.PedidoRecurrenteDetalle  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -158,7 +159,7 @@ class PedidoRecurrenteDetalleSerializer(serializers.ModelSerializer):
 
 
 # comercial.permuta <-> JSON en /api/v1/comercial/permutas/
-class PermutaSerializer(serializers.ModelSerializer):
+class PermutaSerializer(ModeloSerializer):
     class Meta:
         model = models.Permuta  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -166,7 +167,7 @@ class PermutaSerializer(serializers.ModelSerializer):
 
 
 # comercial.huella_trazabilidad <-> JSON en /api/v1/comercial/huellas-trazabilidad/
-class HuellaTrazabilidadSerializer(serializers.ModelSerializer):
+class HuellaTrazabilidadSerializer(ModeloSerializer):
     class Meta:
         model = models.HuellaTrazabilidad  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

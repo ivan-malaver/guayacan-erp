@@ -369,18 +369,18 @@ def generar_app(esq):
          '',
          'Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer',
          'aquí mismo, debajo de los generados."""',
-         'from rest_framework import serializers', '', 'from . import models', '',
+         'from guayacan.serializadores import ModeloSerializer', '', 'from . import models', '',
          '# Campos que pone la base (identificador, finca, fechas de control): el usuario puede verlos pero no enviarlos',
          "SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')", '']
     for clase, tab in clases:
         if clase == 'Usuario':
             s += ['', '# Usuario: nunca se devuelve la contraseña (ni siquiera cifrada)',
-                  'class UsuarioSerializer(serializers.ModelSerializer):', '    class Meta:', '        model = models.Usuario',
+                  'class UsuarioSerializer(ModeloSerializer):', '    class Meta:', '        model = models.Usuario',
                   "        exclude = ('password',)  # todos los campos menos la contraseña",
                   "        read_only_fields = ('id', 'last_login', 'creado_en', 'actualizado_en')", '']
             continue
         s += ['', f'# {esq}.{tab} <-> JSON en {ruta(esq + "." + tab)}',
-              f'class {clase}Serializer(serializers.ModelSerializer):', '    class Meta:',
+              f'class {clase}Serializer(ModeloSerializer):', '    class Meta:',
               f'        model = models.{clase}  # tabla que representa',
               "        fields = '__all__'  # expone todas sus columnas",
               '        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario', '']

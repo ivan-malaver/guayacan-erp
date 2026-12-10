@@ -9,6 +9,8 @@ Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros cam
 aquí mismo, debajo de los generados."""
 from rest_framework import serializers
 
+from guayacan.serializadores import ModeloSerializer
+
 from . import models
 
 # Campos que pone la base (identificador, finca, fechas de control): el usuario puede verlos pero no enviarlos
@@ -16,7 +18,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # finanzas.cuenta_contable <-> JSON en /api/v1/finanzas/cuentas-contable/
-class CuentaContableSerializer(serializers.ModelSerializer):
+class CuentaContableSerializer(ModeloSerializer):
     class Meta:
         model = models.CuentaContable  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +26,7 @@ class CuentaContableSerializer(serializers.ModelSerializer):
 
 
 # finanzas.centro_costo <-> JSON en /api/v1/finanzas/centros-costo/
-class CentroCostoSerializer(serializers.ModelSerializer):
+class CentroCostoSerializer(ModeloSerializer):
     class Meta:
         model = models.CentroCosto  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +34,7 @@ class CentroCostoSerializer(serializers.ModelSerializer):
 
 
 # finanzas.comprobante <-> JSON en /api/v1/finanzas/comprobantes/
-class ComprobanteSerializer(serializers.ModelSerializer):
+class ComprobanteSerializer(ModeloSerializer):
     class Meta:
         model = models.Comprobante  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -63,7 +65,7 @@ class BalanceParametros(serializers.Serializer):
 
 
 # finanzas.movimiento_contable <-> JSON en /api/v1/finanzas/comprobantes/{id}/movimientos/
-class MovimientoContableSerializer(serializers.ModelSerializer):
+class MovimientoContableSerializer(ModeloSerializer):
     class Meta:
         model = models.MovimientoContable  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -72,7 +74,7 @@ class MovimientoContableSerializer(serializers.ModelSerializer):
 
 
 # finanzas.periodo_contable <-> JSON en /api/v1/finanzas/periodos-contable/
-class PeriodoContableSerializer(serializers.ModelSerializer):
+class PeriodoContableSerializer(ModeloSerializer):
     class Meta:
         model = models.PeriodoContable  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -81,7 +83,7 @@ class PeriodoContableSerializer(serializers.ModelSerializer):
 
 
 # finanzas.clasificacion_costo <-> JSON en /api/v1/finanzas/clasificaciones-costo/
-class ClasificacionCostoSerializer(serializers.ModelSerializer):
+class ClasificacionCostoSerializer(ModeloSerializer):
     class Meta:
         model = models.ClasificacionCosto  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -89,7 +91,7 @@ class ClasificacionCostoSerializer(serializers.ModelSerializer):
 
 
 # finanzas.actividad_costo <-> JSON en /api/v1/finanzas/actividades-costo/
-class ActividadCostoSerializer(serializers.ModelSerializer):
+class ActividadCostoSerializer(ModeloSerializer):
     class Meta:
         model = models.ActividadCosto  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -97,7 +99,7 @@ class ActividadCostoSerializer(serializers.ModelSerializer):
 
 
 # finanzas.asignacion_costo <-> JSON en /api/v1/finanzas/asignaciones-costo/
-class AsignacionCostoSerializer(serializers.ModelSerializer):
+class AsignacionCostoSerializer(ModeloSerializer):
     class Meta:
         model = models.AsignacionCosto  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -105,7 +107,7 @@ class AsignacionCostoSerializer(serializers.ModelSerializer):
 
 
 # finanzas.costo_estandar <-> JSON en /api/v1/finanzas/costos-estandar/
-class CostoEstandarSerializer(serializers.ModelSerializer):
+class CostoEstandarSerializer(ModeloSerializer):
     class Meta:
         model = models.CostoEstandar  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -113,7 +115,7 @@ class CostoEstandarSerializer(serializers.ModelSerializer):
 
 
 # finanzas.presupuesto <-> JSON en /api/v1/finanzas/presupuestos/
-class PresupuestoSerializer(serializers.ModelSerializer):
+class PresupuestoSerializer(ModeloSerializer):
     class Meta:
         model = models.Presupuesto  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -121,7 +123,7 @@ class PresupuestoSerializer(serializers.ModelSerializer):
 
 
 # finanzas.premisa_presupuesto <-> JSON en /api/v1/finanzas/premisas-presupuesto/
-class PremisaPresupuestoSerializer(serializers.ModelSerializer):
+class PremisaPresupuestoSerializer(ModeloSerializer):
     class Meta:
         model = models.PremisaPresupuesto  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -129,7 +131,7 @@ class PremisaPresupuestoSerializer(serializers.ModelSerializer):
 
 
 # finanzas.presupuesto_detalle <-> JSON en /api/v1/finanzas/presupuestos/{id}/detalles/
-class PresupuestoDetalleSerializer(serializers.ModelSerializer):
+class PresupuestoDetalleSerializer(ModeloSerializer):
     class Meta:
         model = models.PresupuestoDetalle  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -137,7 +139,7 @@ class PresupuestoDetalleSerializer(serializers.ModelSerializer):
 
 
 # finanzas.estado_financiero <-> JSON en /api/v1/finanzas/estados-financiero/
-class EstadoFinancieroSerializer(serializers.ModelSerializer):
+class EstadoFinancieroSerializer(ModeloSerializer):
     class Meta:
         model = models.EstadoFinanciero  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -145,7 +147,7 @@ class EstadoFinancieroSerializer(serializers.ModelSerializer):
 
 
 # finanzas.indicador <-> JSON en /api/v1/finanzas/indicadores/
-class IndicadorSerializer(serializers.ModelSerializer):
+class IndicadorSerializer(ModeloSerializer):
     class Meta:
         model = models.Indicador  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -153,7 +155,7 @@ class IndicadorSerializer(serializers.ModelSerializer):
 
 
 # finanzas.valor_indicador <-> JSON en /api/v1/finanzas/valores-indicador/
-class ValorIndicadorSerializer(serializers.ModelSerializer):
+class ValorIndicadorSerializer(ModeloSerializer):
     class Meta:
         model = models.ValorIndicador  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -161,7 +163,7 @@ class ValorIndicadorSerializer(serializers.ModelSerializer):
 
 
 # finanzas.anticipo_proveedor <-> JSON en /api/v1/finanzas/anticipos-proveedor/
-class AnticipoProveedorSerializer(serializers.ModelSerializer):
+class AnticipoProveedorSerializer(ModeloSerializer):
     class Meta:
         model = models.AnticipoProveedor  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -169,7 +171,7 @@ class AnticipoProveedorSerializer(serializers.ModelSerializer):
 
 
 # finanzas.aplicacion_anticipo <-> JSON en /api/v1/finanzas/aplicaciones-anticipo/
-class AplicacionAnticipoSerializer(serializers.ModelSerializer):
+class AplicacionAnticipoSerializer(ModeloSerializer):
     class Meta:
         model = models.AplicacionAnticipo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -177,7 +179,7 @@ class AplicacionAnticipoSerializer(serializers.ModelSerializer):
 
 
 # finanzas.reporte_indicadores <-> JSON en /api/v1/finanzas/reportes-indicadores/
-class ReporteIndicadoresSerializer(serializers.ModelSerializer):
+class ReporteIndicadoresSerializer(ModeloSerializer):
     class Meta:
         model = models.ReporteIndicadores  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

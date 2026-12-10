@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # Usuario: nunca se devuelve la contraseña (ni siquiera cifrada)
-class UsuarioSerializer(serializers.ModelSerializer):
+class UsuarioSerializer(ModeloSerializer):
     class Meta:
         model = models.Usuario
         exclude = ('password',)  # todos los campos menos la contraseña
@@ -24,7 +24,7 @@ class UsuarioSerializer(serializers.ModelSerializer):
 
 
 # nucleo.rol <-> JSON en /api/v1/nucleo/roles/
-class RolSerializer(serializers.ModelSerializer):
+class RolSerializer(ModeloSerializer):
     class Meta:
         model = models.Rol  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class RolSerializer(serializers.ModelSerializer):
 
 
 # nucleo.permiso <-> JSON en /api/v1/nucleo/permisos/
-class PermisoSerializer(serializers.ModelSerializer):
+class PermisoSerializer(ModeloSerializer):
     class Meta:
         model = models.Permiso  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -40,7 +40,7 @@ class PermisoSerializer(serializers.ModelSerializer):
 
 
 # nucleo.rol_permiso <-> JSON en /api/v1/nucleo/roles/{id}/permisos/
-class RolPermisoSerializer(serializers.ModelSerializer):
+class RolPermisoSerializer(ModeloSerializer):
     class Meta:
         model = models.RolPermiso  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -48,7 +48,7 @@ class RolPermisoSerializer(serializers.ModelSerializer):
 
 
 # nucleo.usuario_rol <-> JSON en /api/v1/nucleo/usuarios/{id}/roles/
-class UsuarioRolSerializer(serializers.ModelSerializer):
+class UsuarioRolSerializer(ModeloSerializer):
     class Meta:
         model = models.UsuarioRol  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -56,7 +56,7 @@ class UsuarioRolSerializer(serializers.ModelSerializer):
 
 
 # nucleo.parametro <-> JSON en /api/v1/nucleo/parametros/
-class ParametroSerializer(serializers.ModelSerializer):
+class ParametroSerializer(ModeloSerializer):
     class Meta:
         model = models.Parametro  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -64,7 +64,7 @@ class ParametroSerializer(serializers.ModelSerializer):
 
 
 # nucleo.auditoria <-> JSON en /api/v1/nucleo/auditoria/
-class AuditoriaSerializer(serializers.ModelSerializer):
+class AuditoriaSerializer(ModeloSerializer):
     class Meta:
         model = models.Auditoria  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -72,7 +72,7 @@ class AuditoriaSerializer(serializers.ModelSerializer):
 
 
 # nucleo.evento_salida <-> JSON en /api/v1/nucleo/eventos-salida/
-class EventoSalidaSerializer(serializers.ModelSerializer):
+class EventoSalidaSerializer(ModeloSerializer):
     class Meta:
         model = models.EventoSalida  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -80,7 +80,7 @@ class EventoSalidaSerializer(serializers.ModelSerializer):
 
 
 # nucleo.predio <-> JSON en /api/v1/nucleo/predios/
-class PredioSerializer(serializers.ModelSerializer):
+class PredioSerializer(ModeloSerializer):
     class Meta:
         model = models.Predio  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -88,7 +88,7 @@ class PredioSerializer(serializers.ModelSerializer):
 
 
 # nucleo.zona <-> JSON en /api/v1/nucleo/zonas/
-class ZonaSerializer(serializers.ModelSerializer):
+class ZonaSerializer(ModeloSerializer):
     class Meta:
         model = models.Zona  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -96,7 +96,7 @@ class ZonaSerializer(serializers.ModelSerializer):
 
 
 # nucleo.dispositivo_captura <-> JSON en /api/v1/nucleo/dispositivos-captura/
-class DispositivoCapturaSerializer(serializers.ModelSerializer):
+class DispositivoCapturaSerializer(ModeloSerializer):
     class Meta:
         model = models.DispositivoCaptura  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -104,7 +104,7 @@ class DispositivoCapturaSerializer(serializers.ModelSerializer):
 
 
 # nucleo.sincronizacion <-> JSON en /api/v1/nucleo/sincronizaciones/
-class SincronizacionSerializer(serializers.ModelSerializer):
+class SincronizacionSerializer(ModeloSerializer):
     class Meta:
         model = models.Sincronizacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -112,7 +112,7 @@ class SincronizacionSerializer(serializers.ModelSerializer):
 
 
 # nucleo.funcionalidad <-> JSON en /api/v1/nucleo/funcionalidades/
-class FuncionalidadSerializer(serializers.ModelSerializer):
+class FuncionalidadSerializer(ModeloSerializer):
     class Meta:
         model = models.Funcionalidad  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -120,7 +120,7 @@ class FuncionalidadSerializer(serializers.ModelSerializer):
 
 
 # nucleo.nota_voz <-> JSON en /api/v1/nucleo/notas-voz/
-class NotaVozSerializer(serializers.ModelSerializer):
+class NotaVozSerializer(ModeloSerializer):
     class Meta:
         model = models.NotaVoz  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -128,7 +128,7 @@ class NotaVozSerializer(serializers.ModelSerializer):
 
 
 # nucleo.llave_api <-> JSON en /api/v1/nucleo/llaves-api/
-class LlaveApiSerializer(serializers.ModelSerializer):
+class LlaveApiSerializer(ModeloSerializer):
     class Meta:
         model = models.LlaveApi  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -136,7 +136,7 @@ class LlaveApiSerializer(serializers.ModelSerializer):
 
 
 # nucleo.webhook_suscripcion <-> JSON en /api/v1/nucleo/webhooks-suscripcion/
-class WebhookSuscripcionSerializer(serializers.ModelSerializer):
+class WebhookSuscripcionSerializer(ModeloSerializer):
     class Meta:
         model = models.WebhookSuscripcion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -144,7 +144,7 @@ class WebhookSuscripcionSerializer(serializers.ModelSerializer):
 
 
 # nucleo.webhook_entrega <-> JSON en /api/v1/nucleo/webhooks-entrega/
-class WebhookEntregaSerializer(serializers.ModelSerializer):
+class WebhookEntregaSerializer(ModeloSerializer):
     class Meta:
         model = models.WebhookEntrega  # tabla que representa
         fields = '__all__'  # expone todas sus columnas

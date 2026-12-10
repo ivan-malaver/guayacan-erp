@@ -7,7 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
-from rest_framework import serializers
+from guayacan.serializadores import ModeloSerializer
 
 from . import models
 
@@ -16,7 +16,7 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 
 # iot.dispositivo <-> JSON en /api/v1/iot/dispositivos/
-class DispositivoSerializer(serializers.ModelSerializer):
+class DispositivoSerializer(ModeloSerializer):
     class Meta:
         model = models.Dispositivo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -24,7 +24,7 @@ class DispositivoSerializer(serializers.ModelSerializer):
 
 
 # iot.sensor <-> JSON en /api/v1/iot/sensores/
-class SensorSerializer(serializers.ModelSerializer):
+class SensorSerializer(ModeloSerializer):
     class Meta:
         model = models.Sensor  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -32,7 +32,7 @@ class SensorSerializer(serializers.ModelSerializer):
 
 
 # iot.actuador <-> JSON en /api/v1/iot/actuadores/
-class ActuadorSerializer(serializers.ModelSerializer):
+class ActuadorSerializer(ModeloSerializer):
     class Meta:
         model = models.Actuador  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -40,7 +40,7 @@ class ActuadorSerializer(serializers.ModelSerializer):
 
 
 # iot.lectura <-> JSON en /api/v1/iot/lecturas/
-class LecturaSerializer(serializers.ModelSerializer):
+class LecturaSerializer(ModeloSerializer):
     class Meta:
         model = models.Lectura  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -48,7 +48,7 @@ class LecturaSerializer(serializers.ModelSerializer):
 
 
 # iot.regla_automatizacion <-> JSON en /api/v1/iot/reglas/
-class ReglaAutomatizacionSerializer(serializers.ModelSerializer):
+class ReglaAutomatizacionSerializer(ModeloSerializer):
     class Meta:
         model = models.ReglaAutomatizacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -56,7 +56,7 @@ class ReglaAutomatizacionSerializer(serializers.ModelSerializer):
 
 
 # iot.comando_actuador <-> JSON en /api/v1/iot/comandos/
-class ComandoActuadorSerializer(serializers.ModelSerializer):
+class ComandoActuadorSerializer(ModeloSerializer):
     class Meta:
         model = models.ComandoActuador  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -64,7 +64,7 @@ class ComandoActuadorSerializer(serializers.ModelSerializer):
 
 
 # iot.zona_seguridad <-> JSON en /api/v1/iot/zonas-seguridad/
-class ZonaSeguridadSerializer(serializers.ModelSerializer):
+class ZonaSeguridadSerializer(ModeloSerializer):
     class Meta:
         model = models.ZonaSeguridad  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -72,7 +72,7 @@ class ZonaSeguridadSerializer(serializers.ModelSerializer):
 
 
 # iot.cambio_estado_alarma <-> JSON en /api/v1/iot/cambios-estado-alarma/
-class CambioEstadoAlarmaSerializer(serializers.ModelSerializer):
+class CambioEstadoAlarmaSerializer(ModeloSerializer):
     class Meta:
         model = models.CambioEstadoAlarma  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -80,7 +80,7 @@ class CambioEstadoAlarmaSerializer(serializers.ModelSerializer):
 
 
 # iot.credencial_acceso <-> JSON en /api/v1/iot/credenciales-acceso/
-class CredencialAccesoSerializer(serializers.ModelSerializer):
+class CredencialAccesoSerializer(ModeloSerializer):
     class Meta:
         model = models.CredencialAcceso  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -88,7 +88,7 @@ class CredencialAccesoSerializer(serializers.ModelSerializer):
 
 
 # iot.camara <-> JSON en /api/v1/iot/camaras/
-class CamaraSerializer(serializers.ModelSerializer):
+class CamaraSerializer(ModeloSerializer):
     class Meta:
         model = models.Camara  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -96,7 +96,7 @@ class CamaraSerializer(serializers.ModelSerializer):
 
 
 # iot.evento_seguridad <-> JSON en /api/v1/iot/eventos-seguridad/
-class EventoSeguridadSerializer(serializers.ModelSerializer):
+class EventoSeguridadSerializer(ModeloSerializer):
     class Meta:
         model = models.EventoSeguridad  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -104,7 +104,7 @@ class EventoSeguridadSerializer(serializers.ModelSerializer):
 
 
 # iot.clip_video <-> JSON en /api/v1/iot/clipes-video/
-class ClipVideoSerializer(serializers.ModelSerializer):
+class ClipVideoSerializer(ModeloSerializer):
     class Meta:
         model = models.ClipVideo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -112,7 +112,7 @@ class ClipVideoSerializer(serializers.ModelSerializer):
 
 
 # iot.mision_robot <-> JSON en /api/v1/iot/misiones-robot/
-class MisionRobotSerializer(serializers.ModelSerializer):
+class MisionRobotSerializer(ModeloSerializer):
     class Meta:
         model = models.MisionRobot  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
@@ -120,7 +120,7 @@ class MisionRobotSerializer(serializers.ModelSerializer):
 
 
 # iot.prioridad_carga <-> JSON en /api/v1/iot/prioridades-carga/
-class PrioridadCargaSerializer(serializers.ModelSerializer):
+class PrioridadCargaSerializer(ModeloSerializer):
     class Meta:
         model = models.PrioridadCarga  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
