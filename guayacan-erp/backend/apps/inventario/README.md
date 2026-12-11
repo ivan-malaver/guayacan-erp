@@ -9,7 +9,7 @@ Catálogo de productos, bodegas, lotes de inventario y kardex de movimientos.
 | INV-01 | Gestionar productos, unidades y bodegas | 1 | Administrador | CRUD `/api/v1/inventario/productos/` y `/bodegas/` (escribir exige `inventario.gestionar_catalogo`: administrador y encargado de finca); `/unidades-medida/` y `/categorias-producto/` son de todas las fincas (escribir exige `inventario.gestionar_catalogo_compartido`: administrador); migración 031. 1a SKU repetido: 409; perecedero sin vida útil al ambiente o bodega con mínima ≥ máxima: 400; 3a refrigerada sin sensor se permite |
 | INV-02 | Recibir un lote en bodega y etiquetarlo | 1 | Operario de campo | `POST /api/v1/inventario/lotes-inventario/` y `PATCH /etiquetas/{id}/ {impresa_en}` (escribir exige `inventario.recibir_lote`: administrador, encargado de finca y operario de granja); migración 032. La base estima vencimiento y límite de venta, crea la entrada del kardex, la huella y la etiqueta QR pendiente de imprimir (4a), que vuelve en `etiqueta`; sin `codigo_lote` lo arma (SKU-AAAAMMDD-n); 2a la condición sale de la bodega (refrigerada: vida útil refrigerada). Código ya usado en la finca, aun de otro producto: 409; vencimiento manual sin fecha: 422 |
 | INV-03 | Escanear un código y pesar con báscula | 1 | Operario de campo, Vendedor | CRUD |
-| INV-04 | Registrar merma, ajuste o traslado | 1 | Operario de campo, Encargado de finca | CRUD |
+| INV-04 | Registrar merma, ajuste o traslado | 1 | Operario de campo, Encargado de finca | `POST /api/v1/inventario/movimientos-inventario/ {lote_inventario, tipo, cantidad, causa_merma, observacion}` con tipo merma, consumo_interno (permiso `inventario.registrar_movimiento`: administrador, encargado y operario), ajuste_entrada o ajuste_salida (además `inventario.ajustar_inventario`: administrador y encargado); otro tipo: 400. `POST /lotes-inventario/{id}/trasladar/ {bodega}` mueve el lote completo (salida y entrada en el kardex; recalcula el vencimiento si cambia la condición). Migración 033. Costo y documento los pone el servicio. 3a merma sin causa, o 'otro' sin observación: 422; 4a más de lo disponible: 422; 4b no se edita (PATCH: 422), se corrige con el movimiento contrario |
 | INV-05 | Hacer un conteo físico | 1 | Operario de campo, Encargado de finca | CRUD |
 | INV-06 | Vigilar vencimientos y liquidar | 1 | Tareas programadas, Vendedor | `GET /api/v1/inventario/alertas-vencimiento/` |
 | INV-07 | Vigilar la cadena de frío y decidir sobre un lote bloqueado | 2 · `cadena_frio_finca` | Encargado de finca | `POST /api/v1/inventario/bloqueos-lote/{id}/decidir/` |
@@ -44,6 +44,7 @@ Catálogo de productos, bodegas, lotes de inventario y kardex de movimientos.
 - `inventario.marcar_vencidos()`
 - `inventario.preparar_lote()`
 - `inventario.proteger_cantidades()`
+- `inventario.trasladar_lote()`
 - `inventario.v_alertas_vencimiento`
 - `peso no estable no vende`
 

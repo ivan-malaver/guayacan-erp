@@ -84,10 +84,24 @@ class LoteInventarioSerializer(ModeloSerializer):
 
 # inventario.movimiento_inventario <-> JSON en /api/v1/inventario/movimientos-inventario/
 class MovimientoInventarioSerializer(ModeloSerializer):
+    # INV-04: por la API solo entran estos; entradas, reservas y ventas las hacen sus casos y el traslado tiene su acción
+    TIPOS = ('merma', 'consumo_interno', 'ajuste_entrada', 'ajuste_salida')
+
     class Meta:
         model = models.MovimientoInventario  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # costo, documento y usuario los pone el servicio (INV-04)
+        read_only_fields = SOLO_LECTURA + ('costo_unitario', 'documento_tipo', 'documento_id', 'usuario')
+
+    def validate_tipo(self, tipo):
+        if tipo not in self.TIPOS:
+            raise serializers.ValidationError(f'Por aquí solo se registra {", ".join(self.TIPOS)}; el traslado es POST lotes-inventario/{{id}}/trasladar/')
+        return tipo
+
+
+class TrasladoParametros(serializers.Serializer):
+    """INV-04 traslado: {bodega} destino."""
+    bodega = serializers.PrimaryKeyRelatedField(queryset=models.Bodega.objects.all())
 
 
 # inventario.etiqueta <-> JSON en /api/v1/inventario/etiquetas/

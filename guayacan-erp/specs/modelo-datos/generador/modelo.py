@@ -426,6 +426,7 @@ tabla('inventario', 'movimiento_inventario', 1, 'Kardex: cada entrada, salida, a
     ('tipo', 'enum:entrada,reserva,liberacion,salida_venta,consumo_interno,merma,ajuste_entrada,ajuste_salida,traslado_salida,traslado_entrada', 'not null', 'Tipo de movimiento; define qué cantidad del lote cambia (ver reglas del kardex)'),
     ('cantidad', 'numeric(12,2)', 'not null', 'Cantidad (siempre positiva; el tipo da el sentido)'),
     ('causa_merma', 'enum:vencido,roto,plaga,calidad,robo,otro', '', 'Por qué se perdió, cuando tipo = merma (alimenta el ajuste de la vida útil estimada)'),
+    ('observacion', 'text', '', 'Qué pasó, en palabras de quien lo registra; obligatoria en una merma por causa otro'),
     ('pesaje_id', 'fk:inventario.pesaje', '', 'Lectura de báscula que respalda la cantidad, si aplica'),
     ('lectura_codigo_id', 'fk:inventario.lectura_codigo', '', 'Escaneo de código que originó el movimiento, si aplica'),
     ('costo_unitario', 'dinero', 'not null', 'Costo usado'),

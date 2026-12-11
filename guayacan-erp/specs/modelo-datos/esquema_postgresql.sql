@@ -729,6 +729,7 @@ create table inventario.movimiento_inventario (
     tipo text not null constraint ck_movimiento_inventario_tipo check (tipo in ('entrada', 'reserva', 'liberacion', 'salida_venta', 'consumo_interno', 'merma', 'ajuste_entrada', 'ajuste_salida', 'traslado_salida', 'traslado_entrada')),
     cantidad numeric(12,2) not null,
     causa_merma text constraint ck_movimiento_inventario_causa_merma check (causa_merma in ('vencido', 'roto', 'plaga', 'calidad', 'robo', 'otro')),
+    observacion text,
     pesaje_id bigint,
     lectura_codigo_id bigint,
     costo_unitario numeric(14,2) not null,
@@ -6713,6 +6714,9 @@ declare v_lote record; v_disp numeric; v_res numeric;
 begin
   if new.cantidad <= 0 then raise exception 'La cantidad del movimiento debe ser positiva'; end if;
   if new.tipo = 'merma' and new.causa_merma is null then raise exception 'Toda merma debe indicar su causa'; end if;
+  if new.tipo = 'merma' and new.causa_merma = 'otro' and coalesce(btrim(new.observacion), '') = '' then
+    raise exception 'Una merma por otra causa debe explicar qué pasó en la observación';
+  end if;
   select * into v_lote from inventario.lote_inventario where id = new.lote_inventario_id for update;
   v_disp := v_lote.cantidad_disponible; v_res := v_lote.cantidad_reservada;
   case new.tipo
@@ -6738,6 +6742,32 @@ begin
   return null;
 end $$;
 create trigger tg_movimiento_aplicar after insert on inventario.movimiento_inventario for each row execute function inventario.aplicar_movimiento();
+
+-- INV-04 traslado: el lote completo cambia de bodega (decisión del usuario, 11 dic 2026). Lo disponible sale y entra
+-- en el kardex (el saldo no cambia; lo reservado viaja con el lote); documento_id es la bodega destino. Si la
+-- condición cambia (nevera <-> ambiente), tg_lote_vencimiento recalcula el vencimiento estimado.
+create or replace function inventario.trasladar_lote(p_lote bigint, p_bodega bigint) returns void language plpgsql as $$
+declare v_lote inventario.lote_inventario; v_refrigerada boolean;
+begin
+  select * into v_lote from inventario.lote_inventario where id = p_lote for update;
+  if not found then raise exception 'El lote % no existe', p_lote; end if;
+  select refrigerada into v_refrigerada from inventario.bodega where id = p_bodega;
+  if not found then raise exception 'La bodega % no existe', p_bodega; end if;
+  if v_lote.bodega_id = p_bodega then raise exception 'El lote % ya está en esa bodega', v_lote.codigo_lote; end if;
+  if v_lote.cantidad_disponible + v_lote.cantidad_reservada = 0 then
+    raise exception 'El lote % no tiene existencias para trasladar', v_lote.codigo_lote;
+  end if;
+  if v_lote.cantidad_disponible > 0 then
+    insert into inventario.movimiento_inventario (predio_id, lote_inventario_id, tipo, cantidad, costo_unitario, documento_tipo, documento_id, usuario_id)
+    values (v_lote.predio_id, p_lote, 'traslado_salida', v_lote.cantidad_disponible, v_lote.costo_unitario, 'traslado_bodega', p_bodega, nucleo.usuario_actual());
+  end if;
+  update inventario.lote_inventario set bodega_id = p_bodega, condicion_almacenamiento = case when v_refrigerada then 'refrigerado' else 'ambiente' end
+  where id = p_lote;
+  if v_lote.cantidad_disponible > 0 then
+    insert into inventario.movimiento_inventario (predio_id, lote_inventario_id, tipo, cantidad, costo_unitario, documento_tipo, documento_id, usuario_id)
+    values (v_lote.predio_id, p_lote, 'traslado_entrada', v_lote.cantidad_disponible, v_lote.costo_unitario, 'traslado_bodega', p_bodega, nucleo.usuario_actual());
+  end if;
+end $$;
 create trigger tg_movimiento_inmutable before update or delete on inventario.movimiento_inventario for each row execute function nucleo.impedir_cambio();
 comment on function inventario.aplicar_movimiento() is 'Kardex: único camino para cambiar existencias; las correcciones se hacen con ajuste_entrada o ajuste_salida, nunca editando';
 
@@ -10177,6 +10207,7 @@ comment on column inventario.movimiento_inventario.lote_inventario_id is 'Lote m
 comment on column inventario.movimiento_inventario.tipo is 'Tipo de movimiento; define qué cantidad del lote cambia (ver reglas del kardex) (valores: entrada, reserva, liberacion, salida_venta, consumo_interno, merma, ajuste_entrada, ajuste_salida, traslado_salida, traslado_entrada)';
 comment on column inventario.movimiento_inventario.cantidad is 'Cantidad (siempre positiva; el tipo da el sentido)';
 comment on column inventario.movimiento_inventario.causa_merma is 'Por qué se perdió, cuando tipo = merma (alimenta el ajuste de la vida útil estimada) (valores: vencido, roto, plaga, calidad, robo, otro)';
+comment on column inventario.movimiento_inventario.observacion is 'Qué pasó, en palabras de quien lo registra; obligatoria en una merma por causa otro';
 comment on column inventario.movimiento_inventario.pesaje_id is 'Lectura de báscula que respalda la cantidad, si aplica';
 comment on column inventario.movimiento_inventario.lectura_codigo_id is 'Escaneo de código que originó el movimiento, si aplica';
 comment on column inventario.movimiento_inventario.costo_unitario is 'Costo usado';

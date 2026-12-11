@@ -462,6 +462,7 @@ inventario,movimiento_inventario,Fase 1,lote_inventario_id,bigint,no,,,inventari
 inventario,movimiento_inventario,Fase 1,tipo,text (lista),no,,"valores: entrada, reserva, liberacion, salida_venta, consumo_interno, merma, ajuste_entrada, ajuste_salida, traslado_salida, traslado_entrada",,Tipo de movimiento; define qué cantidad del lote cambia (ver reglas del kardex)
 inventario,movimiento_inventario,Fase 1,cantidad,"numeric(12,2)",no,,,,Cantidad (siempre positiva; el tipo da el sentido)
 inventario,movimiento_inventario,Fase 1,causa_merma,text (lista),sí,,"valores: vencido, roto, plaga, calidad, robo, otro",,"Por qué se perdió, cuando tipo = merma (alimenta el ajuste de la vida útil estimada)"
+inventario,movimiento_inventario,Fase 1,observacion,text,sí,,,,Qué pasó, en palabras de quien lo registra; obligatoria en una merma por causa otro
 inventario,movimiento_inventario,Fase 1,pesaje_id,bigint,sí,,,inventario.pesaje,"Lectura de báscula que respalda la cantidad, si aplica"
 inventario,movimiento_inventario,Fase 1,lectura_codigo_id,bigint,sí,,,inventario.lectura_codigo,"Escaneo de código que originó el movimiento, si aplica"
 inventario,movimiento_inventario,Fase 1,costo_unitario,"numeric(14,2)",no,,,,Costo usado

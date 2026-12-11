@@ -762,6 +762,7 @@ Kardex: cada entrada, salida, ajuste, traslado o merma, con el documento que lo 
 | `tipo` | text (lista) | no |  | Tipo de movimiento; define qué cantidad del lote cambia (ver reglas del kardex) · valores: entrada, reserva, liberacion, salida_venta, consumo_interno, merma, ajuste_entrada, ajuste_salida, traslado_salida, traslado_entrada |
 | `cantidad` | numeric(12,2) | no |  | Cantidad (siempre positiva; el tipo da el sentido) |
 | `causa_merma` | text (lista) | sí |  | Por qué se perdió, cuando tipo = merma (alimenta el ajuste de la vida útil estimada) · valores: vencido, roto, plaga, calidad, robo, otro |
+| `observacion` | text | sí |  | Qué pasó, en palabras de quien lo registra; obligatoria en una merma por causa otro |
 | `pesaje_id` | bigint | sí | `inventario.pesaje` | Lectura de báscula que respalda la cantidad, si aplica |
 | `lectura_codigo_id` | bigint | sí | `inventario.lectura_codigo` | Escaneo de código que originó el movimiento, si aplica |
 | `costo_unitario` | numeric(14,2) | no |  | Costo usado |

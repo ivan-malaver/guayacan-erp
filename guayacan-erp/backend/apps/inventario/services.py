@@ -16,7 +16,7 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
 # publicar aún no se usa (las funciones están vacías); «noqa» evita el aviso del revisor
-from django.db import transaction
+from django.db import connection, transaction
 
 from guayacan.eventos import publicar  # noqa: F401
 
@@ -63,24 +63,35 @@ def inv_03_escanear_codigo_pesar_bascula(*, usuario, **datos):
     raise NotImplementedError('INV-03: por construir')
 
 
-def inv_04_registrar_merma_ajuste_traslado(*, usuario, **datos):
+def inv_04_registrar_merma_ajuste_traslado(*, usuario, lote_inventario, **datos):
     """INV-04 · Registrar merma, ajuste o traslado
 
     Actores: Operario de campo, Encargado de finca
     Fase 1
     Tablas: inventario.movimiento_inventario
-    Reglas en la base: inventario.aplicar_movimiento(), inventario.proteger_cantidades()
-    Endpoints: CRUD de sus tablas
+    Reglas en la base: inventario.aplicar_movimiento() (con bloqueo de fila; merma con causa, y con observación si la
+    causa es 'otro'; 4a no deja saldo negativo), inventario.proteger_cantidades(), nucleo.impedir_cambio() (4b: se
+    corrige con el movimiento contrario); migración 033
+    Endpoints: POST /api/v1/inventario/movimientos-inventario/ {lote_inventario, tipo, cantidad, causa_merma, observacion}
     Requerimientos: RQ-27
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    El costo es el del lote y el documento es el propio lote (documento_tipo 'inv_04'). El traslado va aparte:
+    trasladar_lote().
     """
-    # Por construir. Pasos sugeridos para INV-04:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: inventario.aplicar_movimiento(), inventario.proteger_cantidades()
-    # 4. publicar('inventario.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('INV-04: por construir')
+    with transaction.atomic():
+        return models.MovimientoInventario.objects.create(
+            lote_inventario=lote_inventario, costo_unitario=lote_inventario.costo_unitario, documento_tipo='inv_04',
+            documento_id=lote_inventario.id, usuario_id=usuario.id, **datos)
+
+
+def trasladar_lote(*, usuario, lote_id, bodega):
+    """INV-04 traslado: POST /api/v1/inventario/lotes-inventario/{id}/trasladar/ {bodega}. El lote completo cambia de
+    bodega con inventario.trasladar_lote() (salida y entrada en el kardex; recalcula el vencimiento si cambia la
+    condición). Devuelve el lote."""
+    with transaction.atomic():
+        with connection.cursor() as cur:
+            cur.execute('select inventario.trasladar_lote(%s, %s)', [lote_id, bodega.id])
+    return models.LoteInventario.objects.get(pk=lote_id)
 
 
 def inv_05_hacer_conteo_fisico(*, usuario, **datos):

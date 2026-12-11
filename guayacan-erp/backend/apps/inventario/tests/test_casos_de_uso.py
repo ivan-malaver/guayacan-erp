@@ -145,9 +145,72 @@ def test_inv_03_escanear_codigo_pesar_bascula_flujo_principal():
     """INV-03 · Escanear un código y pesar con báscula"""
 
 
-@pytest.mark.skip(reason='INV-04: por construir')
-def test_inv_04_registrar_merma_ajuste_traslado_flujo_principal():
-    """INV-04 · Registrar merma, ajuste o traslado"""
+@pytest.fixture
+def inv_04(inv_01, inv_02):
+    """Un lote de 40 huevos recibido en B01 por el operario. Devuelve (operario, encargado, vendedor, lote)."""
+    _, encargado, vendedor, _ = inv_01
+    operario, _, lote = inv_02
+    return operario, encargado, vendedor, operario.post('/api/v1/inventario/lotes-inventario/', lote, format='json').data
+
+
+def _mover(cliente, lote, **datos):
+    return cliente.post('/api/v1/inventario/movimientos-inventario/', {'lote_inventario': lote['id'], **datos}, format='json')
+
+
+def _lote(cliente, lote):
+    return cliente.get(f"/api/v1/inventario/lotes-inventario/{lote['id']}/").data
+
+
+def test_inv_04_registrar_merma_ajuste_traslado_flujo_principal(inv_04):
+    """INV-04 de punta a punta: el operario registra una merma (rota) y un consumo; la base baja el saldo y el movimiento
+    lleva el costo del lote y quién lo hizo. Luego traslada el lote completo a la nevera: salida y entrada en el kardex,
+    mismo saldo, queda refrigerado y el vencimiento se recalcula con la vida útil refrigerada."""
+    operario, _, _, lote = inv_04
+    r = _mover(operario, lote, tipo='merma', cantidad='5', causa_merma='roto')
+    assert r.status_code == 201, r.data
+    assert (r.data['costo_unitario'], r.data['documento_tipo'], r.data['usuario'] is not None) == ('11918.00', 'inv_04', True)
+    assert _mover(operario, lote, tipo='consumo_interno', cantidad='2').status_code == 201
+    assert float(_lote(operario, lote)['cantidad_disponible']) == 33
+    nevera = _fila("select id from inventario.bodega where codigo = 'NEV-01'")[0]
+    r = operario.post(f"/api/v1/inventario/lotes-inventario/{lote['id']}/trasladar/", {'bodega': nevera}, format='json')
+    assert r.status_code == 200, r.data
+    assert (r.data['bodega'], r.data['condicion_almacenamiento'], r.data['fecha_vencimiento']) == (nevera, 'refrigerado', '2026-12-25')
+    assert float(r.data['cantidad_disponible']) == 33
+    assert _fila("select string_agg(tipo || ':' || cantidad::int, ',' order by id) from inventario.movimiento_inventario "
+                 "where lote_inventario_id = %s and tipo like 'traslado%%'", lote['id'])[0] == 'traslado_salida:33,traslado_entrada:33'
+
+
+def test_inv_04_alternos(inv_04):
+    """3a merma sin causa y merma 'otro' sin observación: 422. 4a más de lo disponible: 422. Una entrada o venta no
+    entra por aquí: 400. Trasladar a la misma bodega: 422."""
+    operario, _, _, lote = inv_04
+    r = _mover(operario, lote, tipo='merma', cantidad='1')
+    assert r.status_code == 422 and 'Toda merma debe indicar su causa' in str(r.data), r.data
+    assert _mover(operario, lote, tipo='merma', cantidad='1', causa_merma='otro').status_code == 422
+    assert _mover(operario, lote, tipo='merma', cantidad='1', causa_merma='otro', observacion='Se cayó la cubeta').status_code == 201
+    r = _mover(operario, lote, tipo='consumo_interno', cantidad='100')
+    assert r.status_code == 422 and 'Inventario insuficiente' in str(r.data), r.data
+    assert _mover(operario, lote, tipo='entrada', cantidad='1').status_code == 400
+    r = operario.post(f"/api/v1/inventario/lotes-inventario/{lote['id']}/trasladar/", {'bodega': lote['bodega']}, format='json')
+    assert r.status_code == 422, r.data
+
+
+def test_inv_04_corregir_con_movimiento_contrario(inv_04):
+    """4b: un movimiento no se edita (PATCH: 422); se corrige con el contrario, que es un ajuste del encargado"""
+    operario, encargado, _, lote = inv_04
+    mov = _mover(operario, lote, tipo='merma', cantidad='3', causa_merma='plaga').data
+    assert operario.patch(f"/api/v1/inventario/movimientos-inventario/{mov['id']}/", {'cantidad': '2'}, format='json').status_code == 422
+    assert _mover(encargado, lote, tipo='ajuste_entrada', cantidad='1').status_code == 201
+    assert float(_lote(operario, lote)['cantidad_disponible']) == 38
+
+
+def test_inv_04_permisos(inv_04):
+    """El operario registra mermas pero no ajustes (inventario.ajustar_inventario); el vendedor ni mueve ni traslada"""
+    operario, _, vendedor, lote = inv_04
+    assert _mover(operario, lote, tipo='ajuste_salida', cantidad='1').status_code == 403
+    assert _mover(vendedor, lote, tipo='merma', cantidad='1', causa_merma='roto').status_code == 403
+    assert vendedor.post(f"/api/v1/inventario/lotes-inventario/{lote['id']}/trasladar/", {'bodega': lote['bodega']},
+                         format='json').status_code == 403
 
 
 @pytest.mark.skip(reason='INV-05: por construir')

@@ -14,7 +14,13 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
-from guayacan.permisos import EscribeConPermiso
+from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from guayacan.permisos import EscribeConPermiso, SoloPersonas, requiere, tiene_permiso
 from guayacan.vistas import VistaModelo
 
 from . import models, serializers, services
@@ -69,11 +75,30 @@ class LoteInventarioViewSet(EscribeConPermiso, VistaModelo):
 
 
 # CRUD de inventario.movimiento_inventario en /api/v1/inventario/movimientos-inventario/
-class MovimientoInventarioViewSet(VistaModelo):
+class MovimientoInventarioViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'inventario.registrar_movimiento'  # INV-04
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.MovimientoInventario.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.MovimientoInventarioSerializer
+
+    def perform_create(self, serializer):
+        # INV-04: un ajuste cambia el saldo sin causa física; solo administrador y encargado
+        if serializer.validated_data['tipo'].startswith('ajuste') and not tiene_permiso(self.request.user.pk, 'inventario.ajustar_inventario'):
+            raise PermissionDenied('Necesita el permiso inventario.ajustar_inventario')
+        serializer.instance = services.inv_04_registrar_merma_ajuste_traslado(usuario=self.request.user, **serializer.validated_data)
+
+
+class TrasladarLote(APIView):
+    """INV-04 · POST /api/v1/inventario/lotes-inventario/{id}/trasladar/ {bodega}: el lote completo cambia de bodega."""
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('inventario.registrar_movimiento')]
+
+    def post(self, request, id):
+        get_object_or_404(models.LoteInventario, pk=id)
+        datos = serializers.TrasladoParametros(data=request.data)
+        datos.is_valid(raise_exception=True)
+        lote = services.trasladar_lote(usuario=request.user, lote_id=id, **datos.validated_data)
+        return Response(serializers.LoteInventarioSerializer(lote).data)
 
 
 # CRUD de inventario.etiqueta en /api/v1/inventario/etiquetas/
