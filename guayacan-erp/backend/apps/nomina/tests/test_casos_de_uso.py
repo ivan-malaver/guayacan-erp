@@ -80,9 +80,37 @@ def test_nom_01_alternos_y_permisos(nom):
                                        'base': 'valor_fijo'}, format='json').status_code == 403
 
 
-@pytest.mark.skip(reason='NOM-02: por construir')
-def test_nom_02_preparar_prenomina_flujo_principal():
-    """NOM-02 · Preparar la prenómina"""
+def _novedades(nom, empleado):
+    return sorted(_fila("select coalesce(array_agg(c.codigo || ':' || n.cantidad::int || ':' || n.valor::bigint order by c.codigo), '{}') "
+                        'from nomina.novedad n join nomina.concepto_nomina c on c.id = n.concepto_id where n.periodo_id = %s and n.empleado_id = %s',
+                        nom['periodo'], empleado)[0])
+
+
+def test_nom_02_preparar_prenomina_flujo_principal(nom):
+    """NOM-02 de punta a punta: el contador prepara la prenómina -> 30 días de salario a cada contrato y auxilio de
+    transporte solo a quien gana hasta 2 SMMLV; el periodo queda en prenómina con quién la preparó. Correrla otra vez no
+    repite nada. 2b: quien entró a mitad de mes gana proporcional (15 días)."""
+    operaria, mayordomo = nom['empleados']
+    tercero = _fila("insert into terceros.tercero (tipo_persona, nombres) values ('natural', 'Nueva NOM') returning id")[0]
+    nueva = _fila("insert into terceros.empleado (tercero_id, cargo, tipo_vinculacion, salario_base, fecha_ingreso) "
+                  "values (%s, 'operario', 'termino_fijo', 1500000, '2026-11-16') returning id", tercero)[0]
+    r = nom['contador'].post(f"/api/v1/nomina/periodos/{nom['periodo']}/prenomina/")
+    assert (r.status_code, r.data['estado'], r.data['preparado_por'] is not None) == (200, 'prenomina', True), r.data
+    aux = int(_fila("select round(nucleo.parametro_valor('auxilio_transporte', '2026-11-30') / 30 * 30, 0)")[0])
+    assert _novedades(nom, operaria) == [f'AUX_TRANSPORTE:30:{aux}', 'SALARIO:30:1500000']
+    assert _novedades(nom, mayordomo) == ['SALARIO:30:4000000']
+    assert 'SALARIO:15:750000' in _novedades(nom, nueva)
+    assert nom['contador'].post(f"/api/v1/nomina/periodos/{nom['periodo']}/prenomina/").data['novedades_nuevas'] == 0
+
+
+def test_nom_02_alternos_y_permisos(nom):
+    """Un periodo anulado no prepara prenómina: 422. Abrir periodos y preparar exigen nomina.preparar (contador,
+    encargado): el vendedor no (403)."""
+    assert nom['vendedor'].post(f"/api/v1/nomina/periodos/{nom['periodo']}/prenomina/").status_code == 403
+    assert nom['vendedor'].post('/api/v1/nomina/periodos-nomina/', {'codigo': 'X', 'tipo': 'mensual', 'desde': '2026-12-01',
+                                'hasta': '2026-12-31'}, format='json').status_code == 403
+    _fila("update nomina.periodo_nomina set estado = 'anulado' where id = %s returning id", nom['periodo'])
+    assert nom['encargado_finca'].post(f"/api/v1/nomina/periodos/{nom['periodo']}/prenomina/").status_code == 422
 
 
 @pytest.mark.skip(reason='NOM-03: por construir')

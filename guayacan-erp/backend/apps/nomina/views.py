@@ -14,10 +14,15 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
-from guayacan.permisos import EscribeConPermiso
+from django.shortcuts import get_object_or_404
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from guayacan.permisos import EscribeConPermiso, SoloPersonas, requiere
 from guayacan.vistas import VistaModelo
 
-from . import models, serializers
+from . import models, serializers, services
 
 
 # CRUD de nomina.concepto_nomina en /api/v1/nomina/conceptos-nomina/
@@ -30,7 +35,8 @@ class ConceptoNominaViewSet(EscribeConPermiso, VistaModelo):
 
 
 # CRUD de nomina.periodo_nomina en /api/v1/nomina/periodos-nomina/
-class PeriodoNominaViewSet(VistaModelo):
+class PeriodoNominaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'nomina.preparar'  # NOM-02: abrir el periodo
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.PeriodoNomina.objects.all()
     # Cómo se convierten y validan los datos
@@ -99,3 +105,12 @@ class ExportacionNominaViewSet(VistaModelo):
     queryset = models.ExportacionNomina.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.ExportacionNominaSerializer
+
+
+class Prenomina(APIView):
+    """NOM-02 · POST /api/v1/nomina/periodos/{id}/prenomina/: reúne salarios, auxilios, jornales y destajo del periodo."""
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('nomina.preparar')]
+
+    def post(self, request, id):
+        periodo, nuevas = services.nom_02_preparar_prenomina(usuario=request.user, periodo=get_object_or_404(models.PeriodoNomina, pk=id))
+        return Response({**serializers.PeriodoNominaSerializer(periodo).data, 'novedades_nuevas': nuevas})

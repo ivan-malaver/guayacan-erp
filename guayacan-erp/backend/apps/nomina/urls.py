@@ -30,7 +30,7 @@ router.register('exportaciones-nomina', views.ExportacionNominaViewSet, basename
 urlpatterns = [
     # --- Acciones de los casos de uso (responden 501 «por construir» hasta que se programen)
     # NOM-02 · Preparar la prenómina: POST /api/v1/nomina/periodos/{id}/prenomina/
-    path('periodos/<int:id>/prenomina/', PorConstruir.as_view(caso_de_uso='NOM-02', metodo='POST'), name='nom-02-periodos-id-prenomina'),
+    path('periodos/<int:id>/prenomina/', views.Prenomina.as_view(), name='nom-02-periodos-id-prenomina'),
     # NOM-04 · Liquidar la nómina: POST /api/v1/nomina/periodos/{id}/liquidar/
     path('periodos/<int:id>/liquidar/', PorConstruir.as_view(caso_de_uso='NOM-04', metodo='POST'), name='nom-04-periodos-id-liquidar'),
     # NOM-05 · Cerrar el periodo de nómina: POST /api/v1/nomina/periodos/{id}/cerrar/

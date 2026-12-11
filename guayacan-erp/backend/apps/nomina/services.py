@@ -15,33 +15,32 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
-# transaction y publicar aún no se usan (las funciones están vacías); «noqa» evita el aviso del revisor
-from django.db import transaction  # noqa: F401
 
-from guayacan.eventos import publicar  # noqa: F401
+from django.db import connection, transaction
+
+from guayacan.eventos import publicar
 
 
-def nom_02_preparar_prenomina(*, usuario, **datos):
+def nom_02_preparar_prenomina(*, usuario, periodo):
     """NOM-02 · Preparar la prenómina
 
     Actores: Contador, Encargado de finca
-    Fase 2
+    Fase 1
     Tablas: nomina.periodo_nomina, nomina.novedad
-    Reglas en la base: nomina.preparar_prenomina(), nomina.validar_novedad()
-    Endpoints: POST /api/v1/nomina/periodos/{id}/prenomina/
-    Requerimientos: RQ-29
+    Reglas en la base: nomina.preparar_prenomina() (salario de los contratos, 2b proporcional, auxilio hasta 2 SMMLV,
+    jornales y destajo de tareas aprobadas, 2a una vez por tarea, jornadas aprobadas), nomina.validar_novedad()
+    Endpoints: POST /api/v1/nomina/periodos/{id}/prenomina/ (CRUD de periodos en /periodos-nomina/)
+    Requerimientos: RF-17
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Se puede correr otra vez: solo agrega lo que falta. Publica nomina.prenomina_preparada para que el encargado la revise
+    (paso 3). Devuelve (periodo, novedades agregadas).
     """
-    # TODO(Nómina): nomina.preparar_prenomina() solo paga jornal y destajo de tareas con empleado_id; una tarea de
-    # cuadrilla aprobada no le paga a nadie. Debe pagarle a cada miembro vigente ese día (personal.cuadrilla_miembro).
-    # TODO(Nómina): aprobar jornadas (POST /api/v1/personal/jornadas/{id}/aprobar/, rotulada PER-06)
-    # Por construir. Pasos sugeridos para NOM-02:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: nomina.preparar_prenomina(), nomina.validar_novedad()
-    # 4. publicar('nomina.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NOM-02: por construir')
+    with transaction.atomic(), connection.cursor() as cur:
+        cur.execute('select nomina.preparar_prenomina(%s)', [periodo.id])
+        nuevas = cur.fetchone()[0]
+        periodo.refresh_from_db()
+        publicar('nomina.prenomina_preparada', 'nomina.periodo_nomina', periodo.id, {'codigo': periodo.codigo, 'novedades': nuevas})
+    return periodo, nuevas
 
 
 def nom_03_registrar_novedades_manuales(*, usuario, **datos):

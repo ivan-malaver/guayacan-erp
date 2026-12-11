@@ -28,7 +28,8 @@ class PeriodoNominaSerializer(ModeloSerializer):
     class Meta:
         model = models.PeriodoNomina  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # el estado y quién lo preparó, cerró y aprobó los ponen sus acciones (NOM-02, 04 y 05)
+        read_only_fields = SOLO_LECTURA + ('estado', 'preparado_por', 'cerrado_por', 'aprobado_por', 'cerrado_en', 'comprobante')
 
 
 # nomina.novedad <-> JSON en /api/v1/nomina/novedades/
