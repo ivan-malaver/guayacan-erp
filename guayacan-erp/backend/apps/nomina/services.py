@@ -21,26 +21,6 @@ from django.db import transaction  # noqa: F401
 from guayacan.eventos import publicar  # noqa: F401
 
 
-def nom_01_configurar_conceptos_tarifas_nomina(*, usuario, **datos):
-    """NOM-01 · Configurar conceptos y tarifas de nómina
-
-    Actores: Contador
-    Fase 2
-    Tablas: nomina.concepto_nomina, nucleo.parametro
-    Reglas en la base: nomina.concepto()
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-29
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para NOM-01:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: nomina.concepto()
-    # 4. publicar('nomina.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NOM-01: por construir')
-
-
 def nom_02_preparar_prenomina(*, usuario, **datos):
     """NOM-02 · Preparar la prenómina
 

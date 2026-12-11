@@ -6,7 +6,7 @@ Conceptos, periodos, novedades, liquidación, prestaciones, PILA, nómina electr
 
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
-| NOM-01 | Configurar conceptos y tarifas de nómina | 2 | Contador | CRUD |
+| NOM-01 | Configurar conceptos y tarifas de nómina | 2 | Contador | CRUD `/api/v1/nomina/conceptos-nomina/` (escribir exige `nomina.configurar`: administrador y contador). Los conceptos que usan la prenómina y la liquidación (SALARIO, AUX_TRANSPORTE, JORNAL, DESTAJO, SALUD_EMP, PENSION_EMP) no cambian de código ni se desactivan, y uno con novedades no cambia de tipo ni de base: 422. Las tarifas van en parámetros con vigencia (NUC-03; 2a los periodos cerrados no cambian). Migración 046 |
 | NOM-02 | Preparar la prenómina | 2 | Contador, Encargado de finca | `POST /api/v1/nomina/periodos/{id}/prenomina/` |
 | NOM-03 | Registrar novedades manuales | 2 | Contador | CRUD |
 | NOM-04 | Liquidar la nómina | 2 | Contador | `POST /api/v1/nomina/periodos/{id}/liquidar/` |
@@ -36,6 +36,7 @@ Conceptos, periodos, novedades, liquidación, prestaciones, PILA, nómina electr
 - `nomina.liquidar()`
 - `nomina.marcar_pagada()`
 - `nomina.preparar_prenomina()`
+- `nomina.proteger_concepto()`
 - `nomina.proteger_detalle_periodo()`
 - `nomina.proteger_periodo()`
 - `nomina.validar_documento_electronico()`

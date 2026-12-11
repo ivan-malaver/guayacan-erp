@@ -14,13 +14,15 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
+from guayacan.permisos import EscribeConPermiso
 from guayacan.vistas import VistaModelo
 
 from . import models, serializers
 
 
 # CRUD de nomina.concepto_nomina en /api/v1/nomina/conceptos-nomina/
-class ConceptoNominaViewSet(VistaModelo):
+class ConceptoNominaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'nomina.configurar'  # NOM-01
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.ConceptoNomina.objects.all()
     # Cómo se convierten y validan los datos

@@ -10017,6 +10017,24 @@ begin
 end $$;
 create trigger tg_asignacion_equipo_proteger before insert or update on personal.asignacion_equipo for each row execute function personal.proteger_asignacion_equipo();
 
+
+-- ============================================================================
+-- 34. Nómina: conceptos base, causación contable, cierre en dos pasos, pagos, PILA y nómina electrónica
+-- ============================================================================
+-- NOM-01: los conceptos que usan las reglas (prenómina y liquidación) no cambian de código ni se apagan; un concepto ya
+-- usado en novedades no cambia de tipo ni de base (se crea otro). Las tarifas van en parámetros con vigencia (NUC-03).
+create or replace function nomina.proteger_concepto() returns trigger language plpgsql as $$
+begin
+  if old.codigo in ('SALARIO', 'AUX_TRANSPORTE', 'JORNAL', 'DESTAJO', 'SALUD_EMP', 'PENSION_EMP') and (new.codigo <> old.codigo or not new.activo) then
+    raise exception 'El concepto % lo usan la prenómina y la liquidación: no cambia de código ni se desactiva', old.codigo;
+  end if;
+  if (new.tipo, new.base) is distinct from (old.tipo, old.base) and exists (select 1 from nomina.novedad where concepto_id = old.id) then
+    raise exception 'El concepto % ya tiene novedades: no cambia de tipo ni de base; cree otro concepto', old.codigo;
+  end if;
+  return new;
+end $$;
+create trigger tg_concepto_nomina_proteger before update on nomina.concepto_nomina for each row execute function nomina.proteger_concepto();
+
 -- ============================================================================
 -- 6. Índice semántico y rol de la aplicación
 -- ============================================================================

@@ -6,11 +6,78 @@ Cada función es la prueba del flujo principal de un caso de uso. Están marcada
 2. Escriba la prueba del flujo principal y agregue una por cada flujo alterno de la especificación.
 3. Corra pytest desde la carpeta backend (necesita la base cargada; ver INSTALAR.md)."""
 import pytest
+from django.contrib.auth import get_user_model
+from django.db import connection
+from rest_framework.test import APIClient
+
+from guayacan.autenticacion import emitir_tokens
 
 
-@pytest.mark.skip(reason='NOM-01: por construir')
-def test_nom_01_configurar_conceptos_tarifas_nomina_flujo_principal():
-    """NOM-01 · Configurar conceptos y tarifas de nómina"""
+def _fila(sql, *params):
+    with connection.cursor() as cur:
+        cur.execute(sql, params)
+        return cur.fetchone()
+
+
+def _api(rol, correo, predio):
+    """Cliente de API de una persona nueva con ese rol en la finca."""
+    usuario = _fila("insert into nucleo.usuario (nombre_completo, correo, contrasena_hash) values ('Prueba NOM', %s, 'x') "
+                    "returning id", correo)[0]
+    _fila("insert into nucleo.usuario_rol (usuario_id, rol_id) select %s, id from nucleo.rol where codigo = %s returning id", usuario, rol)
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {emitir_tokens(get_user_model().objects.get(pk=usuario), predio)['acceso']}")
+    return c
+
+
+@pytest.fixture
+def nom(en_finca):
+    """Personas con la API (administrador, contador, familia, encargado, vendedor), dos trabajadores de contrato que
+    entraron antes del periodo (1.500.000 y 4.000.000) y el periodo de noviembre de 2026 abierto. Devuelve un diccionario."""
+    usuario_id, predio_id = _fila('select u.id, f.predio_id from nucleo.usuario u cross join lateral nucleo.predios_del_usuario(u.id) f '
+                                  'order by 2, 1 limit 1')
+    en_finca(predio=predio_id, usuario=usuario_id)
+    api = {rol: _api(rol, f'{rol}-nom@prueba.local', predio_id)
+           for rol in ('administrador', 'contador', 'familia', 'encargado_finca', 'vendedor')}
+    empleados = []
+    for nombre, salario in (('Operaria NOM', 1500000), ('Mayordomo NOM', 4000000)):
+        tercero = _fila("insert into terceros.tercero (tipo_persona, nombres) values ('natural', %s) returning id", nombre)[0]
+        empleados.append(_fila("insert into terceros.empleado (tercero_id, cargo, tipo_vinculacion, salario_base, fecha_ingreso) "
+                               "values (%s, 'operario', 'termino_indefinido', %s, '2026-01-01') returning id", tercero, salario)[0])
+    r = api['contador'].post('/api/v1/nomina/periodos-nomina/', {'codigo': 'PRB-2026-11', 'tipo': 'mensual', 'desde': '2026-11-01',
+                             'hasta': '2026-11-30'}, format='json')
+    assert r.status_code == 201, r.data
+    return {**api, 'empleados': empleados, 'periodo': r.data['id']}
+
+
+def _concepto(codigo):
+    return _fila('select id from nomina.concepto_nomina where codigo = %s', codigo)[0]
+
+
+def test_nom_01_configurar_conceptos_tarifas_nomina_flujo_principal(nom):
+    """NOM-01: el contador revisa los conceptos iniciales, cambia el nombre de uno y crea uno nuevo (bonificación)."""
+    contador = nom['contador']
+    codigos = {c['codigo'] for c in contador.get('/api/v1/nomina/conceptos-nomina/', {'tamano': 100}).data['results']}
+    assert {'SALARIO', 'AUX_TRANSPORTE', 'JORNAL', 'DESTAJO', 'HED', 'RN', 'SALUD_EMP', 'PENSION_EMP', 'PRESTAMO'} <= codigos
+    r = contador.patch(f"/api/v1/nomina/conceptos-nomina/{_concepto('PRESTAMO')}/", {'nombre': 'Préstamo autorizado'}, format='json')
+    assert r.status_code == 200, r.data
+    r = contador.post('/api/v1/nomina/conceptos-nomina/', {'codigo': 'BONO_PRB', 'nombre': 'Bonificación', 'tipo': 'devengado',
+                      'base': 'valor_fijo'}, format='json')
+    assert r.status_code == 201, r.data
+
+
+def test_nom_01_alternos_y_permisos(nom):
+    """Un concepto que usan las reglas no se desactiva ni cambia de código: 422; uno con novedades no cambia de tipo: 422.
+    Solo administrador y contador escriben conceptos: 403."""
+    contador = nom['contador']
+    url = f"/api/v1/nomina/conceptos-nomina/{_concepto('SALARIO')}/"
+    assert contador.patch(url, {'activo': False}, format='json').status_code == 422
+    assert contador.patch(url, {'codigo': 'SUELDO'}, format='json').status_code == 422
+    prestamo = _concepto('PRESTAMO')
+    _fila("insert into nomina.novedad (periodo_id, empleado_id, concepto_id, valor, origen) values (%s, %s, %s, 50000, 'manual') returning id",
+          nom['periodo'], nom['empleados'][0], prestamo)
+    assert contador.patch(f'/api/v1/nomina/conceptos-nomina/{prestamo}/', {'tipo': 'devengado'}, format='json').status_code == 422
+    assert nom['encargado_finca'].post('/api/v1/nomina/conceptos-nomina/', {'codigo': 'X', 'nombre': 'X', 'tipo': 'devengado',
+                                       'base': 'valor_fijo'}, format='json').status_code == 403
 
 
 @pytest.mark.skip(reason='NOM-02: por construir')
