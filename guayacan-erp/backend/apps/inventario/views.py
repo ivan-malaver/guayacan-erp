@@ -17,7 +17,7 @@ Generado por docs/uml/fuentes/gen_apps.py."""
 from guayacan.permisos import EscribeConPermiso
 from guayacan.vistas import VistaModelo
 
-from . import models, serializers
+from . import models, serializers, services
 
 
 # CRUD de inventario.unidad_medida en /api/v1/inventario/unidades-medida/
@@ -57,11 +57,15 @@ class BodegaViewSet(EscribeConPermiso, VistaModelo):
 
 
 # CRUD de inventario.lote_inventario en /api/v1/inventario/lotes-inventario/
-class LoteInventarioViewSet(VistaModelo):
+class LoteInventarioViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'inventario.recibir_lote'  # INV-02
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.LoteInventario.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.LoteInventarioSerializer
+
+    def perform_create(self, serializer):
+        serializer.instance = services.inv_02_recibir_lote_bodega_etiquetarlo(usuario=self.request.user, **serializer.validated_data)
 
 
 # CRUD de inventario.movimiento_inventario en /api/v1/inventario/movimientos-inventario/
@@ -73,7 +77,8 @@ class MovimientoInventarioViewSet(VistaModelo):
 
 
 # CRUD de inventario.etiqueta en /api/v1/inventario/etiquetas/
-class EtiquetaViewSet(VistaModelo):
+class EtiquetaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'inventario.recibir_lote'  # INV-02: marcar impresa (4a) o anular
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Etiqueta.objects.all()
     # Cómo se convierten y validan los datos

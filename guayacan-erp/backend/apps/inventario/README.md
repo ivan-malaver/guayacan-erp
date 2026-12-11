@@ -7,7 +7,7 @@ Catálogo de productos, bodegas, lotes de inventario y kardex de movimientos.
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
 | INV-01 | Gestionar productos, unidades y bodegas | 1 | Administrador | CRUD `/api/v1/inventario/productos/` y `/bodegas/` (escribir exige `inventario.gestionar_catalogo`: administrador y encargado de finca); `/unidades-medida/` y `/categorias-producto/` son de todas las fincas (escribir exige `inventario.gestionar_catalogo_compartido`: administrador); migración 031. 1a SKU repetido: 409; perecedero sin vida útil al ambiente o bodega con mínima ≥ máxima: 400; 3a refrigerada sin sensor se permite |
-| INV-02 | Recibir un lote en bodega y etiquetarlo | 1 | Operario de campo | CRUD |
+| INV-02 | Recibir un lote en bodega y etiquetarlo | 1 | Operario de campo | `POST /api/v1/inventario/lotes-inventario/` y `PATCH /etiquetas/{id}/ {impresa_en}` (escribir exige `inventario.recibir_lote`: administrador, encargado de finca y operario de granja); migración 032. La base estima vencimiento y límite de venta, crea la entrada del kardex, la huella y la etiqueta QR pendiente de imprimir (4a), que vuelve en `etiqueta`; sin `codigo_lote` lo arma (SKU-AAAAMMDD-n); 2a la condición sale de la bodega (refrigerada: vida útil refrigerada). Código ya usado en la finca, aun de otro producto: 409; vencimiento manual sin fecha: 422 |
 | INV-03 | Escanear un código y pesar con báscula | 1 | Operario de campo, Vendedor | CRUD |
 | INV-04 | Registrar merma, ajuste o traslado | 1 | Operario de campo, Encargado de finca | CRUD |
 | INV-05 | Hacer un conteo físico | 1 | Operario de campo, Encargado de finca | CRUD |
@@ -39,8 +39,10 @@ Catálogo de productos, bodegas, lotes de inventario y kardex de movimientos.
 - `inventario.aplicar_movimiento()`
 - `inventario.entrada_inicial()`
 - `inventario.estimar_vencimiento()`
+- `inventario.etiquetar_lote()`
 - `inventario.evaluar_excursion()`
 - `inventario.marcar_vencidos()`
+- `inventario.preparar_lote()`
 - `inventario.proteger_cantidades()`
 - `inventario.v_alertas_vencimiento`
 - `peso no estable no vende`

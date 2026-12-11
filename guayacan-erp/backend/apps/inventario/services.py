@@ -15,10 +15,12 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
-# transaction y publicar aún no se usan (las funciones están vacías); «noqa» evita el aviso del revisor
-from django.db import transaction  # noqa: F401
+# publicar aún no se usa (las funciones están vacías); «noqa» evita el aviso del revisor
+from django.db import transaction
 
 from guayacan.eventos import publicar  # noqa: F401
+
+from . import models
 
 
 def inv_02_recibir_lote_bodega_etiquetarlo(*, usuario, **datos):
@@ -27,18 +29,18 @@ def inv_02_recibir_lote_bodega_etiquetarlo(*, usuario, **datos):
     Actores: Operario de campo
     Fase 1
     Tablas: inventario.lote_inventario, inventario.etiqueta, inventario.movimiento_inventario
-    Reglas en la base: inventario.estimar_vencimiento(), inventario.entrada_inicial()
-    Endpoints: CRUD de sus tablas
+    Reglas en la base: inventario.preparar_lote() (condición de la bodega, código SKU-AAAAMMDD-n si no viene),
+    inventario.estimar_vencimiento(), inventario.entrada_inicial() (kardex), inventario.huella_lote_creado(),
+    inventario.etiquetar_lote() (etiqueta QR pendiente de imprimir); migración 032
+    Endpoints: POST /api/v1/inventario/lotes-inventario/; PATCH /api/v1/inventario/etiquetas/{id}/ {impresa_en}
     Requerimientos: RF-06, RQ-27
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    La base hace todo al insertar; se relee el lote para devolver lo que ella llenó (código, vencimiento, saldo).
     """
-    # Por construir. Pasos sugeridos para INV-02:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: inventario.estimar_vencimiento(), inventario.entrada_inicial()
-    # 4. publicar('inventario.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('INV-02: por construir')
+    with transaction.atomic():
+        lote = models.LoteInventario.objects.create(**datos)
+    lote.refresh_from_db()
+    return lote
 
 
 def inv_03_escanear_codigo_pesar_bascula(*, usuario, **datos):

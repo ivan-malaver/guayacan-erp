@@ -94,6 +94,30 @@ end $$;
 create trigger tg_lote_vencimiento before insert or update of fecha_produccion, condicion_almacenamiento, origen_vencimiento, fecha_vencimiento
   on inventario.lote_inventario for each row execute function inventario.estimar_vencimiento();
 
+-- INV-02: el lote toma la condición de su bodega (2a) y, si no trae código, la base lo arma (SKU-AAAAMMDD-n).
+-- Corre antes de tg_lote_vencimiento (orden alfabético) para que el vencimiento use la vida útil correcta.
+create or replace function inventario.preparar_lote() returns trigger language plpgsql as $$
+begin
+  new.condicion_almacenamiento := case when (select refrigerada from inventario.bodega where id = new.bodega_id) then 'refrigerado' else 'ambiente' end;
+  if coalesce(new.codigo_lote, '') = '' then
+    -- shortcut: dos recepciones simultáneas del mismo producto y día pueden tomar el mismo n (la segunda da 409); usar una secuencia si pasa
+    select left(p.sku, 17) || '-' || to_char(new.fecha_produccion, 'YYYYMMDD') || '-' || (count(l.id) + 1) into new.codigo_lote
+    from inventario.producto p left join inventario.lote_inventario l on l.producto_id = p.id and l.fecha_produccion = new.fecha_produccion
+    where p.id = new.producto_id group by p.sku;
+  end if;
+  return new;
+end $$;
+create trigger tg_lote_preparar before insert on inventario.lote_inventario for each row execute function inventario.preparar_lote();
+
+-- INV-02 4a: la etiqueta QR nace con el lote, pendiente de imprimir (impresa_en vacío). Su código es el del lote, así
+-- que un código de lote no se repite en la finca aunque sea de otro producto (el escáner debe dar con un solo lote).
+create or replace function inventario.etiquetar_lote() returns trigger language plpgsql as $$
+begin
+  insert into inventario.etiqueta (predio_id, lote_inventario_id, codigo, simbologia) values (new.predio_id, new.id, new.codigo_lote, 'qr');
+  return null;
+end $$;
+create trigger tg_lote_etiqueta after insert on inventario.lote_inventario for each row execute function inventario.etiquetar_lote();
+
 -- 2.2 Las cantidades del lote solo las cambia el kardex
 create or replace function inventario.proteger_cantidades() returns trigger language plpgsql as $$
 begin

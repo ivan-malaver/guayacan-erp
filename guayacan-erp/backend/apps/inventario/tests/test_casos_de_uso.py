@@ -77,9 +77,67 @@ def test_inv_01_alternos_y_permisos(inv_01):
     assert admin.post('/api/v1/inventario/categorias-producto/', {'nombre': 'Prueba'}, format='json').status_code == 201
 
 
-@pytest.mark.skip(reason='INV-02: por construir')
-def test_inv_02_recibir_lote_bodega_etiquetarlo_flujo_principal():
-    """INV-02 · Recibir un lote en bodega y etiquetarlo"""
+@pytest.fixture
+def inv_02(inv_01):
+    """Operario y vendedor con la API, y el lote de huevo (21 días al ambiente, 35 refrigerado, 5 de margen) por recibir
+    en la bodega B01. Devuelve (operario, vendedor, lote)."""
+    _, _, vendedor, _ = inv_01
+    predio = _fila('select nucleo.predio_actual()')[0]
+    producto, bodega = _fila("select (select id from inventario.producto where sku = 'HUE-AA-30'), (select id from inventario.bodega where codigo = 'B01')")
+    lote = {'producto': producto, 'bodega': bodega, 'origen': 'produccion', 'fecha_produccion': '2026-11-20',
+            'cantidad_inicial': '40', 'costo_unitario': '11918'}
+    return _api('operario_granja', 'operario-inv02@prueba.local', predio), vendedor, lote
+
+
+def test_inv_02_recibir_lote_bodega_etiquetarlo_flujo_principal(inv_02):
+    """INV-02 de punta a punta: el operario recibe el lote sin código -> la base arma HUE-AA-30-20261120-n, estima el
+    vencimiento (21 días, límite de venta 5 antes), crea la entrada del kardex, la huella y la etiqueta QR pendiente;
+    la PWA la imprime y la marca impresa. Un segundo lote del mismo día toma el siguiente número."""
+    operario, _, lote = inv_02
+    r = operario.post('/api/v1/inventario/lotes-inventario/', lote, format='json')
+    assert r.status_code == 201, r.data
+    d = r.data
+    assert d['codigo_lote'].startswith('HUE-AA-30-20261120-') and d['condicion_almacenamiento'] == 'ambiente'
+    assert (d['fecha_vencimiento'], d['fecha_limite_venta']) == ('2026-12-11', '2026-12-06')
+    assert float(d['cantidad_disponible']) == 40
+    assert d['etiqueta']['codigo'] == d['codigo_lote'] and d['etiqueta']['impresa_en'] is None
+    assert _fila("select count(*) from inventario.movimiento_inventario where lote_inventario_id = %s and tipo = 'entrada'", d['id'])[0] == 1
+    assert _fila("select count(*) from comercial.huella_trazabilidad where lote_inventario_id = %s and hecho = 'lote_creado'", d['id'])[0] == 1
+    r = operario.patch(f"/api/v1/inventario/etiquetas/{d['etiqueta']['id']}/", {'impresa_en': '2026-11-20T08:00:00-05:00'}, format='json')
+    assert r.status_code == 200, r.data
+    otro = operario.post('/api/v1/inventario/lotes-inventario/', lote, format='json').data['codigo_lote']
+    assert int(otro.rsplit('-', 1)[1]) == int(d['codigo_lote'].rsplit('-', 1)[1]) + 1
+
+
+def test_inv_02_bodega_refrigerada(inv_02):
+    """2a: en la nevera el lote queda refrigerado aunque pidan 'ambiente' y usa la vida útil refrigerada (35 días)"""
+    operario, _, lote = inv_02
+    nevera = _fila("select id from inventario.bodega where codigo = 'NEV-01'")[0]
+    r = operario.post('/api/v1/inventario/lotes-inventario/', {**lote, 'bodega': nevera, 'condicion_almacenamiento': 'ambiente'}, format='json')
+    assert r.status_code == 201, r.data
+    assert (r.data['condicion_almacenamiento'], r.data['fecha_vencimiento']) == ('refrigerado', '2026-12-25')
+
+
+def test_inv_02_codigo_repetido_y_vencimiento_manual(inv_02):
+    """Un código de lote ya usado en la finca (aun de otro producto: su etiqueta lo identifica) da 409; vencimiento
+    manual sin fecha lo rechaza la base: 422"""
+    operario, _, lote = inv_02
+    assert operario.post('/api/v1/inventario/lotes-inventario/', {**lote, 'codigo_lote': 'PRB-L1'}, format='json').status_code == 201
+    otro_producto = _fila("select id from inventario.producto where sku = 'COR-PIE'")[0]
+    r = operario.post('/api/v1/inventario/lotes-inventario/', {**lote, 'producto': otro_producto, 'codigo_lote': 'PRB-L1'}, format='json')
+    assert r.status_code == 409, r.data
+    r = operario.post('/api/v1/inventario/lotes-inventario/', {**lote, 'origen_vencimiento': 'manual'}, format='json')
+    assert r.status_code == 422, r.data
+
+
+def test_inv_02_recibe_quien_tiene_el_permiso(inv_02):
+    """inventario.recibir_lote (administrador, encargado, operario): el vendedor no recibe lotes ni marca etiquetas"""
+    operario, vendedor, lote = inv_02
+    assert vendedor.post('/api/v1/inventario/lotes-inventario/', lote, format='json').status_code == 403
+    etiqueta = operario.post('/api/v1/inventario/lotes-inventario/', lote, format='json').data['etiqueta']['id']
+    assert vendedor.patch(f'/api/v1/inventario/etiquetas/{etiqueta}/', {'impresa_en': '2026-11-20T08:00:00-05:00'},
+                          format='json').status_code == 403
+    assert vendedor.get('/api/v1/inventario/lotes-inventario/').status_code == 200
 
 
 @pytest.mark.skip(reason='INV-03: por construir')

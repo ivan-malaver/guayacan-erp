@@ -66,10 +66,20 @@ class BodegaSerializer(ModeloSerializer):
 
 # inventario.lote_inventario <-> JSON en /api/v1/inventario/lotes-inventario/
 class LoteInventarioSerializer(ModeloSerializer):
+    # INV-02: sin código, la base lo arma (SKU-AAAAMMDD-n)
+    codigo_lote = serializers.CharField(max_length=30, required=False)
+    # INV-02 paso 4: la etiqueta que imprime la PWA (luego PATCH etiquetas/{id}/ con impresa_en)
+    etiqueta = serializers.SerializerMethodField()
+
     class Meta:
         model = models.LoteInventario  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # la condición sale de la bodega (2a) y las cantidades solo las cambia el kardex
+        read_only_fields = SOLO_LECTURA + ('condicion_almacenamiento', 'cantidad_disponible', 'cantidad_reservada', 'estado')
+
+    def get_etiqueta(self, lote):
+        # shortcut: una consulta por lote al listar; pasar a prefetch si la lista de lotes se vuelve lenta
+        return models.Etiqueta.objects.filter(lote_inventario=lote, anulada=False).values('id', 'codigo', 'impresa_en').first()
 
 
 # inventario.movimiento_inventario <-> JSON en /api/v1/inventario/movimientos-inventario/
