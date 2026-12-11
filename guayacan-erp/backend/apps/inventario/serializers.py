@@ -198,3 +198,8 @@ class DecisionBloqueo(serializers.Serializer):
     """INV-07 paso 3: {decision, observacion} sobre un lote bloqueado."""
     decision = serializers.ChoiceField(['liberado', 'descartado'])
     observacion = serializers.CharField()
+
+
+class AlertasParametros(serializers.Serializer):
+    """INV-06: ?semaforo= para filtrar las alertas de vencimiento."""
+    semaforo = serializers.ChoiceField(['verde', 'amarillo', 'rojo'], required=False)

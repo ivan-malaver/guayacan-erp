@@ -210,3 +210,13 @@ class DecidirBloqueo(APIView):
         datos.is_valid(raise_exception=True)
         bloqueo = services.inv_07_vigilar_cadena_frio_decidir_sobre(usuario=request.user, bloqueo=bloqueo, **datos.validated_data)
         return Response(serializers.BloqueoLoteSerializer(bloqueo).data)
+
+
+class AlertasVencimiento(APIView):
+    """INV-06 · GET /api/v1/inventario/alertas-vencimiento/?semaforo=: semáforo y precio de liquidación de los perecederos."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        datos = serializers.AlertasParametros(data=request.query_params)
+        datos.is_valid(raise_exception=True)
+        return Response(services.inv_06_vigilar_vencimientos_liquidar(usuario=request.user, **datos.validated_data))

@@ -19,6 +19,7 @@ Especificación completa: documento técnico (pestaña de casos de uso) y docs/c
 from django.db import connection, transaction
 from django.utils import timezone
 
+from guayacan.db import consultar
 from guayacan.eventos import publicar
 
 from . import models
@@ -153,24 +154,22 @@ def ajustar_conteo(*, conteo):
     return conteo
 
 
-def inv_06_vigilar_vencimientos_liquidar(*, usuario, **datos):
+def inv_06_vigilar_vencimientos_liquidar(*, usuario, semaforo=None):
     """INV-06 · Vigilar vencimientos y liquidar
 
     Actores: Tareas programadas, Vendedor; secundarios: Asesor virtual (IA)
     Fase 1
     Tablas: inventario.lote_inventario
-    Reglas en la base: inventario.marcar_vencidos(), inventario.v_alertas_vencimiento
-    Endpoints: GET /api/v1/inventario/alertas-vencimiento/
+    Reglas en la base: inventario.marcar_vencidos() (paso 1, tarea diaria 'marcar-vencidos' en config/celery.py),
+    inventario.v_alertas_vencimiento (paso 2 semáforo, paso 3 precio de liquidación con descuento_por_vencer_pct),
+    inventario.puede_venderse() (2a: el catálogo ya no ofrece lo rojo)
+    Endpoints: GET /api/v1/inventario/alertas-vencimiento/?semaforo=verde|amarillo|rojo
     Requerimientos: RQ-27
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Devuelve las alertas de la finca de la sesión (la vista es security_invoker), lo más urgente primero.
     """
-    # Por construir. Pasos sugeridos para INV-06:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: inventario.marcar_vencidos(), inventario.v_alertas_vencimiento
-    # 4. publicar('inventario.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('INV-06: por construir')
+    return consultar('select * from inventario.v_alertas_vencimiento where %s::text is null or semaforo = %s '
+                     'order by fecha_limite_venta, codigo_lote', [semaforo, semaforo])
 
 
 def inv_07_vigilar_cadena_frio_decidir_sobre(*, usuario, bloqueo, decision, observacion):

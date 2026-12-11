@@ -39,7 +39,7 @@ urlpatterns = [
     path('conteos/<int:id>/cerrar/', views.CerrarConteo.as_view(), name='inv-05-conteos-id-cerrar'),
     path('conteos/<int:id>/ajustar/', views.AjustarConteo.as_view(), name='inv-05-conteos-id-ajustar'),
     # INV-06 · Vigilar vencimientos y liquidar: GET /api/v1/inventario/alertas-vencimiento/
-    path('alertas-vencimiento/', PorConstruir.as_view(caso_de_uso='INV-06', metodo='GET'), name='inv-06-alertas-vencimiento'),
+    path('alertas-vencimiento/', views.AlertasVencimiento.as_view(), name='inv-06-alertas-vencimiento'),
     # INV-07 · Vigilar la cadena de frío y decidir sobre un lote bloqueado: POST /api/v1/inventario/bloqueos-lote/{id}/decidir/
     path('bloqueos-lote/<int:id>/decidir/', views.DecidirBloqueo.as_view(), name='inv-07-bloqueos-lote-id-decidir'),
     # --- Rutas anidadas: los hijos de un registro; el padre llega en la ruta y se fija al crear

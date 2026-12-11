@@ -332,9 +332,27 @@ def test_inv_05_permisos(inv_05):
     assert encargado.post(f'/api/v1/inventario/conteos/{conteo}/ajustar/').status_code == 200
 
 
-@pytest.mark.skip(reason='INV-06: por construir')
-def test_inv_06_vigilar_vencimientos_liquidar_flujo_principal():
-    """INV-06 · Vigilar vencimientos y liquidar"""
+def test_inv_06_vigilar_vencimientos_liquidar_flujo_principal(inv_02):
+    """INV-06 de punta a punta (huevo: 21 días de vida, 5 de margen, alerta a 4 días; precio público $19.500 y 15 % de
+    descuento): producido hoy es verde; hace 14 días es amarillo con precio de liquidación $16.575; hace 18 días ya pasó
+    su límite de venta: rojo, sin precio y el catálogo no lo ofrece. La tarea de la noche marca vencido el de hace 25
+    días y sale de las alertas."""
+    operario, vendedor, lote = inv_02
+    hace = lambda dias: _fila('select current_date - %s', dias)[0].isoformat()  # noqa: E731
+    ids = {dias: operario.post('/api/v1/inventario/lotes-inventario/', {**lote, 'fecha_produccion': hace(dias)}, format='json').data['id']
+           for dias in (0, 14, 18, 25)}
+    r = vendedor.get('/api/v1/inventario/alertas-vencimiento/')
+    assert r.status_code == 200, r.data
+    alertas = {a['lote_inventario_id']: a for a in r.data if a['lote_inventario_id'] in ids.values()}
+    assert (alertas[ids[0]]['semaforo'], alertas[ids[0]]['precio_liquidacion']) == ('verde', None)
+    assert (alertas[ids[14]]['semaforo'], alertas[ids[14]]['precio_liquidacion']) == ('amarillo', 16575)
+    assert (alertas[ids[18]]['semaforo'], alertas[ids[18]]['precio_liquidacion']) == ('rojo', None)
+    assert _fila('select inventario.puede_venderse(l) from inventario.lote_inventario l where id = %s', ids[18])[0] is False
+    assert _fila('select inventario.marcar_vencidos()')[0] >= 1
+    assert _lote(vendedor, {'id': ids[25]})['estado'] == 'vencido'
+    rojos = vendedor.get('/api/v1/inventario/alertas-vencimiento/', {'semaforo': 'rojo'}).data
+    assert ids[18] in [a['lote_inventario_id'] for a in rojos] and ids[25] not in [a['lote_inventario_id'] for a in rojos]
+    assert vendedor.get('/api/v1/inventario/alertas-vencimiento/', {'semaforo': 'azul'}).status_code == 400
 
 
 @pytest.fixture
