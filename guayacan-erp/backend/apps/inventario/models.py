@@ -391,8 +391,9 @@ class ConteoDetalle(models.Model):
     # Columnas propias de la tabla (db_comment explica cada una; también está en el diccionario de datos)
     conteo_fisico = models.ForeignKey('inventario.ConteoFisico', models.DO_NOTHING, db_column='conteo_fisico_id', related_name='+', db_constraint=False, db_comment='Conteo')
     lote_inventario = models.ForeignKey('inventario.LoteInventario', models.DO_NOTHING, db_column='lote_inventario_id', related_name='+', db_constraint=False, db_comment='Lote contado')
-    cantidad_sistema = models.DecimalField(max_digits=12, decimal_places=2, db_comment='Lo que decía el sistema al contar')
-    cantidad_contada = models.DecimalField(max_digits=12, decimal_places=2, db_comment='Lo encontrado')
+    cantidad_sistema = models.DecimalField(max_digits=12, decimal_places=2, db_comment='Lo que decía el sistema al abrir el conteo (la pone la base)')
+    cantidad_contada = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True, db_comment='Lo encontrado; vacío mientras el lote no se ha contado')
+    hallazgo = models.BooleanField(db_default=False, db_comment='Lote encontrado que el sistema no tenía en esta bodega: se revisa su origen y no se ajusta solo')
     movimiento_ajuste = models.ForeignKey('inventario.MovimientoInventario', models.DO_NOTHING, db_column='movimiento_ajuste_id', related_name='+', db_constraint=False, null=True, blank=True, db_comment='Ajuste generado por la diferencia')
     # Captura sin conexión: el celular genera id_cliente (UUIDv7); si el mismo registro llega dos veces,
     # la base lo detecta por este campo único y no lo duplica (ver guayacan/sincronizacion.py)

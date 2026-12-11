@@ -831,8 +831,9 @@ Resultado del conteo por lote.
 | --- | --- | --- | --- | --- |
 | `conteo_fisico_id` | bigint | no | `inventario.conteo_fisico` | Conteo |
 | `lote_inventario_id` | bigint | no | `inventario.lote_inventario` | Lote contado |
-| `cantidad_sistema` | numeric(12,2) | no |  | Lo que decía el sistema al contar |
-| `cantidad_contada` | numeric(12,2) | no |  | Lo encontrado |
+| `cantidad_sistema` | numeric(12,2) | no |  | Lo que decía el sistema al abrir el conteo (la pone la base) |
+| `cantidad_contada` | numeric(12,2) | sí |  | Lo encontrado; vacío mientras el lote no se ha contado |
+| `hallazgo` | boolean | no |  | Lote encontrado que el sistema no tenía en esta bodega: se revisa su origen y no se ajusta solo |
 | `movimiento_ajuste_id` | bigint | sí | `inventario.movimiento_inventario` | Ajuste generado por la diferencia |
 
 ### `inventario.vehiculo` · Fase 2 · por finca · auditada

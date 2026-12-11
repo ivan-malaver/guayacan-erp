@@ -142,10 +142,22 @@ class PesajeSerializer(ModeloSerializer):
 
 # inventario.conteo_fisico <-> JSON en /api/v1/inventario/conteos/
 class ConteoFisicoSerializer(ModeloSerializer):
+    # INV-05 paso 3: diferencias por lote (cantidad contada - sistema), las que tienen diferencia o son hallazgo
+    diferencias = serializers.SerializerMethodField()
+
     class Meta:
         model = models.ConteoFisico  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # el estado cambia con cerrar/ajustar; responsable y fecha los pone el servicio (INV-05)
+        read_only_fields = SOLO_LECTURA + ('estado', 'responsable', 'fecha')
+
+    def get_diferencias(self, conteo):
+        if conteo.estado == 'en_curso':
+            return None
+        return [{'lote_inventario': d.lote_inventario_id, 'cantidad_sistema': d.cantidad_sistema, 'cantidad_contada': d.cantidad_contada,
+                 'diferencia': d.cantidad_contada - d.cantidad_sistema, 'hallazgo': d.hallazgo, 'movimiento_ajuste': d.movimiento_ajuste_id}
+                for d in models.ConteoDetalle.objects.filter(conteo_fisico=conteo).order_by('id')
+                if d.hallazgo or d.cantidad_contada != d.cantidad_sistema]
 
 
 # inventario.conteo_detalle <-> JSON en /api/v1/inventario/conteos/{id}/detalles/
@@ -153,7 +165,8 @@ class ConteoDetalleSerializer(ModeloSerializer):
     class Meta:
         model = models.ConteoDetalle  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # la base pone lo del sistema y el hallazgo; el ajuste lo enlaza ajustar_conteo() (INV-05)
+        read_only_fields = SOLO_LECTURA + ('conteo_fisico', 'cantidad_sistema', 'hallazgo', 'movimiento_ajuste')
 
 
 # inventario.vehiculo <-> JSON en /api/v1/inventario/vehiculos/

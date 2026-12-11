@@ -992,8 +992,9 @@ inventario,conteo_detalle,Fase 1,id,bigint,no,identidad,llave primaria,,Identifi
 inventario,conteo_detalle,Fase 1,predio_id,bigint,no,predio de la sesión,RLS,nucleo.predio,Finca a la que pertenece el registro; lo pone la base según la sesión y la seguridad por filas impide ver otras fincas
 inventario,conteo_detalle,Fase 1,conteo_fisico_id,bigint,no,,,inventario.conteo_fisico,Conteo
 inventario,conteo_detalle,Fase 1,lote_inventario_id,bigint,no,,,inventario.lote_inventario,Lote contado
-inventario,conteo_detalle,Fase 1,cantidad_sistema,"numeric(12,2)",no,,,,Lo que decía el sistema al contar
-inventario,conteo_detalle,Fase 1,cantidad_contada,"numeric(12,2)",no,,,,Lo encontrado
+inventario,conteo_detalle,Fase 1,cantidad_sistema,"numeric(12,2)",no,,,,Lo que decía el sistema al abrir el conteo (la pone la base)
+inventario,conteo_detalle,Fase 1,cantidad_contada,"numeric(12,2)",sí,,,,Lo encontrado; vacío mientras el lote no se ha contado
+inventario,conteo_detalle,Fase 1,hallazgo,boolean,no,false,,,Lote encontrado que el sistema no tenía en esta bodega: se revisa su origen y no se ajusta solo
 inventario,conteo_detalle,Fase 1,movimiento_ajuste_id,bigint,sí,,,inventario.movimiento_inventario,Ajuste generado por la diferencia
 inventario,conteo_detalle,Fase 1,id_cliente,uuid,sí,,único,,"Identificador UUIDv7 que genera el celular al capturar sin conexión; si llega dos veces, la segunda se ignora (sincronización idempotente)"
 inventario,conteo_detalle,Fase 1,capturado_en,timestamptz,sí,,,,Momento en que se registró en el celular (puede ser horas antes de llegar al servidor)

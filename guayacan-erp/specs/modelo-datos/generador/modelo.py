@@ -871,8 +871,9 @@ tabla('inventario', 'conteo_fisico', 1, 'Inventario físico de una bodega: se es
 tabla('inventario', 'conteo_detalle', 1, 'Resultado del conteo por lote.', [
     ('conteo_fisico_id', 'fk:inventario.conteo_fisico', 'not null', 'Conteo'),
     ('lote_inventario_id', 'fk:inventario.lote_inventario', 'not null', 'Lote contado'),
-    ('cantidad_sistema', 'numeric(12,2)', 'not null', 'Lo que decía el sistema al contar'),
-    ('cantidad_contada', 'numeric(12,2)', 'not null', 'Lo encontrado'),
+    ('cantidad_sistema', 'numeric(12,2)', 'not null', 'Lo que decía el sistema al abrir el conteo (la pone la base)'),
+    ('cantidad_contada', 'numeric(12,2)', '', 'Lo encontrado; vacío mientras el lote no se ha contado'),
+    ('hallazgo', 'boolean', 'not null default false', 'Lote encontrado que el sistema no tenía en esta bodega: se revisa su origen y no se ajusta solo'),
     ('movimiento_ajuste_id', 'fk:inventario.movimiento_inventario', '', 'Ajuste generado por la diferencia'),
 ], ['unique (conteo_fisico_id, lote_inventario_id)'])
 tabla('comercial', 'reserva_lote', 1, 'Qué lotes se reservaron para cada línea de pedido, escogidos en orden FEFO; una línea puede tomar de varios lotes.', [

@@ -35,6 +35,9 @@ urlpatterns = [
     # --- Acciones de los casos de uso (responden 501 «por construir» hasta que se programen)
     # INV-04 · Trasladar el lote completo a otra bodega: POST /api/v1/inventario/lotes-inventario/{id}/trasladar/
     path('lotes-inventario/<int:id>/trasladar/', views.TrasladarLote.as_view(), name='inv-04-lotes-inventario-id-trasladar'),
+    # INV-05 · Cerrar un conteo y aprobar sus ajustes: POST /api/v1/inventario/conteos/{id}/cerrar/ y /ajustar/
+    path('conteos/<int:id>/cerrar/', views.CerrarConteo.as_view(), name='inv-05-conteos-id-cerrar'),
+    path('conteos/<int:id>/ajustar/', views.AjustarConteo.as_view(), name='inv-05-conteos-id-ajustar'),
     # INV-06 · Vigilar vencimientos y liquidar: GET /api/v1/inventario/alertas-vencimiento/
     path('alertas-vencimiento/', PorConstruir.as_view(caso_de_uso='INV-06', metodo='GET'), name='inv-06-alertas-vencimiento'),
     # INV-07 · Vigilar la cadena de frío y decidir sobre un lote bloqueado: POST /api/v1/inventario/bloqueos-lote/{id}/decidir/

@@ -15,10 +15,11 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
-# publicar aún no se usa (las funciones están vacías); «noqa» evita el aviso del revisor
-from django.db import connection, transaction
 
-from guayacan.eventos import publicar  # noqa: F401
+from django.db import connection, transaction
+from django.utils import timezone
+
+from guayacan.eventos import publicar
 
 from . import models
 
@@ -106,18 +107,50 @@ def inv_05_hacer_conteo_fisico(*, usuario, **datos):
     Actores: Operario de campo, Encargado de finca
     Fase 1
     Tablas: inventario.conteo_fisico, inventario.conteo_detalle
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: CRUD de sus tablas
+    Reglas en la base: inventario.congelar_conteo() (paso 1: al abrir congela lo que dice el sistema de cada lote; un
+    conteo abierto por bodega), inventario.preparar_detalle_conteo() (2a hallazgo; solo se cuenta en curso),
+    inventario.proteger_conteo(), inventario.cerrar_conteo() (todo contado), inventario.ajustar_conteo(); migración 036
+    Endpoints: POST /api/v1/inventario/conteos/ {bodega}; POST /conteos/{id}/detalles/ {lote_inventario, cantidad_contada};
+    POST /conteos/{id}/cerrar/; POST /conteos/{id}/ajustar/
     Requerimientos: RQ-27
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Paso 1: abre el conteo de la bodega con el usuario como responsable y la fecha de hoy. Devuelve el conteo.
     """
-    # Por construir. Pasos sugeridos para INV-05:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('inventario.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('INV-05: por construir')
+    with transaction.atomic():
+        conteo = models.ConteoFisico.objects.create(responsable_id=usuario.id, fecha=timezone.localdate(), **datos)
+    conteo.refresh_from_db()
+    return conteo
+
+
+def contar_lote(*, conteo_id, lote_inventario, cantidad_contada, **datos):
+    """INV-05 paso 2: registra lo contado de un lote. Si el lote ya está en el conteo (congelado al abrir) actualiza su
+    cantidad; si no, la base lo agrega (hallazgo si es de otra bodega). Devuelve el detalle."""
+    with transaction.atomic():
+        detalle, _ = models.ConteoDetalle.objects.update_or_create(
+            conteo_fisico_id=conteo_id, lote_inventario=lote_inventario, defaults={'cantidad_contada': cantidad_contada, **datos})
+    detalle.refresh_from_db()
+    return detalle
+
+
+def cerrar_conteo(*, conteo):
+    """INV-05 paso 3: cierra el conteo (la base exige todo contado). Devuelve el conteo con sus diferencias."""
+    with transaction.atomic():
+        with connection.cursor() as cur:
+            cur.execute('select inventario.cerrar_conteo(%s)', [conteo.id])
+    conteo.refresh_from_db()
+    return conteo
+
+
+def ajustar_conteo(*, conteo):
+    """INV-05 paso 4: el encargado aprueba; la base crea un ajuste por diferencia (los hallazgos no) y deja el conteo
+    ajustado. Publica inventario.conteo_ajustado para finanzas. Devuelve el conteo."""
+    with transaction.atomic():
+        with connection.cursor() as cur:
+            cur.execute('select inventario.ajustar_conteo(%s)', [conteo.id])
+            ajustes = cur.fetchone()[0]
+        publicar('inventario.conteo_ajustado', 'inventario.conteo_fisico', conteo.id, {'bodega_id': conteo.bodega_id, 'ajustes': ajustes})
+    conteo.refresh_from_db()
+    return conteo
 
 
 def inv_06_vigilar_vencimientos_liquidar(*, usuario, **datos):

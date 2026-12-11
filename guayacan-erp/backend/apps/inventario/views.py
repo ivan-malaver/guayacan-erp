@@ -133,19 +133,46 @@ class PesajeViewSet(VistaModelo):
 
 
 # CRUD de inventario.conteo_fisico en /api/v1/inventario/conteos/
-class ConteoFisicoViewSet(VistaModelo):
+class ConteoFisicoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'inventario.registrar_movimiento'  # INV-05: abrir y contar
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.ConteoFisico.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.ConteoFisicoSerializer
 
+    def perform_create(self, serializer):
+        serializer.instance = services.inv_05_hacer_conteo_fisico(usuario=self.request.user, **serializer.validated_data)
+
+
+class CerrarConteo(APIView):
+    """INV-05 · POST /api/v1/inventario/conteos/{id}/cerrar/: cierra el conteo y devuelve las diferencias."""
+    permission_classes = [IsAuthenticated, requiere('inventario.registrar_movimiento')]
+
+    def post(self, request, id):
+        conteo = services.cerrar_conteo(conteo=get_object_or_404(models.ConteoFisico, pk=id))
+        return Response(serializers.ConteoFisicoSerializer(conteo).data)
+
+
+class AjustarConteo(APIView):
+    """INV-05 · POST /api/v1/inventario/conteos/{id}/ajustar/: el encargado aprueba los ajustes de un conteo cerrado."""
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('inventario.ajustar_inventario')]
+
+    def post(self, request, id):
+        conteo = services.ajustar_conteo(conteo=get_object_or_404(models.ConteoFisico, pk=id))
+        return Response(serializers.ConteoFisicoSerializer(conteo).data)
+
 
 # CRUD de inventario.conteo_detalle en /api/v1/inventario/conteos/{id}/detalles/
-class ConteoDetalleViewSet(VistaModelo):
+class ConteoDetalleViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'inventario.registrar_movimiento'  # INV-05 paso 2: contar
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.ConteoDetalle.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.ConteoDetalleSerializer
+
+    def perform_create(self, serializer):
+        get_object_or_404(models.ConteoFisico, pk=self.kwargs['padre'])
+        serializer.instance = services.contar_lote(conteo_id=self.kwargs['padre'], **serializer.validated_data)
 
 
 # CRUD de inventario.vehiculo en /api/v1/inventario/vehiculos/

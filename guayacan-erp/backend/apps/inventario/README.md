@@ -10,7 +10,7 @@ Catálogo de productos, bodegas, lotes de inventario y kardex de movimientos.
 | INV-02 | Recibir un lote en bodega y etiquetarlo | 1 | Operario de campo | `POST /api/v1/inventario/lotes-inventario/` y `PATCH /etiquetas/{id}/ {impresa_en}` (escribir exige `inventario.recibir_lote`: administrador, encargado de finca y operario de granja); migración 032. La base estima vencimiento y límite de venta, crea la entrada del kardex, la huella y la etiqueta QR pendiente de imprimir (4a), que vuelve en `etiqueta`; sin `codigo_lote` lo arma (SKU-AAAAMMDD-n); 2a la condición sale de la bodega (refrigerada: vida útil refrigerada). Código ya usado en la finca, aun de otro producto: 409; vencimiento manual sin fecha: 422 |
 | INV-03 | Escanear un código y pesar con báscula | 1 | Operario de campo, Vendedor | `POST /api/v1/inventario/lecturas-codigo/ {codigo_leido, accion}`: la base busca la etiqueta y decide el resultado (ok; 2a desconocido; anulado; vencido; rechazado si se saca o despacha un lote que no se puede vender) y la respuesta trae el `lote`. `POST /pesajes/ {peso_bruto_kg, tara_kg, estable, origen}`: el neto lo calcula el servidor; 3a digitado queda marcado por su origen; 3b un movimiento de reserva o venta con un pesaje no estable: 422. Lecturas y pesajes no se editan (422). Sin permiso propio: todo usuario de la finca escanea y pesa. Migración 035 |
 | INV-04 | Registrar merma, ajuste o traslado | 1 | Operario de campo, Encargado de finca | `POST /api/v1/inventario/movimientos-inventario/ {lote_inventario, tipo, cantidad, causa_merma, observacion}` con tipo merma, consumo_interno (permiso `inventario.registrar_movimiento`: administrador, encargado y operario), ajuste_entrada o ajuste_salida (además `inventario.ajustar_inventario`: administrador y encargado); otro tipo: 400. `POST /lotes-inventario/{id}/trasladar/ {bodega}` mueve el lote completo (salida y entrada en el kardex; recalcula el vencimiento si cambia la condición). Migración 033. Costo y documento los pone el servicio. 3a merma sin causa, o 'otro' sin observación: 422; 4a más de lo disponible: 422; 4b no se edita (PATCH: 422), se corrige con el movimiento contrario |
-| INV-05 | Hacer un conteo físico | 1 | Operario de campo, Encargado de finca | CRUD |
+| INV-05 | Hacer un conteo físico | 1 | Operario de campo, Encargado de finca | `POST /api/v1/inventario/conteos/ {bodega}` abre el conteo (responsable y fecha los pone el servidor; la base congela lo que dice el sistema de cada lote; uno abierto por bodega, otro: 409). `POST /conteos/{id}/detalles/ {lote_inventario, cantidad_contada}` cuenta (contar otra vez corrige; 2a un lote de otra bodega queda como hallazgo). `POST /conteos/{id}/cerrar/` exige todo contado (si no, 422) y devuelve `diferencias`. Abrir, contar y cerrar exigen `inventario.registrar_movimiento`. `POST /conteos/{id}/ajustar/` (`inventario.ajustar_inventario`, solo personas) crea un ajuste por diferencia (los hallazgos no) y publica `inventario.conteo_ajustado`. Contar en un conteo cerrado o ajustar uno en curso: 422. Migración 036 |
 | INV-06 | Vigilar vencimientos y liquidar | 1 | Tareas programadas, Vendedor | `GET /api/v1/inventario/alertas-vencimiento/` |
 | INV-07 | Vigilar la cadena de frío y decidir sobre un lote bloqueado | 2 · `cadena_frio_finca` | Encargado de finca | `POST /api/v1/inventario/bloqueos-lote/{id}/decidir/ {decision, observacion}` (liberado o descartado) y `POST /bloqueos-lote/ {lote_inventario, motivo}` para bloquear a mano; escribir exige `inventario.decidir_bloqueo` (administrador, encargado de finca); migración 034. La base bloquea al pasar la tolerancia (2a antes no), registra quién y cuándo decidió y al descartar crea la merma por calidad. Sin observación: 400 (API) o 422 (base); 3a un agente: 403/422; 3b ya decidido: 422; con el retiro (VTA-12) abierto no se libera: 422, sí se descarta |
 
@@ -36,13 +36,18 @@ Catálogo de productos, bodegas, lotes de inventario y kardex de movimientos.
 ## Reglas de la base que protegen esta app
 
 - `inventario.aplicar_bloqueo()`
+- `inventario.ajustar_conteo()`
 - `inventario.aplicar_movimiento()`
+- `inventario.cerrar_conteo()`
+- `inventario.congelar_conteo()`
 - `inventario.entrada_inicial()`
 - `inventario.estimar_vencimiento()`
 - `inventario.etiquetar_lote()`
 - `inventario.evaluar_excursion()`
 - `inventario.marcar_vencidos()`
+- `inventario.preparar_detalle_conteo()`
 - `inventario.preparar_lote()`
+- `inventario.proteger_conteo()`
 - `inventario.proteger_cantidades()`
 - `inventario.trasladar_lote()`
 - `inventario.v_alertas_vencimiento`

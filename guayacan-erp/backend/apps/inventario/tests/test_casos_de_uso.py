@@ -257,9 +257,79 @@ def test_inv_04_permisos(inv_04):
                          format='json').status_code == 403
 
 
-@pytest.mark.skip(reason='INV-05: por construir')
-def test_inv_05_hacer_conteo_fisico_flujo_principal():
-    """INV-05 · Hacer un conteo físico"""
+@pytest.fixture
+def inv_05(inv_01, inv_02):
+    """Bodega nueva PRB-CNT con dos lotes de 40 huevos y un lote de 40 en B01 (para el hallazgo).
+    Devuelve (operario, encargado, vendedor, bodega, [lote1, lote2], lote_b01)."""
+    _, encargado, vendedor, _ = inv_01
+    operario, _, lote = inv_02
+    bodega = encargado.post('/api/v1/inventario/bodegas/', {'codigo': 'PRB-CNT', 'nombre': 'Bodega de conteo'}, format='json').data['id']
+    lotes = [operario.post('/api/v1/inventario/lotes-inventario/', {**lote, 'bodega': bodega}, format='json').data for _ in range(2)]
+    return operario, encargado, vendedor, bodega, lotes, operario.post('/api/v1/inventario/lotes-inventario/', lote, format='json').data
+
+
+def _contar(cliente, conteo, lote, cantidad):
+    return cliente.post(f'/api/v1/inventario/conteos/{conteo}/detalles/', {'lote_inventario': lote['id'], 'cantidad_contada': cantidad},
+                        format='json')
+
+
+def test_inv_05_hacer_conteo_fisico_flujo_principal(inv_05):
+    """INV-05 de punta a punta: el encargado abre el conteo -> la base congela 40 por lote; el operario cuenta 38 y 40 y
+    encuentra un lote de B01 (2a hallazgo); al cerrar salen las diferencias; el encargado aprueba: un ajuste de salida de
+    2 en el kardex, el hallazgo no se ajusta y se publica inventario.conteo_ajustado."""
+    operario, encargado, _, bodega, (l1, l2), ajeno = inv_05
+    r = encargado.post('/api/v1/inventario/conteos/', {'bodega': bodega}, format='json')
+    assert (r.status_code, r.data['estado'], r.data['diferencias']) == (201, 'en_curso', None), r.data
+    conteo = r.data['id']
+    detalles = operario.get(f'/api/v1/inventario/conteos/{conteo}/detalles/').data['results']
+    assert sorted((d['lote_inventario'], d['cantidad_sistema'], d['cantidad_contada']) for d in detalles) == \
+        [(l1['id'], '40.00', None), (l2['id'], '40.00', None)]
+    assert _contar(operario, conteo, l1, '39').status_code == 201
+    r = _contar(operario, conteo, l1, '38')  # contar otra vez corrige lo contado
+    assert (r.status_code, r.data['cantidad_contada']) == (201, '38.00'), r.data
+    assert _contar(operario, conteo, l2, '40').status_code == 201
+    r = _contar(operario, conteo, ajeno, '5')
+    assert (r.data['hallazgo'], r.data['cantidad_sistema']) == (True, '0.00'), r.data
+    r = operario.post(f'/api/v1/inventario/conteos/{conteo}/cerrar/')
+    assert r.status_code == 200, r.data
+    assert [(d['lote_inventario'], float(d['diferencia']), d['hallazgo']) for d in r.data['diferencias']] == \
+        [(l1['id'], -2, False), (ajeno['id'], 5, True)]
+    r = encargado.post(f'/api/v1/inventario/conteos/{conteo}/ajustar/')
+    assert (r.status_code, r.data['estado']) == (200, 'ajustado'), r.data
+    assert r.data['diferencias'][0]['movimiento_ajuste'] is not None and r.data['diferencias'][1]['movimiento_ajuste'] is None
+    assert float(_lote(operario, l1)['cantidad_disponible']) == 38 and float(_lote(operario, ajeno)['cantidad_disponible']) == 40
+    assert _fila("select count(*) from nucleo.evento_salida where tipo_evento = 'inventario.conteo_ajustado' and entidad_id = %s", conteo)[0] == 1
+
+
+def test_inv_05_alternos(inv_05):
+    """Cerrar con lotes sin contar: 422; un segundo conteo abierto en la bodega: 409; contar o cambiar lo contado de un
+    conteo cerrado (no está en curso): 422; ajustar uno en curso: 422; contar negativo: 422."""
+    operario, encargado, _, bodega, (l1, l2), _ = inv_05
+    conteo = encargado.post('/api/v1/inventario/conteos/', {'bodega': bodega}, format='json').data['id']
+    assert encargado.post('/api/v1/inventario/conteos/', {'bodega': bodega}, format='json').status_code == 409
+    assert _contar(operario, conteo, l1, '-1').status_code == 422
+    detalle = _contar(operario, conteo, l1, '40').data['id']
+    r = operario.post(f'/api/v1/inventario/conteos/{conteo}/cerrar/')
+    assert r.status_code == 422 and 'Faltan 1 lotes por contar' in str(r.data), r.data
+    assert encargado.post(f'/api/v1/inventario/conteos/{conteo}/ajustar/').status_code == 422
+    assert _contar(operario, conteo, l2, '40').status_code == 201
+    assert operario.post(f'/api/v1/inventario/conteos/{conteo}/cerrar/').status_code == 200
+    assert _contar(operario, conteo, l2, '41').status_code == 422
+    assert operario.patch(f'/api/v1/inventario/conteos/{conteo}/detalles/{detalle}/', {'cantidad_contada': '1'},
+                          format='json').status_code == 422
+
+
+def test_inv_05_permisos(inv_05):
+    """Abrir y contar exige inventario.registrar_movimiento (el vendedor no: 403); aprobar los ajustes exige
+    inventario.ajustar_inventario (el operario no: 403)."""
+    operario, encargado, vendedor, bodega, (l1, l2), _ = inv_05
+    assert vendedor.post('/api/v1/inventario/conteos/', {'bodega': bodega}, format='json').status_code == 403
+    conteo = operario.post('/api/v1/inventario/conteos/', {'bodega': bodega}, format='json').data['id']
+    assert _contar(vendedor, conteo, l1, '40').status_code == 403
+    assert _contar(operario, conteo, l1, '40').status_code == 201 and _contar(operario, conteo, l2, '40').status_code == 201
+    assert operario.post(f'/api/v1/inventario/conteos/{conteo}/cerrar/').status_code == 200
+    assert operario.post(f'/api/v1/inventario/conteos/{conteo}/ajustar/').status_code == 403
+    assert encargado.post(f'/api/v1/inventario/conteos/{conteo}/ajustar/').status_code == 200
 
 
 @pytest.mark.skip(reason='INV-06: por construir')
