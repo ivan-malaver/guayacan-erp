@@ -2,7 +2,7 @@
 
 Las dos primeras no necesitan base de datos. Las dos últimas (marcadas con @pytest.mark.django_db) sí: necesitan
 la base cargada con el esquema y los datos iniciales (la integración continua las corre después de las reglas)."""
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 from django.conf import settings
@@ -44,6 +44,15 @@ def test_fijar_pone_la_hora_de_la_finca():
     with connection.cursor() as cur:
         cur.execute("select current_setting('TimeZone'), current_date, (timestamptz '2026-11-23 23:30-05')::date")
         assert cur.fetchone() == (settings.TIME_ZONE, timezone.localdate(), date(2026, 11, 23))
+
+
+# Con la sesión en hora de Colombia, una hora leída de la base sigue siendo el mismo instante (no se corre 5 horas)
+@pytest.mark.django_db
+def test_las_horas_leidas_no_se_corren():
+    fijar(Contexto(usuario_id=1, predio_id=1))
+    with connection.cursor() as cur:
+        cur.execute("select timestamptz '2026-11-23 23:30-05'")
+        assert cur.fetchone()[0] == datetime(2026, 11, 24, 4, 30, tzinfo=UTC)
 
 
 # Con agente_id fijado, la base rechaza las decisiones que solo puede tomar una persona
