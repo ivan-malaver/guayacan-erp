@@ -9888,6 +9888,27 @@ begin
 end $$;
 create trigger tg_documento_soporte_preparar before insert or update on compras.documento_soporte for each row execute function compras.preparar_documento_soporte();
 
+
+-- ============================================================================
+-- 33. Activos: hoja de vida, uso, mantenimiento con repuestos, depreciación contable y asignación de equipos
+-- ============================================================================
+-- ACT-01: un activo que se deprecia trae valor, fecha y vida útil, y el residual no supera el valor de compra;
+-- dado de baja ya no vuelve a operar (1a: deja de depreciarse, lo cuida activos.depreciar_mes())
+create or replace function activos.validar_activo() returns trigger language plpgsql as $$
+begin
+  if new.metodo_depreciacion = 'linea_recta' and new.valor_compra > 0 and (new.vida_util_meses is null or new.vida_util_meses <= 0 or new.fecha_compra is null) then
+    raise exception 'El activo % se deprecia: indique fecha de compra y vida útil en meses', new.codigo;
+  end if;
+  if new.valor_residual < 0 or new.valor_residual > coalesce(new.valor_compra, 0) then
+    raise exception 'El valor residual de % va de cero al valor de compra', new.codigo;
+  end if;
+  if tg_op = 'UPDATE' and old.estado = 'dado_de_baja' and new.estado <> 'dado_de_baja' then
+    raise exception 'El activo % fue dado de baja y no vuelve a operar', old.codigo;
+  end if;
+  return new;
+end $$;
+create trigger tg_activo_validar before insert or update on activos.activo for each row execute function activos.validar_activo();
+
 -- ============================================================================
 -- 6. Índice semántico y rol de la aplicación
 -- ============================================================================

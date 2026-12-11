@@ -21,26 +21,6 @@ from django.db import transaction  # noqa: F401
 from guayacan.eventos import publicar  # noqa: F401
 
 
-def act_01_registrar_activo_hoja_vida(*, usuario, **datos):
-    """ACT-01 · Registrar un activo con su hoja de vida
-
-    Actores: Administrador
-    Fase 2
-    Tablas: activos.activo, activos.plan_mantenimiento
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-31
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para ACT-01:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('activos.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('ACT-01: por construir')
-
-
 def act_02_registrar_uso_activo(*, usuario, **datos):
     """ACT-02 · Registrar el uso de un activo
 

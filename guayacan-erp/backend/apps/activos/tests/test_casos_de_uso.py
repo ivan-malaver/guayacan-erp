@@ -6,11 +6,73 @@ Cada función es la prueba del flujo principal de un caso de uso. Están marcada
 2. Escriba la prueba del flujo principal y agregue una por cada flujo alterno de la especificación.
 3. Corra pytest desde la carpeta backend (necesita la base cargada; ver INSTALAR.md)."""
 import pytest
+from django.contrib.auth import get_user_model
+from django.db import connection
+from rest_framework.test import APIClient
+
+from guayacan.autenticacion import emitir_tokens
 
 
-@pytest.mark.skip(reason='ACT-01: por construir')
-def test_act_01_registrar_activo_hoja_vida_flujo_principal():
-    """ACT-01 · Registrar un activo con su hoja de vida"""
+def _fila(sql, *params):
+    with connection.cursor() as cur:
+        cur.execute(sql, params)
+        return cur.fetchone()
+
+
+def _api(rol, correo, predio):
+    """Cliente de API de una persona nueva con ese rol en la finca."""
+    usuario = _fila("insert into nucleo.usuario (nombre_completo, correo, contrasena_hash) values ('Prueba ACT', %s, 'x') "
+                    "returning id", correo)[0]
+    _fila("insert into nucleo.usuario_rol (usuario_id, rol_id) select %s, id from nucleo.rol where codigo = %s returning id", usuario, rol)
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {emitir_tokens(get_user_model().objects.get(pk=usuario), predio)['acceso']}")
+    return c
+
+
+@pytest.fixture
+def act(en_finca):
+    """Personas con la API (administrador, encargado, operario, contador, vendedor) y la guadañadora PRB-GUA (1.200.000,
+    12 meses, comprada hace dos meses) con su plan de cambio de aceite cada 50 horas. Devuelve un diccionario."""
+    usuario_id, predio_id = _fila('select u.id, f.predio_id from nucleo.usuario u cross join lateral nucleo.predios_del_usuario(u.id) f '
+                                  'order by 2, 1 limit 1')
+    en_finca(predio=predio_id, usuario=usuario_id)
+    api = {rol: _api(rol, f'{rol}-act@prueba.local', predio_id)
+           for rol in ('administrador', 'encargado_finca', 'operario_granja', 'contador', 'vendedor')}
+    compra = _fila("select (date_trunc('month', current_date) - interval '2 months')::date")[0].isoformat()
+    r = api['administrador'].post('/api/v1/activos/activos/', {'codigo': 'PRB-GUA', 'nombre': 'Guadañadora de prueba', 'tipo': 'maquinaria',
+                                  'valor_compra': '1200000', 'vida_util_meses': 12, 'fecha_compra': compra}, format='json')
+    assert r.status_code == 201, r.data
+    plan = api['administrador'].post('/api/v1/activos/planes-mantenimiento/', {'activo': r.data['id'], 'nombre': 'Cambio de aceite',
+                                     'frecuencia_tipo': 'horas', 'frecuencia_valor': '50'}, format='json')
+    assert plan.status_code == 201, plan.data
+    return {**api, 'activo': r.data, 'plan': plan.data}
+
+
+def test_act_01_registrar_activo_hoja_vida_flujo_principal(act):
+    """ACT-01 de punta a punta: el administrador registró el activo con valor, vida útil y su plan por horas (fixture);
+    lo consulta cualquiera de la finca. 1a: dado de baja deja de depreciarse y no vuelve a operar (422)."""
+    activo = act['activo']
+    assert (activo['estado'], activo['horometro']) == ('operativo', '0.0')
+    assert act['vendedor'].get(f"/api/v1/activos/planes-mantenimiento/{act['plan']['id']}/").data['frecuencia_valor'] == '50.0'
+    url = f"/api/v1/activos/activos/{activo['id']}/"
+    assert act['administrador'].patch(url, {'estado': 'dado_de_baja'}, format='json').status_code == 200
+    assert _fila('select activos.depreciar_mes(current_date)')[0] == 0
+    assert act['administrador'].patch(url, {'estado': 'operativo'}, format='json').status_code == 422
+
+
+def test_act_01_alternos_y_permisos(act):
+    """Un activo que se deprecia sin vida útil o con residual mayor que el valor: 422; código repetido: 409. Solo el
+    administrador escribe activos y planes: 403."""
+    admin = act['administrador']
+    base = {'nombre': 'Bomba de prueba', 'tipo': 'bomba', 'valor_compra': '800000', 'fecha_compra': '2026-01-15'}
+    assert admin.post('/api/v1/activos/activos/', {**base, 'codigo': 'PRB-B1'}, format='json').status_code == 422
+    assert admin.post('/api/v1/activos/activos/', {**base, 'codigo': 'PRB-B1', 'vida_util_meses': 60, 'valor_residual': '900000'},
+                      format='json').status_code == 422
+    assert admin.post('/api/v1/activos/activos/', {**base, 'codigo': 'PRB-GUA', 'vida_util_meses': 60}, format='json').status_code == 409
+    assert act['encargado_finca'].post('/api/v1/activos/activos/', {**base, 'codigo': 'PRB-B2', 'vida_util_meses': 60},
+                                       format='json').status_code == 403
+    assert act['encargado_finca'].post('/api/v1/activos/planes-mantenimiento/', {'activo': act['activo']['id'], 'nombre': 'Engrase',
+                                       'frecuencia_tipo': 'dias', 'frecuencia_valor': '30'}, format='json').status_code == 403
 
 
 @pytest.mark.skip(reason='ACT-02: por construir')

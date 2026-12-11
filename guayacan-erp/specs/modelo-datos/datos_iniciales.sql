@@ -324,6 +324,7 @@ insert into nucleo.permiso (codigo, nombre, modulo) values
  ('compras.aprobar_orden', 'Aprobar o anular órdenes de compra', 'compras'),
  ('compras.recibir_compra', 'Recibir compras en bodega', 'compras'),
  ('compras.emitir_documento_soporte', 'Generar y transmitir documentos soporte', 'compras'),
+ ('activos.gestionar_activos', 'Registrar activos y sus planes de mantenimiento', 'activos'),
  ('finanzas.calcular_indicadores', 'Calcular los indicadores financieros', 'finanzas');
 insert into nucleo.rol_permiso (rol_id, permiso_id)
 select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo) in (
@@ -356,6 +357,7 @@ select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo
  ('administrador', 'compras.aprobar_orden'),
  ('administrador', 'compras.recibir_compra'), ('encargado_finca', 'compras.recibir_compra'), ('operario_granja', 'compras.recibir_compra'),
  ('administrador', 'compras.emitir_documento_soporte'), ('contador', 'compras.emitir_documento_soporte'),
+ ('administrador', 'activos.gestionar_activos'),
  ('administrador', 'finanzas.calcular_indicadores'), ('contador', 'finanzas.calcular_indicadores'), ('familia', 'finanzas.calcular_indicadores'));
 
 -- Matriz de responsabilidades inicial (R responsable, A aprueba, C consultado, I informado)
