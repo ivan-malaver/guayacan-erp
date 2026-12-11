@@ -7,7 +7,7 @@
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
 | CMP-01 | Registrar cotizaciones y precios de mercado | 1 | Administrador | CRUD `/api/v1/compras/cotizaciones-proveedor/` y `/precios-mercado/` (escribir exige `compras.registrar_precios`: administrador; leer, todos); la base valida proveedor registrado o nombre, precio positivo, vigencia y rango mín-prom-máx, y exige el enlace de la fuente a lo tomado de la web o cargado por un agente (2a no inventa precios): 422. `GET /comparacion-precios/?producto=`: mejor cotización vigente frente al último precio de mercado y diferencia en %. Migración 037 |
-| CMP-02 | Crear y aprobar una orden de compra | 1 | Administrador | `POST /api/v1/compras/ordenes-compra/{id}/aprobar/` |
+| CMP-02 | Crear y aprobar una orden de compra | 1 | Administrador | CRUD `/api/v1/compras/ordenes-compra/` y `/ordenes-compra/{id}/lineas/` (escribir exige `compras.crear_orden`: administrador y encargado de finca): nace en borrador; consecutivo OC-AAAA-n, fecha (si no llega) y total los pone la base. `POST /ordenes-compra/{id}/aprobar/` y `/anular/ {motivo}` (2a) exigen `compras.aprobar_orden` (administrador, solo personas); aprobar publica `compras.orden_aprobada` para enviarla al proveedor. Sin líneas, aprobada otra vez, cambiar líneas o proveedor fuera de borrador, o tocar una anulada: 422; anular sin motivo: 400. Migración 038 |
 | CMP-03 | Recibir una compra en bodega | 1 | Operario de campo | `POST /api/v1/compras/ordenes-compra/{id}/recibir/` |
 | CMP-04 | Emitir un documento soporte electrónico | 1 | Contador | CRUD |
 
@@ -23,6 +23,11 @@
 
 ## Reglas de la base que protegen esta app
 
+- `compras.aprobar_orden()`
+- `compras.preparar_orden()`
+- `compras.proteger_linea_orden()`
+- `compras.proteger_orden()`
+- `compras.totalizar_orden()`
 - `compras.v_comparacion_precios`
 - `compras.validar_precio_referencia()`
 - `inventario.entrada_inicial()`

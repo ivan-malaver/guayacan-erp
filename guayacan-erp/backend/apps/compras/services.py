@@ -16,10 +16,10 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
 
-from django.db import transaction  # noqa: F401
+from django.db import connection, transaction
 
 from guayacan.db import consultar
-from guayacan.eventos import publicar  # noqa: F401
+from guayacan.eventos import publicar
 
 
 def cmp_01_registrar_cotizaciones_precios_mercado(*, usuario, producto=None):
@@ -40,24 +40,38 @@ def cmp_01_registrar_cotizaciones_precios_mercado(*, usuario, producto=None):
                      [producto, producto])
 
 
-def cmp_02_crear_aprobar_orden_compra(*, usuario, **datos):
+def cmp_02_crear_aprobar_orden_compra(*, usuario, orden):
     """CMP-02 · Crear y aprobar una orden de compra
 
     Actores: Administrador; secundarios: Analista de mercados (IA)
     Fase 1
     Tablas: compras.orden_compra, compras.orden_compra_detalle
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: POST /api/v1/compras/ordenes-compra/{id}/aprobar/
+    Reglas en la base: compras.preparar_orden() (nace en borrador con consecutivo OC-AAAA-n), compras.proteger_orden()
+    (solo una persona aprueba o anula, con líneas; anular lleva motivo), compras.aprobar_orden() (solo un borrador),
+    compras.proteger_linea_orden() (líneas solo en borrador), compras.totalizar_orden(); migración 038
+    Endpoints: CRUD /api/v1/compras/ordenes-compra/ y /ordenes-compra/{id}/lineas/ (paso 1, compras.crear_orden);
+    POST /ordenes-compra/{id}/aprobar/ (paso 2) y /anular/ {motivo} (2a), compras.aprobar_orden
     Requerimientos: RQ-23
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Paso 2: aprueba la orden. Paso 3: publica compras.orden_aprobada para quien la envía al proveedor por correo o
+    WhatsApp. Devuelve la orden.
     """
-    # Por construir. Pasos sugeridos para CMP-02:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('compras.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('CMP-02: por construir')
+    with transaction.atomic():
+        with connection.cursor() as cur:
+            cur.execute('select compras.aprobar_orden(%s)', [orden.id])
+        orden.refresh_from_db()
+        publicar('compras.orden_aprobada', 'compras.orden_compra', orden.id,
+                 {'numero': orden.numero, 'proveedor_id': orden.proveedor_id, 'total': str(orden.total)})
+    return orden
+
+
+def anular_orden(*, orden, motivo):
+    """CMP-02 2a (y CMP-03 1a, el saldo que ya no llegará): anula la orden con su motivo. Devuelve la orden."""
+    with transaction.atomic():
+        orden.estado, orden.motivo_anulacion = 'anulada', motivo
+        orden.save(update_fields=['estado', 'motivo_anulacion'])
+    orden.refresh_from_db()
+    return orden
 
 
 def cmp_03_recibir_compra_bodega(*, usuario, **datos):

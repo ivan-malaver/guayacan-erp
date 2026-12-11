@@ -608,6 +608,7 @@ compras,orden_compra,Fase 1,fecha,date,no,,,,Fecha
 compras,orden_compra,Fase 1,estado,text (lista),no,borrador,"valores: borrador, aprobada, recibida, parcial, anulada",,Situación
 compras,orden_compra,Fase 1,total,"numeric(14,2)",no,0,,,Total
 compras,orden_compra,Fase 1,aprobado_por,bigint,sí,,,nucleo.usuario,Quién la aprobó
+compras,orden_compra,Fase 1,motivo_anulacion,text,sí,,,,Por qué se anuló (rechazo de la orden o saldo que ya no llegará)
 compras,orden_compra,Fase 1,creado_en,timestamptz,no,now(),,,Fecha y hora de creación del registro
 compras,orden_compra,Fase 1,actualizado_en,timestamptz,no,now(),,,Fecha y hora de la última modificación
 compras,orden_compra_detalle,Fase 1,id,bigint,no,identidad,llave primaria,,Identificador interno (número consecutivo generado por la base de datos)

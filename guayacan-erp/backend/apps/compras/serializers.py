@@ -19,10 +19,13 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 
 # compras.orden_compra <-> JSON en /api/v1/compras/ordenes-compra/
 class OrdenCompraSerializer(ModeloSerializer):
+    fecha = serializers.DateField(required=False)  # CMP-02: si no llega, la base pone hoy
+
     class Meta:
         model = models.OrdenCompra  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # consecutivo y total los pone la base; estado, aprobación y anulación van por sus acciones (CMP-02)
+        read_only_fields = SOLO_LECTURA + ('numero', 'estado', 'total', 'aprobado_por', 'motivo_anulacion')
 
 
 # compras.orden_compra_detalle <-> JSON en /api/v1/compras/ordenes-compra/{id}/lineas/
@@ -30,7 +33,8 @@ class OrdenCompraDetalleSerializer(ModeloSerializer):
     class Meta:
         model = models.OrdenCompraDetalle  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # la orden llega en la ruta y lo recibido lo registra CMP-03
+        read_only_fields = SOLO_LECTURA + ('orden_compra', 'cantidad_recibida')
 
 
 # compras.cotizacion_proveedor <-> JSON en /api/v1/compras/cotizaciones-proveedor/
@@ -60,3 +64,8 @@ class DocumentoSoporteSerializer(ModeloSerializer):
 class ComparacionParametros(serializers.Serializer):
     """CMP-01: ?producto= para comparar un solo producto."""
     producto = serializers.IntegerField(required=False)
+
+
+class Motivo(serializers.Serializer):
+    """CMP-02 2a: {motivo} para anular una orden."""
+    motivo = serializers.CharField()

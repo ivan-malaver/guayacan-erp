@@ -91,9 +91,52 @@ def test_cmp_01_alternos_y_permisos(cmp):
     assert cmp['vendedor'].get('/api/v1/compras/cotizaciones-proveedor/').status_code == 200
 
 
-@pytest.mark.skip(reason='CMP-02: por construir')
-def test_cmp_02_crear_aprobar_orden_compra_flujo_principal():
-    """CMP-02 · Crear y aprobar una orden de compra"""
+def _orden(cliente, cmp, lineas=((('concentrado', '10', '95000')), ('cal', '50', '800'))):
+    """Crea la orden de borrador con sus líneas (producto, cantidad, precio). Devuelve el id."""
+    r = cliente.post('/api/v1/compras/ordenes-compra/', {'proveedor': cmp['proveedor']}, format='json')
+    assert r.status_code == 201, r.data
+    for producto, cantidad, precio in lineas:
+        assert cliente.post(f"/api/v1/compras/ordenes-compra/{r.data['id']}/lineas/", {'producto': cmp[producto], 'cantidad': cantidad,
+                            'precio_unitario': precio}, format='json').status_code == 201
+    return r.data['id']
+
+
+def test_cmp_02_crear_aprobar_orden_compra_flujo_principal(cmp):
+    """CMP-02 de punta a punta: el encargado crea la orden en borrador (la base pone OC-AAAA-n, fecha de hoy y el total
+    de las líneas); el administrador la aprueba, queda quién aprobó y se publica compras.orden_aprobada para enviarla."""
+    orden = _orden(cmp['encargado_finca'], cmp)
+    r = cmp['encargado_finca'].get(f'/api/v1/compras/ordenes-compra/{orden}/')
+    assert r.data['numero'].startswith('OC-') and (r.data['estado'], r.data['total']) == ('borrador', '990000.00'), r.data
+    r = cmp['administrador'].post(f'/api/v1/compras/ordenes-compra/{orden}/aprobar/')
+    assert (r.status_code, r.data['estado'], r.data['aprobado_por'] is not None) == (200, 'aprobada', True), r.data
+    assert _fila("select count(*) from nucleo.evento_salida where tipo_evento = 'compras.orden_aprobada' and entidad_id = %s", orden)[0] == 1
+
+
+def test_cmp_02_alternos(cmp):
+    """2a rechazo: se anula con motivo (sin motivo: 400); una orden sin líneas no se aprueba: 422; aprobada ya no cambia
+    sus líneas ni su proveedor (PATCH: 422) ni se vuelve a aprobar: 422; anulada no cambia: 422."""
+    admin = cmp['administrador']
+    vacia = admin.post('/api/v1/compras/ordenes-compra/', {'proveedor': cmp['proveedor']}, format='json').data['id']
+    assert admin.post(f'/api/v1/compras/ordenes-compra/{vacia}/aprobar/').status_code == 422
+    assert admin.post(f'/api/v1/compras/ordenes-compra/{vacia}/anular/', {}, format='json').status_code == 400
+    r = admin.post(f'/api/v1/compras/ordenes-compra/{vacia}/anular/', {'motivo': 'El proveedor subió el precio'}, format='json')
+    assert (r.status_code, r.data['estado'], r.data['motivo_anulacion']) == (200, 'anulada', 'El proveedor subió el precio'), r.data
+    assert admin.post(f'/api/v1/compras/ordenes-compra/{vacia}/aprobar/').status_code == 422
+    orden = _orden(admin, cmp)
+    assert admin.post(f'/api/v1/compras/ordenes-compra/{orden}/aprobar/').status_code == 200
+    assert admin.post(f'/api/v1/compras/ordenes-compra/{orden}/aprobar/').status_code == 422
+    assert admin.post(f'/api/v1/compras/ordenes-compra/{orden}/lineas/', {'producto': cmp['cal'], 'cantidad': '1', 'precio_unitario': '1'},
+                      format='json').status_code == 422
+    assert admin.patch(f'/api/v1/compras/ordenes-compra/{orden}/', {'fecha': _hoy(1)}, format='json').status_code == 422
+
+
+def test_cmp_02_permisos(cmp):
+    """Crear exige compras.crear_orden (el vendedor no: 403); aprobar y anular exigen compras.aprobar_orden (el encargado
+    no: 403)."""
+    assert cmp['vendedor'].post('/api/v1/compras/ordenes-compra/', {'proveedor': cmp['proveedor']}, format='json').status_code == 403
+    orden = _orden(cmp['encargado_finca'], cmp)
+    assert cmp['encargado_finca'].post(f'/api/v1/compras/ordenes-compra/{orden}/aprobar/').status_code == 403
+    assert cmp['encargado_finca'].post(f'/api/v1/compras/ordenes-compra/{orden}/anular/', {'motivo': 'x'}, format='json').status_code == 403
 
 
 @pytest.mark.skip(reason='CMP-03: por construir')

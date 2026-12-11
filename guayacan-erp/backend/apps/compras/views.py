@@ -14,18 +14,20 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
+from django.shortcuts import get_object_or_404
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from guayacan.permisos import EscribeConPermiso
+from guayacan.permisos import EscribeConPermiso, SoloPersonas, requiere
 from guayacan.vistas import VistaModelo
 
 from . import models, serializers, services
 
 
 # CRUD de compras.orden_compra en /api/v1/compras/ordenes-compra/
-class OrdenCompraViewSet(VistaModelo):
+class OrdenCompraViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'compras.crear_orden'  # CMP-02 paso 1
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.OrdenCompra.objects.all()
     # Cómo se convierten y validan los datos
@@ -33,7 +35,8 @@ class OrdenCompraViewSet(VistaModelo):
 
 
 # CRUD de compras.orden_compra_detalle en /api/v1/compras/ordenes-compra/{id}/lineas/
-class OrdenCompraDetalleViewSet(VistaModelo):
+class OrdenCompraDetalleViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'compras.crear_orden'  # CMP-02 paso 1: líneas del borrador
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.OrdenCompraDetalle.objects.all()
     # Cómo se convierten y validan los datos
@@ -74,3 +77,23 @@ class ComparacionPrecios(APIView):
         datos = serializers.ComparacionParametros(data=request.query_params)
         datos.is_valid(raise_exception=True)
         return Response(services.cmp_01_registrar_cotizaciones_precios_mercado(usuario=request.user, **datos.validated_data))
+
+
+class AprobarOrden(APIView):
+    """CMP-02 · POST /api/v1/compras/ordenes-compra/{id}/aprobar/: aprueba el borrador y avisa para enviarlo al proveedor."""
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('compras.aprobar_orden')]
+
+    def post(self, request, id):
+        orden = services.cmp_02_crear_aprobar_orden_compra(usuario=request.user, orden=get_object_or_404(models.OrdenCompra, pk=id))
+        return Response(serializers.OrdenCompraSerializer(orden).data)
+
+
+class AnularOrden(APIView):
+    """CMP-02 2a · POST /api/v1/compras/ordenes-compra/{id}/anular/ {motivo}."""
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('compras.aprobar_orden')]
+
+    def post(self, request, id):
+        datos = serializers.Motivo(data=request.data)
+        datos.is_valid(raise_exception=True)
+        orden = services.anular_orden(orden=get_object_or_404(models.OrdenCompra, pk=id), **datos.validated_data)
+        return Response(serializers.OrdenCompraSerializer(orden).data)

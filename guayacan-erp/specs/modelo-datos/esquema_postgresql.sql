@@ -915,6 +915,7 @@ create table compras.orden_compra (
     estado text not null default 'borrador' constraint ck_orden_compra_estado check (estado in ('borrador', 'aprobada', 'recibida', 'parcial', 'anulada')),
     total numeric(14,2) not null default 0,
     aprobado_por bigint,
+    motivo_anulacion text,
     creado_en timestamptz not null default now(),
     actualizado_en timestamptz not null default now(),
     unique (predio_id, id),
@@ -9734,6 +9735,79 @@ left join lateral (
 where c.mejor_precio is not null or m.precio_promedio is not null;
 comment on view compras.v_comparacion_precios is 'CMP-01: por producto, la mejor cotización vigente frente al último precio de mercado y su diferencia en porcentaje';
 
+
+-- CMP-02: la orden nace en borrador con su consecutivo OC-AAAA-n; solo una persona la aprueba o la anula (con motivo);
+-- las líneas se cambian solo en borrador y la base mantiene el total. Recibir (CMP-03) la pasa a parcial o recibida.
+create or replace function compras.preparar_orden() returns trigger language plpgsql as $$
+begin
+  if new.estado <> 'borrador' then raise exception 'Una orden de compra nace en borrador'; end if;
+  new.fecha := coalesce(new.fecha, current_date);
+  if coalesce(new.numero, '') = '' then
+    perform pg_advisory_xact_lock(hashtext('orden_compra'), new.predio_id::integer);
+    new.numero := 'OC-' || to_char(new.fecha, 'YYYY') || '-' || (coalesce((select max(split_part(numero, '-', 3)::integer)
+      from compras.orden_compra where predio_id = new.predio_id and numero ~ ('^OC-' || to_char(new.fecha, 'YYYY') || '-[0-9]+$')), 0) + 1);
+  end if;
+  return new;
+end $$;
+create trigger tg_orden_compra_preparar before insert on compras.orden_compra for each row execute function compras.preparar_orden();
+
+create or replace function compras.proteger_orden() returns trigger language plpgsql as $$
+begin
+  if old.estado in ('recibida', 'anulada') then raise exception 'La orden % está % y ya no cambia', old.numero, old.estado; end if;
+  if old.estado <> 'borrador' and (new.proveedor_id, new.fecha, new.numero) is distinct from (old.proveedor_id, old.fecha, old.numero) then
+    raise exception 'La orden % ya no es borrador: no se cambian proveedor, fecha ni número', old.numero;
+  end if;
+  if new.estado = old.estado then return new; end if;
+  case new.estado
+    when 'aprobada' then
+      if old.estado <> 'borrador' then raise exception 'Solo se aprueba una orden en borrador'; end if;
+      perform nucleo.exigir_persona('aprobar una orden de compra');
+      if not exists (select 1 from compras.orden_compra_detalle where orden_compra_id = new.id) then
+        raise exception 'La orden % no tiene líneas', new.numero;
+      end if;
+      new.aprobado_por := nucleo.usuario_actual();
+    when 'anulada' then
+      perform nucleo.exigir_persona('anular una orden de compra');
+      if coalesce(btrim(new.motivo_anulacion), '') = '' then raise exception 'Anular una orden de compra exige el motivo'; end if;
+    else
+      if current_setting('guayacan.recibiendo_compra', true) is distinct from 'si' then
+        raise exception 'Una orden pasa a % solo al recibir la compra', new.estado;
+      end if;
+  end case;
+  return new;
+end $$;
+create trigger tg_orden_compra_proteger before update on compras.orden_compra for each row execute function compras.proteger_orden();
+create or replace function compras.aprobar_orden(p_orden bigint) returns void language plpgsql as $$
+declare v_estado text;
+begin
+  select estado into v_estado from compras.orden_compra where id = p_orden for update;
+  if v_estado is distinct from 'borrador' then raise exception 'Solo se aprueba una orden en borrador (está %)', v_estado; end if;
+  update compras.orden_compra set estado = 'aprobada' where id = p_orden;
+end $$;
+
+create or replace function compras.proteger_linea_orden() returns trigger language plpgsql as $$
+declare v_orden compras.orden_compra; v_linea compras.orden_compra_detalle := coalesce(new, old);
+begin
+  select * into v_orden from compras.orden_compra where id = v_linea.orden_compra_id for update;
+  if current_setting('guayacan.recibiendo_compra', true) = 'si' then return new; end if;
+  if v_orden.estado <> 'borrador' then raise exception 'La orden % ya no es borrador: sus líneas no cambian', v_orden.numero; end if;
+  if tg_op <> 'DELETE' then
+    if new.cantidad <= 0 or new.precio_unitario < 0 then raise exception 'La línea lleva cantidad positiva y precio no negativo'; end if;
+    new.cantidad_recibida := 0;
+  end if;
+  return coalesce(new, old);
+end $$;
+create trigger tg_orden_linea_proteger before insert or update or delete on compras.orden_compra_detalle for each row execute function compras.proteger_linea_orden();
+
+create or replace function compras.totalizar_orden() returns trigger language plpgsql as $$
+begin
+  update compras.orden_compra o set total = (select coalesce(sum(round(d.cantidad * d.precio_unitario, 2)), 0)
+    from compras.orden_compra_detalle d where d.orden_compra_id = o.id)
+  where o.id = coalesce(new.orden_compra_id, old.orden_compra_id) and o.estado = 'borrador';
+  return null;
+end $$;
+create trigger tg_orden_linea_total after insert or update or delete on compras.orden_compra_detalle for each row execute function compras.totalizar_orden();
+
 -- ============================================================================
 -- 6. Índice semántico y rol de la aplicación
 -- ============================================================================
@@ -10527,6 +10601,7 @@ comment on column compras.orden_compra.fecha is 'Fecha';
 comment on column compras.orden_compra.estado is 'Situación (valores: borrador, aprobada, recibida, parcial, anulada)';
 comment on column compras.orden_compra.total is 'Total';
 comment on column compras.orden_compra.aprobado_por is 'Quién la aprobó';
+comment on column compras.orden_compra.motivo_anulacion is 'Por qué se anuló (rechazo de la orden o saldo que ya no llegará)';
 comment on column compras.orden_compra.creado_en is 'Fecha y hora de creación del registro';
 comment on column compras.orden_compra.actualizado_en is 'Fecha y hora de la última modificación';
 comment on table compras.orden_compra_detalle is 'Línea de la orden de compra.';

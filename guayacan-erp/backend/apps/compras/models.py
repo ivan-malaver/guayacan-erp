@@ -55,6 +55,7 @@ class OrdenCompra(models.Model):
     estado = models.CharField(max_length=8, choices=[('borrador', 'borrador'), ('aprobada', 'aprobada'), ('recibida', 'recibida'), ('parcial', 'parcial'), ('anulada', 'anulada')], db_default='borrador', db_comment='Situación')
     total = models.DecimalField(max_digits=14, decimal_places=2, db_default=0, db_comment='Total')
     aprobado_por = models.ForeignKey('nucleo.Usuario', models.DO_NOTHING, db_column='aprobado_por', related_name='+', db_constraint=False, null=True, blank=True, db_comment='Quién la aprobó')
+    motivo_anulacion = models.TextField(null=True, blank=True, db_comment='Por qué se anuló (rechazo de la orden o saldo que ya no llegará)')
     # Fechas de control: las pone la base (el disparador nucleo.marcar_actualizado() renueva actualizado_en)
     creado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Creación del registro')
     actualizado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Última modificación (la pone la base)')

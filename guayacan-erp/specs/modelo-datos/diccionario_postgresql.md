@@ -1130,6 +1130,7 @@ Compra a un proveedor.
 | `estado` | text (lista) | no |  | Situación · valores: borrador, aprobada, recibida, parcial, anulada |
 | `total` | numeric(14,2) | no |  | Total |
 | `aprobado_por` | bigint | sí | `nucleo.usuario` | Quién la aprobó |
+| `motivo_anulacion` | text | sí |  | Por qué se anuló (rechazo de la orden o saldo que ya no llegará) |
 
 ### `compras.orden_compra_detalle` · Fase 1 · por finca
 

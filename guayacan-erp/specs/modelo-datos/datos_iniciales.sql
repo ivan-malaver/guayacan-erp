@@ -320,6 +320,8 @@ insert into nucleo.permiso (codigo, nombre, modulo) values
  ('finanzas.cerrar_periodo', 'Cerrar el periodo contable', 'finanzas'),
  ('finanzas.ver_estados', 'Ver los estados financieros', 'finanzas'),
  ('compras.registrar_precios', 'Registrar cotizaciones y precios de mercado', 'compras'),
+ ('compras.crear_orden', 'Crear órdenes de compra en borrador', 'compras'),
+ ('compras.aprobar_orden', 'Aprobar o anular órdenes de compra', 'compras'),
  ('finanzas.calcular_indicadores', 'Calcular los indicadores financieros', 'finanzas');
 insert into nucleo.rol_permiso (rol_id, permiso_id)
 select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo) in (
@@ -348,6 +350,8 @@ select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo
  ('administrador', 'finanzas.cerrar_periodo'), ('contador', 'finanzas.cerrar_periodo'),
  ('administrador', 'finanzas.ver_estados'), ('contador', 'finanzas.ver_estados'), ('familia', 'finanzas.ver_estados'),
  ('administrador', 'compras.registrar_precios'),
+ ('administrador', 'compras.crear_orden'), ('encargado_finca', 'compras.crear_orden'),
+ ('administrador', 'compras.aprobar_orden'),
  ('administrador', 'finanzas.calcular_indicadores'), ('contador', 'finanzas.calcular_indicadores'), ('familia', 'finanzas.calcular_indicadores'));
 
 -- Matriz de responsabilidades inicial (R responsable, A aprueba, C consultado, I informado)

@@ -546,6 +546,7 @@ tabla('compras', 'orden_compra', 1, 'Compra a un proveedor.', [
     ('estado', "enum:borrador,aprobada,recibida,parcial,anulada", "not null default 'borrador'", 'Situación'),
     ('total', 'dinero', 'not null default 0', 'Total'),
     ('aprobado_por', USR, '', 'Quién la aprobó'),
+    ('motivo_anulacion', 'text', '', 'Por qué se anuló (rechazo de la orden o saldo que ya no llegará)'),
 ])
 tabla('compras', 'orden_compra_detalle', 1, 'Línea de la orden de compra.', [
     ('orden_compra_id', 'fk:compras.orden_compra', 'not null', 'Orden'),
