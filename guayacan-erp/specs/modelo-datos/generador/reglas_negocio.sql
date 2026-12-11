@@ -3335,6 +3335,20 @@ begin
 end $$;
 create trigger tg_activo_validar before insert or update on activos.activo for each row execute function activos.validar_activo();
 
+
+-- ACT-02: el uso se registra sobre un activo que opera, con horas o kilómetros; lo registrado no se edita (el horómetro
+-- ya lo sumó activos.sumar_uso())
+create or replace function activos.validar_uso() returns trigger language plpgsql as $$
+declare v_estado text;
+begin
+  select estado into v_estado from activos.activo where id = new.activo_id;
+  if v_estado in ('dado_de_baja', 'danado') then raise exception 'El activo está % y no registra uso', v_estado; end if;
+  if new.horas + new.km <= 0 then raise exception 'El uso lleva horas o kilómetros'; end if;
+  return new;
+end $$;
+create trigger tg_uso_activo_validar before insert on activos.uso_activo for each row execute function activos.validar_uso();
+create trigger tg_uso_activo_inmutable before update or delete on activos.uso_activo for each row execute function nucleo.impedir_cambio();
+
 -- ============================================================================
 -- 6. Índice semántico y rol de la aplicación
 -- ============================================================================

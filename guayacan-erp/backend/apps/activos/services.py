@@ -21,26 +21,6 @@ from django.db import transaction  # noqa: F401
 from guayacan.eventos import publicar  # noqa: F401
 
 
-def act_02_registrar_uso_activo(*, usuario, **datos):
-    """ACT-02 · Registrar el uso de un activo
-
-    Actores: Operario de campo; secundarios: Pasarela IoT local
-    Fase 2
-    Tablas: activos.uso_activo
-    Reglas en la base: activos.sumar_uso()
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-31
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para ACT-02:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: activos.sumar_uso()
-    # 4. publicar('activos.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('ACT-02: por construir')
-
-
 def act_03_generar_cerrar_ordenes_mantenimiento(*, usuario, **datos):
     """ACT-03 · Generar y cerrar órdenes de mantenimiento
 

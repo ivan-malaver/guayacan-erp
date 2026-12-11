@@ -55,7 +55,8 @@ class RepuestoOrdenViewSet(VistaModelo):
 
 
 # CRUD de activos.uso_activo en /api/v1/activos/usos-activo/
-class UsoActivoViewSet(VistaModelo):
+class UsoActivoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'activos.registrar_uso'  # ACT-02
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.UsoActivo.objects.all()
     # Cómo se convierten y validan los datos

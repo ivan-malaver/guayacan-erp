@@ -7,7 +7,7 @@ Hoja de vida de equipos, planes y órdenes de mantenimiento, uso, repuestos y de
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
 | ACT-01 | Registrar un activo con su hoja de vida | 2 | Administrador | CRUD `/api/v1/activos/activos/` y `/planes-mantenimiento/` (escribir exige `activos.gestionar_activos`: administrador; leer, todos). La base exige fecha de compra y vida útil al activo que se deprecia y un residual entre cero y el valor de compra (422); código repetido: 409; 1a dado de baja deja de depreciarse y no vuelve a operar (422). Migración 041 |
-| ACT-02 | Registrar el uso de un activo | 2 | Operario de campo | CRUD |
+| ACT-02 | Registrar el uso de un activo | 2 | Operario de campo | CRUD `/api/v1/activos/usos-activo/ {activo, fecha, horas, km, combustible_litros}` (escribir exige `activos.registrar_uso`: administrador, encargado y operario; 2a la pasarela entra por la sincronización): `activos.sumar_uso()` suma al horómetro u odómetro. Sin horas ni km o sobre un activo dañado o dado de baja: 422; un uso no se edita (422). Migración 042 |
 | ACT-03 | Generar y cerrar órdenes de mantenimiento | 2 | Tareas programadas, Encargado de finca, Operario de campo | `POST /api/v1/activos/ordenes-trabajo/generar/` |
 | ACT-04 | Depreciar los activos del mes | 2 | Tareas programadas, Contador | `POST /api/v1/activos/depreciar/?mes=` |
 | ACT-05 | Asignar un equipo a un trabajador | 2 | Encargado de finca | CRUD |
@@ -30,6 +30,7 @@ Hoja de vida de equipos, planes y órdenes de mantenimiento, uso, repuestos y de
 - `activos.generar_ordenes_trabajo()`
 - `activos.sumar_uso()`
 - `activos.validar_activo()`
+- `activos.validar_uso()`
 
 ## Archivos de esta carpeta
 

@@ -75,9 +75,27 @@ def test_act_01_alternos_y_permisos(act):
                                        'frecuencia_tipo': 'dias', 'frecuencia_valor': '30'}, format='json').status_code == 403
 
 
-@pytest.mark.skip(reason='ACT-02: por construir')
-def test_act_02_registrar_uso_activo_flujo_principal():
-    """ACT-02 · Registrar el uso de un activo"""
+def _uso(cliente, act, **datos):
+    return cliente.post('/api/v1/activos/usos-activo/', {'activo': act['activo']['id'], 'fecha': '2026-12-01', **datos}, format='json')
+
+
+def test_act_02_registrar_uso_activo_flujo_principal(act):
+    """ACT-02 de punta a punta: el operario registra 30 y 25 horas de uso; la base las suma al horómetro (55)."""
+    assert _uso(act['operario_granja'], act, horas='30').status_code == 201
+    assert _uso(act['operario_granja'], act, horas='25', combustible_litros='4').status_code == 201
+    assert act['operario_granja'].get(f"/api/v1/activos/activos/{act['activo']['id']}/").data['horometro'] == '55.0'
+
+
+def test_act_02_alternos_y_permisos(act):
+    """Sin horas ni kilómetros o sobre un activo dañado: 422; un uso no se edita (PATCH: 422); el vendedor no registra
+    uso (403)."""
+    operario = act['operario_granja']
+    assert _uso(operario, act).status_code == 422
+    uso = _uso(operario, act, horas='2').data['id']
+    assert operario.patch(f'/api/v1/activos/usos-activo/{uso}/', {'horas': '20'}, format='json').status_code == 422
+    assert _uso(act['vendedor'], act, horas='1').status_code == 403
+    act['administrador'].patch(f"/api/v1/activos/activos/{act['activo']['id']}/", {'estado': 'danado'}, format='json')
+    assert _uso(operario, act, horas='1').status_code == 422
 
 
 @pytest.mark.skip(reason='ACT-03: por construir')
