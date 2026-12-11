@@ -139,9 +139,60 @@ def test_cmp_02_permisos(cmp):
     assert cmp['encargado_finca'].post(f'/api/v1/compras/ordenes-compra/{orden}/anular/', {'motivo': 'x'}, format='json').status_code == 403
 
 
-@pytest.mark.skip(reason='CMP-03: por construir')
-def test_cmp_03_recibir_compra_bodega_flujo_principal():
-    """CMP-03 · Recibir una compra en bodega"""
+@pytest.fixture
+def cmp_03(cmp):
+    """Orden aprobada: 10 bultos de concentrado a $95.000 y 50 kg de cal a $800. Devuelve (orden, {producto: línea})."""
+    orden = _orden(cmp['administrador'], cmp)
+    assert cmp['administrador'].post(f'/api/v1/compras/ordenes-compra/{orden}/aprobar/').status_code == 200
+    lineas = cmp['operario_granja'].get(f'/api/v1/compras/ordenes-compra/{orden}/lineas/').data['results']
+    return orden, {('concentrado' if d['producto'] == cmp['concentrado'] else 'cal'): d['id'] for d in lineas}
+
+
+def _recibir(cliente, orden, *lineas):
+    return cliente.post(f'/api/v1/compras/ordenes-compra/{orden}/recibir/', {'lineas': list(lineas)}, format='json')
+
+
+def test_cmp_03_recibir_compra_bodega_flujo_principal(cmp, cmp_03):
+    """CMP-03 de punta a punta: llegan 6 bultos y toda la cal -> dos lotes de compra con el costo pactado, kardex y
+    etiqueta (INV-02); la orden queda parcial (1a) y se publica compras.compra_recibida con el valor; llegan los 4 que
+    faltaban y la orden queda recibida."""
+    orden, linea = cmp_03
+    operario = cmp['operario_granja']
+    r = _recibir(operario, orden, {'linea': linea['concentrado'], 'cantidad': '6', 'bodega': cmp['bodega']},
+                 {'linea': linea['cal'], 'cantidad': '50', 'bodega': cmp['bodega']})
+    assert (r.status_code, r.data['estado'], len(r.data['lotes'])) == (200, 'parcial', 2), r.data
+    lote = operario.get(f"/api/v1/inventario/lotes-inventario/{r.data['lotes'][0]}/").data
+    assert (lote['origen'], lote['costo_unitario'], float(lote['cantidad_disponible']), lote['etiqueta'] is not None) == \
+        ('compra', '95000.00', 6, True)
+    assert _fila("select carga->>'valor' from nucleo.evento_salida where tipo_evento = 'compras.compra_recibida' and entidad_id = %s",
+                 orden)[0] == '610000.00'
+    r = _recibir(operario, orden, {'linea': linea['concentrado'], 'cantidad': '4', 'bodega': cmp['bodega']})
+    assert (r.status_code, r.data['estado']) == (200, 'recibida'), r.data
+
+
+def test_cmp_03_alternos(cmp, cmp_03):
+    """1b producto en mal estado: la línea se rechaza con observación (sin ella: 422) y la orden queda recibida con lo
+    demás. Más de lo pedido o recibir una orden en borrador o ya recibida: 422 (todo o nada); una línea de otra orden o
+    sin bodega: 400."""
+    orden, linea = cmp_03
+    operario = cmp['operario_granja']
+    assert _recibir(operario, orden, {'linea': linea['concentrado'], 'cantidad': '11', 'bodega': cmp['bodega']}).status_code == 422
+    assert _recibir(operario, orden, {'linea': linea['cal'], 'cantidad': '5'}).status_code == 400
+    assert _recibir(operario, orden, {'linea': 999999, 'cantidad': '1', 'bodega': cmp['bodega']}).status_code == 400
+    assert _recibir(operario, orden, {'linea': linea['cal'], 'rechazar': True}).status_code == 422
+    r = _recibir(operario, orden, {'linea': linea['cal'], 'cantidad': '50', 'bodega': cmp['bodega']},
+                 {'linea': linea['concentrado'], 'rechazar': True, 'observacion': 'Bultos mojados'})
+    assert (r.status_code, r.data['estado'], len(r.data['lotes'])) == (200, 'recibida', 1), r.data
+    assert _recibir(operario, orden, {'linea': linea['cal'], 'cantidad': '1', 'bodega': cmp['bodega']}).status_code == 422
+    borrador = _orden(cmp['administrador'], cmp, lineas=[('cal', '1', '800')])
+    linea_borrador = operario.get(f'/api/v1/compras/ordenes-compra/{borrador}/lineas/').data['results'][0]['id']
+    assert _recibir(operario, borrador, {'linea': linea_borrador, 'cantidad': '1', 'bodega': cmp['bodega']}).status_code == 422
+
+
+def test_cmp_03_permisos(cmp, cmp_03):
+    """Recibir exige compras.recibir_compra (administrador, encargado, operario): el vendedor no (403)."""
+    orden, linea = cmp_03
+    assert _recibir(cmp['vendedor'], orden, {'linea': linea['cal'], 'cantidad': '1', 'bodega': cmp['bodega']}).status_code == 403
 
 
 @pytest.mark.skip(reason='CMP-04: por construir')

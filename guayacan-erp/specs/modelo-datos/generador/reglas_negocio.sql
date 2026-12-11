@@ -3238,6 +3238,55 @@ begin
 end $$;
 create trigger tg_orden_linea_total after insert or update or delete on compras.orden_compra_detalle for each row execute function compras.totalizar_orden();
 
+
+-- CMP-03: recibir una orden aprobada (o parcial) línea por línea. Cada recepción crea un lote con el costo pactado
+-- (INV-02 hace el código, el vencimiento, el kardex y la etiqueta); no se recibe más de lo pedido. Una línea en mal
+-- estado se rechaza con observación (1b). La orden queda recibida cuando cada línea está completa o rechazada (1a).
+create or replace function compras.estado_recepcion(p_orden bigint) returns void language plpgsql as $$
+begin
+  perform set_config('guayacan.recibiendo_compra', 'si', true);
+  update compras.orden_compra set estado = case
+      when not exists (select 1 from compras.orden_compra_detalle where orden_compra_id = p_orden
+                       and not rechazada and cantidad_recibida < cantidad) then 'recibida' else 'parcial' end
+  where id = p_orden;
+  perform set_config('guayacan.recibiendo_compra', 'no', true);
+end $$;
+
+create or replace function compras.recibir_linea(p_linea bigint, p_cantidad numeric, p_bodega bigint, p_fecha_produccion date default null)
+returns bigint language plpgsql as $$
+declare d compras.orden_compra_detalle; o compras.orden_compra; v_lote bigint;
+begin
+  select * into d from compras.orden_compra_detalle where id = p_linea for update;
+  if not found then raise exception 'La línea % no existe', p_linea; end if;
+  select * into o from compras.orden_compra where id = d.orden_compra_id for update;
+  if o.estado not in ('aprobada', 'parcial') then raise exception 'La orden % está %: se recibe aprobada o parcial', o.numero, o.estado; end if;
+  if d.rechazada then raise exception 'La línea % fue rechazada', p_linea; end if;
+  if p_cantidad <= 0 then raise exception 'La cantidad recibida debe ser positiva'; end if;
+  if d.cantidad_recibida + p_cantidad > d.cantidad then
+    raise exception 'Se pidieron % y ya llegaron %: no se reciben % más', d.cantidad, d.cantidad_recibida, p_cantidad;
+  end if;
+  insert into inventario.lote_inventario (predio_id, producto_id, bodega_id, origen, origen_tabla, origen_id, fecha_produccion, cantidad_inicial, costo_unitario)
+  values (d.predio_id, d.producto_id, p_bodega, 'compra', 'compras.orden_compra_detalle', d.id, coalesce(p_fecha_produccion, current_date), p_cantidad, d.precio_unitario)
+  returning id into v_lote;
+  perform set_config('guayacan.recibiendo_compra', 'si', true);
+  update compras.orden_compra_detalle set cantidad_recibida = cantidad_recibida + p_cantidad where id = p_linea;
+  perform compras.estado_recepcion(o.id);
+  return v_lote;
+end $$;
+
+create or replace function compras.rechazar_linea(p_linea bigint, p_observacion text) returns void language plpgsql as $$
+declare d compras.orden_compra_detalle; o compras.orden_compra;
+begin
+  select * into d from compras.orden_compra_detalle where id = p_linea for update;
+  if not found then raise exception 'La línea % no existe', p_linea; end if;
+  select * into o from compras.orden_compra where id = d.orden_compra_id for update;
+  if o.estado not in ('aprobada', 'parcial') then raise exception 'La orden % está %: se recibe aprobada o parcial', o.numero, o.estado; end if;
+  if coalesce(btrim(p_observacion), '') = '' then raise exception 'Rechazar una línea exige la observación de lo que llegó mal'; end if;
+  perform set_config('guayacan.recibiendo_compra', 'si', true);
+  update compras.orden_compra_detalle set rechazada = true, observacion_recepcion = p_observacion where id = p_linea;
+  perform compras.estado_recepcion(o.id);
+end $$;
+
 -- ============================================================================
 -- 6. Índice semántico y rol de la aplicación
 -- ============================================================================

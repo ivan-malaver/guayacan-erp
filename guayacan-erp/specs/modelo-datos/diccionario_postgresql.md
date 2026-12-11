@@ -1143,6 +1143,8 @@ Línea de la orden de compra.
 | `cantidad` | numeric(12,2) | no |  | Cantidad pedida |
 | `cantidad_recibida` | numeric(12,2) | no |  | Cantidad recibida |
 | `precio_unitario` | numeric(14,2) | no |  | Precio pactado |
+| `rechazada` | boolean | no |  | La línea llegó en mal estado y no se recibe (CMP-03 1b) |
+| `observacion_recepcion` | text | sí |  | Qué llegó mal, cuando la línea se rechaza |
 
 ### `compras.cotizacion_proveedor` · Fase 1 · por finca
 

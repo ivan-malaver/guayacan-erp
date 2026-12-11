@@ -554,6 +554,8 @@ tabla('compras', 'orden_compra_detalle', 1, 'Línea de la orden de compra.', [
     ('cantidad', 'numeric(12,2)', 'not null', 'Cantidad pedida'),
     ('cantidad_recibida', 'numeric(12,2)', 'not null default 0', 'Cantidad recibida'),
     ('precio_unitario', 'dinero', 'not null', 'Precio pactado'),
+    ('rechazada', 'boolean', 'not null default false', 'La línea llegó en mal estado y no se recibe (CMP-03 1b)'),
+    ('observacion_recepcion', 'text', '', 'Qué llegó mal, cuando la línea se rechaza'),
 ])
 tabla('compras', 'cotizacion_proveedor', 1, 'Precio ofrecido por un proveedor para un insumo, registrado por una persona o por el agente de mercados.', [
     ('proveedor_id', 'fk:terceros.proveedor', '', 'Proveedor, si está registrado'),

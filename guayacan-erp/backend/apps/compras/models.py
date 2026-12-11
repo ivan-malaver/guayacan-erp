@@ -85,6 +85,8 @@ class OrdenCompraDetalle(models.Model):
     cantidad = models.DecimalField(max_digits=12, decimal_places=2, db_comment='Cantidad pedida')
     cantidad_recibida = models.DecimalField(max_digits=12, decimal_places=2, db_default=0, db_comment='Cantidad recibida')
     precio_unitario = models.DecimalField(max_digits=14, decimal_places=2, db_comment='Precio pactado')
+    rechazada = models.BooleanField(db_default=False, db_comment='La línea llegó en mal estado y no se recibe (CMP-03 1b)')
+    observacion_recepcion = models.TextField(null=True, blank=True, db_comment='Qué llegó mal, cuando la línea se rechaza')
     # Fechas de control: las pone la base (el disparador nucleo.marcar_actualizado() renueva actualizado_en)
     creado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Creación del registro')
     actualizado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Última modificación (la pone la base)')

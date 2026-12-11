@@ -97,3 +97,15 @@ class AnularOrden(APIView):
         datos.is_valid(raise_exception=True)
         orden = services.anular_orden(orden=get_object_or_404(models.OrdenCompra, pk=id), **datos.validated_data)
         return Response(serializers.OrdenCompraSerializer(orden).data)
+
+
+class RecibirOrden(APIView):
+    """CMP-03 · POST /api/v1/compras/ordenes-compra/{id}/recibir/ {lineas}: lo que llegó crea lotes; lo malo se rechaza."""
+    permission_classes = [IsAuthenticated, requiere('compras.recibir_compra')]
+
+    def post(self, request, id):
+        datos = serializers.Recepcion(data=request.data)
+        datos.is_valid(raise_exception=True)
+        orden, lotes = services.cmp_03_recibir_compra_bodega(usuario=request.user, orden=get_object_or_404(models.OrdenCompra, pk=id),
+                                                             **datos.validated_data)
+        return Response({**serializers.OrdenCompraSerializer(orden).data, 'lotes': lotes})

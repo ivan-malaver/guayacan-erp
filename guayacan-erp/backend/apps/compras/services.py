@@ -17,9 +17,12 @@ Cada función está vacía (NotImplementedError) y su documentación resume la e
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
 
 from django.db import connection, transaction
+from rest_framework.exceptions import ValidationError
 
 from guayacan.db import consultar
 from guayacan.eventos import publicar
+
+from . import models
 
 
 def cmp_01_registrar_cotizaciones_precios_mercado(*, usuario, producto=None):
@@ -74,24 +77,38 @@ def anular_orden(*, orden, motivo):
     return orden
 
 
-def cmp_03_recibir_compra_bodega(*, usuario, **datos):
+def cmp_03_recibir_compra_bodega(*, usuario, orden, lineas):
     """CMP-03 · Recibir una compra en bodega
 
     Actores: Operario de campo
     Fase 1
     Tablas: compras.orden_compra, inventario.lote_inventario
-    Reglas en la base: inventario.entrada_inicial()
-    Endpoints: POST /api/v1/compras/ordenes-compra/{id}/recibir/
+    Reglas en la base: compras.recibir_linea() (orden aprobada o parcial; no más de lo pedido; crea el lote con el costo
+    pactado y INV-02 hace código, vencimiento, kardex y etiqueta), compras.rechazar_linea() (1b con observación),
+    compras.estado_recepcion() (1a parcial o recibida); migración 039
+    Endpoints: POST /api/v1/compras/ordenes-compra/{id}/recibir/ {lineas: [{linea, cantidad, bodega, fecha_produccion}
+    o {linea, rechazar: true, observacion}]}
     Requerimientos: RF-06
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Todo o nada. Publica compras.compra_recibida con el valor recibido para el anticipo (FIN-11) y la contabilidad.
+    Devuelve (orden, ids de los lotes creados). Una línea de otra orden: 400.
     """
-    # Por construir. Pasos sugeridos para CMP-03:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: inventario.entrada_inicial()
-    # 4. publicar('compras.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('CMP-03: por construir')
+    propias = dict(models.OrdenCompraDetalle.objects.filter(orden_compra=orden).values_list('id', 'precio_unitario'))
+    if ajenas := [d['linea'] for d in lineas if d['linea'] not in propias]:
+        raise ValidationError({'lineas': f'No son de la orden {orden.numero}: {ajenas}'})
+    lotes, valor = [], 0
+    with transaction.atomic(), connection.cursor() as cur:
+        for d in lineas:
+            if d['rechazar']:
+                cur.execute('select compras.rechazar_linea(%s, %s)', [d['linea'], d.get('observacion')])
+                continue
+            cur.execute('select compras.recibir_linea(%s, %s, %s, %s)', [d['linea'], d['cantidad'], d['bodega'].id, d.get('fecha_produccion')])
+            lotes.append(cur.fetchone()[0])
+            valor += d['cantidad'] * propias[d['linea']]
+        orden.refresh_from_db()
+        publicar('compras.compra_recibida', 'compras.orden_compra', orden.id,
+                 {'numero': orden.numero, 'proveedor_id': orden.proveedor_id, 'valor': f'{valor:.2f}', 'estado': orden.estado, 'lotes': lotes})
+    return orden, lotes
 
 
 def cmp_04_emitir_documento_soporte_electronico(*, usuario, **datos):
