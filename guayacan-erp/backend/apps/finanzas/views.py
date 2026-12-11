@@ -14,6 +14,7 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
+from rest_framework.fields import DateField
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -195,6 +196,23 @@ class ValorIndicadorViewSet(VistaModelo):
     queryset = models.ValorIndicador.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.ValorIndicadorSerializer
+
+    def get_queryset(self):
+        """FIN-08 · el tablero de un periodo: ?hasta= (y ?desde= si hay varios periodos con el mismo fin)."""
+        qs = super().get_queryset()
+        fecha = DateField()  # una fecha mal escrita da 400, no 500
+        return qs.filter(**{k: fecha.to_internal_value(v) for k, v in self.request.query_params.items() if k in ('desde', 'hasta')})
+
+
+class CalcularIndicadores(APIView):
+    """FIN-08 · POST /api/v1/finanzas/indicadores/calcular/ {desde, hasta}: calcula (o recalcula) y devuelve el tablero."""
+    permission_classes = [IsAuthenticated, requiere('finanzas.calcular_indicadores')]
+
+    def post(self, request):
+        datos = serializers.PeriodoParametros(data=request.data)
+        datos.is_valid(raise_exception=True)
+        valores = services.fin_08_calcular_indicadores_consultar_tablero(usuario=request.user, **datos.validated_data)
+        return Response(serializers.ValorIndicadorSerializer(valores, many=True).data)
 
 
 # CRUD de finanzas.anticipo_proveedor en /api/v1/finanzas/anticipos-proveedor/

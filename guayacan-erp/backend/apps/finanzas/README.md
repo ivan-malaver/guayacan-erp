@@ -13,7 +13,7 @@ Plan de cuentas (PUC), centros de costo, comprobantes y movimientos contables.
 | FIN-05 | Clasificar costos y distribuirlos por actividades | 2 | Contador | CRUD |
 | FIN-06 | Elaborar y aprobar el presupuesto maestro | 2 | Contador, Familia | CRUD |
 | FIN-07 | Generar los estados financieros | 2 | Contador, Familia | `GET /api/v1/finanzas/estado-resultados/?desde=&hasta=&centro=`<br>`GET /api/v1/finanzas/balance/?hasta=` (permiso `finanzas.ver_estados`) |
-| FIN-08 | Calcular indicadores y consultar el tablero | 2 | Familia, Tareas programadas | `POST /api/v1/finanzas/indicadores/calcular/` |
+| FIN-08 | Calcular indicadores y consultar el tablero | 2 | Familia, Tareas programadas | `POST /api/v1/finanzas/indicadores/calcular/`<br>`GET /api/v1/finanzas/valores-indicador/?hasta=` (permiso `finanzas.calcular_indicadores`) |
 | FIN-09 | Analizar estados: vertical, horizontal, fuentes y usos | 2 | Contador, Familia | `GET /api/v1/finanzas/analisis/?a=&b=`<br>`GET /api/v1/finanzas/fuentes-usos/?a=&b=` |
 | FIN-10 | Calcular punto de equilibrio y palancas | 2 | Familia | `GET /api/v1/finanzas/palancas/?q=&p=&cv=&cf=&i=` |
 | FIN-11 | Gestionar anticipos a proveedores | 2 | Contador | CRUD |
@@ -98,6 +98,15 @@ Plan de cuentas (PUC), centros de costo, comprobantes y movimientos contables.
   así que coinciden con lo que FIN-04 congeló en `finanzas.estado_financiero`.
 - 2a: el balance trae `diferencia` (activo − pasivo − patrimonio); si no cuadra se publica
   `finanzas.balance_descuadrado` una vez por fecha y finca, para avisar al contador.
+
+## FIN-08 · Calcular indicadores y consultar el tablero
+
+- `POST /indicadores/calcular/ {desde, hasta}` exige `finanzas.calcular_indicadores` (administrador, contador,
+  familia; migración 025) y devuelve el tablero del periodo. Fechas faltantes o `desde` > `hasta`: 400.
+- `GET /valores-indicador/?hasta=` (y `?desde=`) consulta el tablero ya calculado; fecha mal escrita: 400.
+- `finanzas.calcular_indicadores()` pone el semáforo contra la meta; sin meta queda `sin_meta` (2a), nunca verde.
+  Recalcular un periodo reemplaza sus valores en vez de duplicarlos (decisión del usuario, 8 dic 2026).
+- Publica `finanzas.indicadores_calculados` con los indicadores en rojo, para el Analista de negocio (IA-04).
 
 ## Pendientes
 

@@ -8469,6 +8469,8 @@ begin
     'eva', case when kc is not null then uo * (1 - coalesce(tx, 0) / 100) - (pat + (bg->>'obligaciones_financieras')::numeric) * kc / 100 * v_dias / 365 end,
     'altman_z2', 6.56 * (ac - pc) / nullif(tot_act, 0) + 3.26 * (bg->>'utilidades_retenidas')::numeric / nullif(tot_act, 0)
                + 6.72 * uo / nullif(tot_act, 0) + 1.05 * pat / nullif(pt, 0));
+  -- Recalcular un periodo reemplaza sus valores (FIN-08): el tablero muestra uno por indicador
+  delete from finanzas.valor_indicador where desde = p_desde and hasta = p_hasta and centro_costo_id is null;
   for r in select i.id, i.codigo, i.sentido from finanzas.indicador i where v ? i.codigo loop
     select o.meta into v_meta from estrategia.objetivo o where o.indicador_id = r.id order by o.fecha_meta desc nulls last limit 1;
     v_sem := case when v->>r.codigo is null then 'sin_dato' when v_meta is null then 'sin_meta'

@@ -43,7 +43,7 @@ urlpatterns = [
     # FIN-07 · Generar los estados financieros: GET /api/v1/finanzas/balance/
     path('balance/', views.Balance.as_view(), name='fin-07-balance'),
     # FIN-08 · Calcular indicadores y consultar el tablero: POST /api/v1/finanzas/indicadores/calcular/
-    path('indicadores/calcular/', PorConstruir.as_view(caso_de_uso='FIN-08', metodo='POST'), name='fin-08-indicadores-calcular'),
+    path('indicadores/calcular/', views.CalcularIndicadores.as_view(), name='fin-08-indicadores-calcular'),
     # FIN-09 · Analizar estados: vertical, horizontal, fuentes y usos: GET /api/v1/finanzas/analisis/
     path('analisis/', PorConstruir.as_view(caso_de_uso='FIN-09', metodo='GET'), name='fin-09-analisis'),
     # FIN-09 · Analizar estados: vertical, horizontal, fuentes y usos: GET /api/v1/finanzas/fuentes-usos/

@@ -317,9 +317,84 @@ def test_fin_07_ve_quien_tiene_el_permiso(fin_02):
     assert _estados(vendedor, 'estado-resultados', desde='2026-12-01', hasta='2026-12-31').status_code == 403
 
 
-@pytest.mark.skip(reason='FIN-08: por construir')
-def test_fin_08_calcular_indicadores_consultar_tablero_flujo_principal():
-    """FIN-08 · Calcular indicadores y consultar el tablero"""
+def _indicadores(api, **periodo):
+    return api.post('/api/v1/finanzas/indicadores/calcular/', periodo, format='json')
+
+
+def _meta(codigo, meta):
+    """La meta del indicador en el cuadro de mando; fecha_meta lejana para que gane sobre las que ya haya."""
+    _fila("delete from estrategia.objetivo where indicador_id = (select id from finanzas.indicador where codigo = %s) returning id", codigo)
+    if meta is not None:
+        _fila("insert into estrategia.objetivo (perspectiva, descripcion, indicador_id, meta, fecha_meta) "
+              "select 'financiera', 'Prueba FIN-08', id, %s, '2999-12-31' from finanzas.indicador where codigo = %s returning id", meta, codigo)
+
+
+def _semaforos(hasta):
+    with connection.cursor() as cur:
+        cur.execute("select i.codigo, v.semaforo, v.valor from finanzas.valor_indicador v join finanzas.indicador i on i.id = v.indicador_id "
+                    "where v.hasta = %s", [hasta])
+        return {codigo: (semaforo, valor) for codigo, semaforo, valor in cur.fetchall()}
+
+
+def test_fin_08_calcular_indicadores_consultar_tablero_flujo_principal(fin_02):
+    """FIN-08 de punta a punta por la API: una venta contabilizada -> calcular el mes -> cada indicador con su semáforo
+    contra la meta; los rojos van en finanzas.indicadores_calculados para el Analista de negocio; el tablero se consulta
+    con GET valores-indicador/?hasta="""
+    contador, _ = fin_02
+    hoy = _fila('select current_date')[0]
+    assert _contabilizar(contador, _comprobante(contador)).status_code == 200
+    _meta('margen_neto', 50)   # margen neto 100 % >= 50 -> verde
+    _meta('rsa', 200)          # RSA 100 % < 90 % de 200 -> rojo
+    r = _indicadores(contador, desde=str(hoy.replace(day=1)), hasta=str(hoy))
+    assert r.status_code == 200 and len(r.data) >= 20, r.data
+    tablero = _semaforos(hoy)
+    assert tablero['margen_neto'] == ('verde', 100) and tablero['rsa'] == ('rojo', 100), tablero
+    assert 'rsa' in _fila("select carga->'rojos' from nucleo.evento_salida where tipo_evento = 'finanzas.indicadores_calculados' "
+                          "order by id desc limit 1")[0]
+    g = contador.get('/api/v1/finanzas/valores-indicador/', {'hasta': str(hoy), 'tamano': 100})
+    assert (g.status_code, g.data['count']) == (200, len(r.data)), g.data
+
+
+def test_fin_08_indicador_sin_meta(fin_02):
+    """2a: indicador con valor pero sin meta -> semáforo 'sin_meta', no verde"""
+    contador, _ = fin_02
+    hoy = _fila('select current_date')[0]
+    assert _contabilizar(contador, _comprobante(contador)).status_code == 200
+    _meta('margen_bruto', None)
+    assert _indicadores(contador, desde=str(hoy.replace(day=1)), hasta=str(hoy)).status_code == 200
+    assert _semaforos(hoy)['margen_bruto'] == ('sin_meta', 100)
+
+
+def test_fin_08_recalcular_reemplaza(fin_02):
+    """Recalcular el mismo periodo reemplaza sus valores (decisión del usuario): uno por indicador, con la meta nueva"""
+    contador, _ = fin_02
+    hoy = _fila('select current_date')[0]
+    periodo = {'desde': str(hoy.replace(day=1)), 'hasta': str(hoy)}
+    assert _contabilizar(contador, _comprobante(contador)).status_code == 200
+    _meta('margen_neto', 200)
+    n = len(_indicadores(contador, **periodo).data)
+    _meta('margen_neto', 50)
+    assert len(_indicadores(contador, **periodo).data) == n
+    assert _fila("select count(*) from finanzas.valor_indicador where desde = %s and hasta = %s", periodo['desde'], hoy)[0] == n
+    assert _semaforos(hoy)['margen_neto'][0] == 'verde'
+
+
+def test_fin_08_parametros_invalidos(fin_02):
+    """Sin fechas, desde posterior a hasta o una fecha mal escrita en el tablero -> 400"""
+    contador, _ = fin_02
+    assert _indicadores(contador, hasta='2026-12-31').status_code == 400
+    assert _indicadores(contador, desde='2026-12-31', hasta='2026-12-01').status_code == 400
+    assert contador.get('/api/v1/finanzas/valores-indicador/', {'hasta': 'ayer'}).status_code == 400
+
+
+def test_fin_08_calcula_quien_tiene_el_permiso(fin_02):
+    """Calcular exige finanzas.calcular_indicadores (administrador, contador, familia): la familia calcula, el vendedor
+    recibe 403"""
+    _, predio_id = fin_02
+    familia = _api('familia', 'familia-fin08@prueba.local', predio_id)
+    vendedor = _api('vendedor', 'vendedor-fin08@prueba.local', predio_id)
+    assert _indicadores(familia, desde='2026-12-01', hasta='2026-12-31').status_code == 200
+    assert _indicadores(vendedor, desde='2026-12-01', hasta='2026-12-31').status_code == 403
 
 
 @pytest.mark.skip(reason='FIN-09: por construir')

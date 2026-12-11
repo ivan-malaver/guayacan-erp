@@ -214,24 +214,28 @@ def balance_general(*, usuario, hasta):
     return balance
 
 
-def fin_08_calcular_indicadores_consultar_tablero(*, usuario, **datos):
+def fin_08_calcular_indicadores_consultar_tablero(*, usuario, desde, hasta):
     """FIN-08 · Calcular indicadores y consultar el tablero
 
     Actores: Familia, Tareas programadas; secundarios: Analista de negocio (IA)
     Fase 2
     Tablas: finanzas.indicador, finanzas.valor_indicador, estrategia.objetivo
-    Reglas en la base: finanzas.calcular_indicadores()
-    Endpoints: POST /api/v1/finanzas/indicadores/calcular/
+    Reglas en la base: finanzas.calcular_indicadores() (semáforo contra la meta; 2a sin meta = 'sin_meta'; recalcular
+    reemplaza los valores del periodo, migración 025)
+    Endpoints: POST /api/v1/finanzas/indicadores/calcular/ {desde, hasta}; GET /api/v1/finanzas/valores-indicador/?hasta=
     Requerimientos: RF-17, RF-18, RQ-38
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    La tarea del día 2 calcula el mes anterior en la base; aquí se recalcula a pedido. Publica
+    finanzas.indicadores_calculados con los rojos para el Analista de negocio (IA-04). Devuelve los valores del periodo.
     """
-    # Por construir. Pasos sugeridos para FIN-08:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: finanzas.calcular_indicadores()
-    # 4. publicar('finanzas.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('FIN-08: por construir')
+    with transaction.atomic():
+        with connection.cursor() as cur:
+            cur.execute('select finanzas.calcular_indicadores(%s, %s)', [desde, hasta])
+        valores = models.ValorIndicador.objects.filter(desde=desde, hasta=hasta, centro_costo__isnull=True).select_related('indicador')
+        predio = consultar('select nucleo.predio_actual() predio')[0]['predio']
+        publicar('finanzas.indicadores_calculados', 'nucleo.predio', predio,
+                 {'desde': str(desde), 'hasta': str(hasta), 'rojos': [v.indicador.codigo for v in valores if v.semaforo == 'rojo']})
+    return valores
 
 
 def fin_09_analizar_estados_vertical_horizontal_fuentes(*, usuario, **datos):

@@ -314,7 +314,8 @@ insert into nucleo.permiso (codigo, nombre, modulo) values
  ('finanzas.contabilizar', 'Contabilizar comprobantes', 'finanzas'),
  ('finanzas.anular_comprobante', 'Anular comprobantes', 'finanzas'),
  ('finanzas.cerrar_periodo', 'Cerrar el periodo contable', 'finanzas'),
- ('finanzas.ver_estados', 'Ver los estados financieros', 'finanzas');
+ ('finanzas.ver_estados', 'Ver los estados financieros', 'finanzas'),
+ ('finanzas.calcular_indicadores', 'Calcular los indicadores financieros', 'finanzas');
 insert into nucleo.rol_permiso (rol_id, permiso_id)
 select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo) in (
  ('administrador', 'personal.aprobar_tarea'), ('administrador', 'personal.asignar_tarea'), ('administrador', 'nomina.cerrar'),
@@ -336,7 +337,8 @@ select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo
  ('administrador', 'finanzas.contabilizar'), ('contador', 'finanzas.contabilizar'),
  ('administrador', 'finanzas.anular_comprobante'), ('contador', 'finanzas.anular_comprobante'),
  ('administrador', 'finanzas.cerrar_periodo'), ('contador', 'finanzas.cerrar_periodo'),
- ('administrador', 'finanzas.ver_estados'), ('contador', 'finanzas.ver_estados'), ('familia', 'finanzas.ver_estados'));
+ ('administrador', 'finanzas.ver_estados'), ('contador', 'finanzas.ver_estados'), ('familia', 'finanzas.ver_estados'),
+ ('administrador', 'finanzas.calcular_indicadores'), ('contador', 'finanzas.calcular_indicadores'), ('familia', 'finanzas.calcular_indicadores'));
 
 -- Matriz de responsabilidades inicial (R responsable, A aprueba, C consultado, I informado)
 insert into personal.matriz_responsabilidad (proceso, rol_id, responsabilidad)

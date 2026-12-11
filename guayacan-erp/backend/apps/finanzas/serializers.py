@@ -47,16 +47,20 @@ class AnulacionSerializer(serializers.Serializer):
     motivo = serializers.CharField()
 
 
-class ResultadosParametros(serializers.Serializer):
-    """FIN-07: ?desde=&hasta=&centro= del estado de resultados."""
+class PeriodoParametros(serializers.Serializer):
+    """FIN-08: {desde, hasta} del periodo de los indicadores."""
     desde = serializers.DateField()
     hasta = serializers.DateField()
-    centro = serializers.IntegerField(required=False)
 
     def validate(self, datos):
         if datos['desde'] > datos['hasta']:
             raise serializers.ValidationError({'desde': 'Debe ser anterior o igual a hasta'})
         return datos
+
+
+class ResultadosParametros(PeriodoParametros):
+    """FIN-07: ?desde=&hasta=&centro= del estado de resultados."""
+    centro = serializers.IntegerField(required=False)
 
 
 class BalanceParametros(serializers.Serializer):
