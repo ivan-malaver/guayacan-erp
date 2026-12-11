@@ -1263,6 +1263,8 @@ compras,documento_soporte,Fase 1,descripcion,text,no,,,,Qué se compró
 compras,documento_soporte,Fase 1,total,"numeric(14,2)",no,,,,Valor
 compras,documento_soporte,Fase 1,cuds,varchar(96),sí,,,,Código único del documento soporte
 compras,documento_soporte,Fase 1,estado_dian,text (lista),no,pendiente,"valores: pendiente, aceptado, rechazado",,Respuesta de la DIAN
+compras,documento_soporte,Fase 1,xml_url,varchar(300),sí,,,,XML firmado del documento aceptado
+compras,documento_soporte,Fase 1,motivo_rechazo,text,sí,,,,"Por qué lo rechazó la DIAN, para corregir y reenviar"
 compras,documento_soporte,Fase 1,creado_en,timestamptz,no,now(),,,Fecha y hora de creación del registro
 compras,documento_soporte,Fase 1,actualizado_en,timestamptz,no,now(),,,Fecha y hora de la última modificación
 ia,modelo_pronostico,Fase 2,id,bigint,no,identidad,llave primaria,,Identificador interno (número consecutivo generado por la base de datos)

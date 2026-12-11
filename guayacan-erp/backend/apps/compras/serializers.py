@@ -56,10 +56,13 @@ class PrecioMercadoSerializer(ModeloSerializer):
 
 # compras.documento_soporte <-> JSON en /api/v1/compras/documentos-soporte/
 class DocumentoSoporteSerializer(ModeloSerializer):
+    fecha = serializers.DateField(required=False)  # CMP-04: si no llega, la base pone hoy
+
     class Meta:
         model = models.DocumentoSoporte  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # consecutivo DS-n de la base; la respuesta de la DIAN la guarda transmitir (CMP-04)
+        read_only_fields = SOLO_LECTURA + ('prefijo', 'numero', 'cuds', 'estado_dian', 'xml_url', 'motivo_rechazo')
 
 
 class ComparacionParametros(serializers.Serializer):

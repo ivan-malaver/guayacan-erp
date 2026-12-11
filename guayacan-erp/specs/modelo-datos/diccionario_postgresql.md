@@ -1191,6 +1191,8 @@ Documento soporte electrónico de la DIAN para compras a quien no factura (campe
 | `total` | numeric(14,2) | no |  | Valor |
 | `cuds` | varchar(96) | sí |  | Código único del documento soporte |
 | `estado_dian` | text (lista) | no |  | Respuesta de la DIAN · valores: pendiente, aceptado, rechazado |
+| `xml_url` | varchar(300) | sí |  | XML firmado del documento aceptado |
+| `motivo_rechazo` | text | sí |  | Por qué lo rechazó la DIAN, para corregir y reenviar |
 
 ## Esquema `finanzas`
 

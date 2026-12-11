@@ -18,6 +18,11 @@ class FacturadorSimulado:
         base = f'https://facturas.simuladas.local/{factura.prefijo}-{factura.numero}'
         return {'estado': 'aceptada', 'cufe': cufe, 'xml_url': f'{base}.xml', 'pdf_url': f'{base}.pdf'}
 
+    def emitir_soporte(self, documento):
+        """CMP-04: envía el documento soporte. Devuelve {'estado': 'aceptado', 'cuds', 'xml_url'} o {'estado': 'rechazado', 'motivo'}."""
+        cuds = hashlib.sha384(f'{documento.prefijo}{documento.numero}{documento.total}{documento.fecha.isoformat()}'.encode()).hexdigest()
+        return {'estado': 'aceptado', 'cuds': cuds, 'xml_url': f'https://facturas.simuladas.local/{documento.prefijo}-{documento.numero}.xml'}
+
 
 def facturador():
     """El proveedor de facturación electrónica de la instalación."""

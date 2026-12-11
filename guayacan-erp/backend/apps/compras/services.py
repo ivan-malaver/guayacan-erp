@@ -16,13 +16,18 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
 
+import logging
+
 from django.db import connection, transaction
 from rest_framework.exceptions import ValidationError
 
 from guayacan.db import consultar
 from guayacan.eventos import publicar
+from guayacan.facturador import facturador
 
 from . import models
+
+log = logging.getLogger(__name__)
 
 
 def cmp_01_registrar_cotizaciones_precios_mercado(*, usuario, producto=None):
@@ -111,21 +116,39 @@ def cmp_03_recibir_compra_bodega(*, usuario, orden, lineas):
     return orden, lotes
 
 
-def cmp_04_emitir_documento_soporte_electronico(*, usuario, **datos):
+def cmp_04_emitir_documento_soporte_electronico(*, usuario, documento):
     """CMP-04 · Emitir un documento soporte electrónico
 
     Actores: Contador; secundarios: DIAN
     Fase 1
     Tablas: compras.documento_soporte
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: CRUD de sus tablas
+    Reglas en la base: compras.preparar_documento_soporte() (regla fija, no la IA; consecutivo DS-n; aceptado no cambia;
+    mismo proveedor de la orden); migración 040
+    Endpoints: CRUD /api/v1/compras/documentos-soporte/ (paso 1) y POST /documentos-soporte/{id}/transmitir/ (pasos 2 y 3),
+    permiso compras.emitir_documento_soporte
     Requerimientos: RNF-13
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Envía el documento al proveedor tecnológico (guayacan/facturador.py). Aceptado: guarda CUDS y XML y publica
+    compras.documento_soporte_aceptado (FIN-02 lo contabiliza). 2a rechazado: guarda el motivo para corregir y reenviar.
+    Si el proveedor no responde queda pendiente. Devuelve el documento.
     """
-    # Por construir. Pasos sugeridos para CMP-04:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('compras.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('CMP-04: por construir')
+    with transaction.atomic():
+        documento = models.DocumentoSoporte.objects.select_for_update().get(pk=documento.pk)
+        documento.estado_dian, documento.motivo_rechazo = 'pendiente', None  # aceptado: la base lo rechaza (422)
+        documento.save(update_fields=['estado_dian', 'motivo_rechazo'])
+    try:
+        respuesta = facturador().emitir_soporte(documento)
+    except Exception:  # noqa: BLE001  proveedor caído: queda pendiente y se reenvía
+        log.exception('No se pudo enviar a la DIAN el documento soporte %s-%s', documento.prefijo, documento.numero)
+        return documento
+    with transaction.atomic():
+        if respuesta['estado'] == 'aceptado':
+            documento.estado_dian, documento.cuds, documento.xml_url = 'aceptado', respuesta['cuds'], respuesta['xml_url']
+            documento.save(update_fields=['estado_dian', 'cuds', 'xml_url'])
+            publicar('compras.documento_soporte_aceptado', 'compras.documento_soporte', documento.id,
+                     {'proveedor_id': documento.proveedor_id, 'total': str(documento.total), 'cuds': documento.cuds})
+        else:
+            documento.estado_dian, documento.motivo_rechazo = 'rechazado', respuesta['motivo']
+            documento.save(update_fields=['estado_dian', 'motivo_rechazo'])
+    documento.refresh_from_db()
+    return documento

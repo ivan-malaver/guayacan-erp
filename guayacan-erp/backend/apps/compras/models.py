@@ -184,6 +184,8 @@ class DocumentoSoporte(models.Model):
     total = models.DecimalField(max_digits=14, decimal_places=2, db_comment='Valor')
     cuds = models.CharField(max_length=96, null=True, blank=True, db_comment='Código único del documento soporte')
     estado_dian = models.CharField(max_length=9, choices=[('pendiente', 'pendiente'), ('aceptado', 'aceptado'), ('rechazado', 'rechazado')], db_default='pendiente', db_comment='Respuesta de la DIAN')
+    xml_url = models.CharField(max_length=300, null=True, blank=True, db_comment='XML firmado del documento aceptado')
+    motivo_rechazo = models.TextField(null=True, blank=True, db_comment='Por qué lo rechazó la DIAN, para corregir y reenviar')
     # Fechas de control: las pone la base (el disparador nucleo.marcar_actualizado() renueva actualizado_en)
     creado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Creación del registro')
     actualizado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Última modificación (la pone la base)')

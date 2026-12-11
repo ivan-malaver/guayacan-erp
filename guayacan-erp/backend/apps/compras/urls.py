@@ -32,7 +32,7 @@ urlpatterns = [
     # CMP-03 · Recibir una compra en bodega: POST /api/v1/compras/ordenes-compra/{id}/recibir/
     path('ordenes-compra/<int:id>/recibir/', views.RecibirOrden.as_view(), name='cmp-03-ordenes-compra-id-recibir'),
     # CMP-04 · Emitir un documento soporte electrónico: POST /api/v1/compras/documentos-soporte/{id}/transmitir/
-    path('documentos-soporte/<int:id>/transmitir/', PorConstruir.as_view(caso_de_uso='CMP-04', metodo='POST'), name='cmp-04-documentos-soporte-id-transmitir'),
+    path('documentos-soporte/<int:id>/transmitir/', views.TransmitirDocumentoSoporte.as_view(), name='cmp-04-documentos-soporte-id-transmitir'),
     # --- Rutas anidadas: los hijos de un registro; el padre llega en la ruta y se fija al crear
     path('ordenes-compra/<int:padre>/lineas/', views.OrdenCompraDetalleViewSet.as_view({'get': 'list', 'post': 'create'}, campo_padre='orden_compra'), name='compras-lineas-lista'),
     path('ordenes-compra/<int:padre>/lineas/<int:pk>/', views.OrdenCompraDetalleViewSet.as_view({'get': 'retrieve', 'put': 'update', 'patch': 'partial_update'}, campo_padre='orden_compra'), name='compras-lineas-detalle'),

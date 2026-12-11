@@ -1096,6 +1096,8 @@ tabla('compras', 'documento_soporte', 1, 'Documento soporte electrónico de la D
     ('total', 'dinero', 'not null', 'Valor'),
     ('cuds', 'varchar(96)', '', 'Código único del documento soporte'),
     ('estado_dian', "enum:pendiente,aceptado,rechazado", "not null default 'pendiente'", 'Respuesta de la DIAN'),
+    ('xml_url', 'varchar(300)', '', 'XML firmado del documento aceptado'),
+    ('motivo_rechazo', 'text', '', 'Por qué lo rechazó la DIAN, para corregir y reenviar'),
 ], ['unique (prefijo, numero)'])
 
 # ---- ia

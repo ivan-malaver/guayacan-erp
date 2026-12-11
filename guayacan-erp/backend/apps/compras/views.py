@@ -62,7 +62,8 @@ class PrecioMercadoViewSet(EscribeConPermiso, VistaModelo):
 
 
 # CRUD de compras.documento_soporte en /api/v1/compras/documentos-soporte/
-class DocumentoSoporteViewSet(VistaModelo):
+class DocumentoSoporteViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'compras.emitir_documento_soporte'  # CMP-04 paso 1
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.DocumentoSoporte.objects.all()
     # Cómo se convierten y validan los datos
@@ -109,3 +110,13 @@ class RecibirOrden(APIView):
         orden, lotes = services.cmp_03_recibir_compra_bodega(usuario=request.user, orden=get_object_or_404(models.OrdenCompra, pk=id),
                                                              **datos.validated_data)
         return Response({**serializers.OrdenCompraSerializer(orden).data, 'lotes': lotes})
+
+
+class TransmitirDocumentoSoporte(APIView):
+    """CMP-04 · POST /api/v1/compras/documentos-soporte/{id}/transmitir/: lo envía a la DIAN (o lo reenvía tras un rechazo)."""
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('compras.emitir_documento_soporte')]
+
+    def post(self, request, id):
+        documento = services.cmp_04_emitir_documento_soporte_electronico(
+            usuario=request.user, documento=get_object_or_404(models.DocumentoSoporte, pk=id))
+        return Response(serializers.DocumentoSoporteSerializer(documento).data)

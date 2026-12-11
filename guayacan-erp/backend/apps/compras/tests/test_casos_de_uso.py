@@ -195,6 +195,55 @@ def test_cmp_03_permisos(cmp, cmp_03):
     assert _recibir(cmp['vendedor'], orden, {'linea': linea['cal'], 'cantidad': '1', 'bodega': cmp['bodega']}).status_code == 403
 
 
-@pytest.mark.skip(reason='CMP-04: por construir')
-def test_cmp_04_emitir_documento_soporte_electronico_flujo_principal():
-    """CMP-04 · Emitir un documento soporte electrónico"""
+def _soporte(cliente, cmp, **datos):
+    return cliente.post('/api/v1/compras/documentos-soporte/', {'proveedor': cmp['proveedor'], 'descripcion': 'Bultos de abono de un vecino',
+                        'total': '300000', **datos}, format='json')
+
+
+def test_cmp_04_emitir_documento_soporte_electronico_flujo_principal(cmp):
+    """CMP-04 de punta a punta: el contador genera el documento soporte de la compra (la base pone DS-n y la fecha) y lo
+    transmite: la DIAN lo acepta, se guardan CUDS y XML y se publica compras.documento_soporte_aceptado. Aceptado ya no
+    cambia ni se reenvía: 422."""
+    contador = cmp['contador']
+    r = _soporte(contador, cmp)
+    assert (r.status_code, r.data['prefijo'], r.data['estado_dian']) == (201, 'DS', 'pendiente'), r.data
+    otro = _soporte(contador, cmp).data
+    assert otro['numero'] == r.data['numero'] + 1
+    r = contador.post(f"/api/v1/compras/documentos-soporte/{r.data['id']}/transmitir/")
+    assert (r.status_code, r.data['estado_dian'], len(r.data['cuds']), r.data['xml_url'] is not None) == (200, 'aceptado', 96, True), r.data
+    assert _fila("select count(*) from nucleo.evento_salida where tipo_evento = 'compras.documento_soporte_aceptado' and entidad_id = %s",
+                 r.data['id'])[0] == 1
+    assert contador.patch(f"/api/v1/compras/documentos-soporte/{r.data['id']}/", {'total': '1'}, format='json').status_code == 422
+    assert contador.post(f"/api/v1/compras/documentos-soporte/{r.data['id']}/transmitir/").status_code == 422
+
+
+def test_cmp_04_rechazo_dian_y_reenvio(cmp, monkeypatch):
+    """2a: la DIAN lo rechaza -> queda rechazado con el motivo; el contador corrige y lo reenvía y queda aceptado. Un
+    documento de otro proveedor que el de la orden: 422."""
+    from apps.compras import services
+    from guayacan.facturador import FacturadorSimulado
+
+    class Rechaza(FacturadorSimulado):
+        def emitir_soporte(self, documento):
+            return {'estado': 'rechazado', 'motivo': 'Falta el NIT del vendedor'}
+
+    contador = cmp['contador']
+    ds = _soporte(contador, cmp).data['id']
+    monkeypatch.setattr(services, 'facturador', Rechaza)
+    r = contador.post(f'/api/v1/compras/documentos-soporte/{ds}/transmitir/')
+    assert (r.status_code, r.data['estado_dian'], r.data['motivo_rechazo']) == (200, 'rechazado', 'Falta el NIT del vendedor'), r.data
+    assert contador.patch(f'/api/v1/compras/documentos-soporte/{ds}/', {'descripcion': 'Corregido'}, format='json').status_code == 200
+    monkeypatch.setattr(services, 'facturador', FacturadorSimulado)
+    r = contador.post(f'/api/v1/compras/documentos-soporte/{ds}/transmitir/')
+    assert (r.data['estado_dian'], r.data['motivo_rechazo']) == ('aceptado', None), r.data
+    orden = _orden(cmp['administrador'], cmp, lineas=[('cal', '1', '800')])
+    tercero = _fila("insert into terceros.tercero (tipo_persona, nombres, es_proveedor) values ('natural', 'Otro CMP', true) returning id")[0]
+    distinto = _fila("insert into terceros.proveedor (tercero_id, categoria) values (%s, 'otro') returning id", tercero)[0]
+    assert _soporte(contador, cmp, proveedor=distinto, orden_compra=orden).status_code == 422
+
+
+def test_cmp_04_permisos(cmp):
+    """Generar y transmitir exigen compras.emitir_documento_soporte (administrador, contador): el operario no (403)."""
+    assert _soporte(cmp['operario_granja'], cmp).status_code == 403
+    ds = _soporte(cmp['administrador'], cmp).data['id']
+    assert cmp['operario_granja'].post(f'/api/v1/compras/documentos-soporte/{ds}/transmitir/').status_code == 403
