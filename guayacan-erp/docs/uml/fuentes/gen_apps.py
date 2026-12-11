@@ -215,6 +215,8 @@ def modelo(esq, tab, desc, cols, aud):
         py, cod = campo(full, nombre, tipo, rest, sig)
         if py in usados:
             py = py + '_ref'
+            if 'db_column=' not in cod:  # el nombre de Python cambió; la columna sigue siendo la misma
+                cod = cod.replace('(', f"(db_column='{nombre}', ", 1)
         usados.add(py)
         lineas.append(f'    {py} = {cod}')
     if full in CAPTURA:

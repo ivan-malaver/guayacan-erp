@@ -101,7 +101,7 @@ class PlanMantenimiento(models.Model):
     frecuencia_valor = models.DecimalField(max_digits=10, decimal_places=1, db_comment='Cada cuánto')
     ultima_lectura = models.DecimalField(max_digits=10, decimal_places=1, db_default=0, db_comment='Horómetro u odómetro en la última ejecución')
     ultima_fecha = models.DateField(null=True, blank=True, db_comment='Fecha de la última ejecución')
-    activo_ref = models.BooleanField(db_default=True, db_comment='En uso')
+    activo_ref = models.BooleanField(db_column='activo', db_default=True, db_comment='En uso')
     # Fechas de control: las pone la base (el disparador nucleo.marcar_actualizado() renueva actualizado_en)
     creado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Creación del registro')
     actualizado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Última modificación (la pone la base)')

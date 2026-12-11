@@ -57,7 +57,7 @@ class Recurso(models.Model):
     zona = models.ForeignKey('nucleo.Zona', models.DO_NOTHING, db_column='zona_id', related_name='+', db_constraint=False, null=True, blank=True, db_comment='Ubicación')
     capacidad = models.SmallIntegerField(null=True, blank=True, db_comment='Capacidad')
     minutos_preparacion = models.SmallIntegerField(db_default=0, db_comment='Tiempo de alistamiento o limpieza que se bloquea después de cada uso')
-    activo_ref = models.BooleanField(db_default=True, db_comment='En uso')
+    activo_ref = models.BooleanField(db_column='activo', db_default=True, db_comment='En uso')
     # Fechas de control: las pone la base (el disparador nucleo.marcar_actualizado() renueva actualizado_en)
     creado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Creación del registro')
     actualizado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Última modificación (la pone la base)')
