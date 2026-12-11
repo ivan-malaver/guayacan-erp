@@ -98,9 +98,69 @@ def test_act_02_alternos_y_permisos(act):
     assert _uso(operario, act, horas='1').status_code == 422
 
 
-@pytest.mark.skip(reason='ACT-03: por construir')
-def test_act_03_generar_cerrar_ordenes_mantenimiento_flujo_principal():
-    """ACT-03 · Generar y cerrar órdenes de mantenimiento"""
+@pytest.fixture
+def act_03(act):
+    """La guadañadora con 60 horas (el plan de 50 venció) y un lote de 20 kg de cal a $500 como repuesto en bodega.
+    Devuelve (act, lote)."""
+    assert _uso(act['operario_granja'], act, horas='60').status_code == 201
+    producto, bodega = _fila("select (select id from inventario.producto where sku = 'CAL-AGR'), (select id from inventario.bodega where codigo = 'B01')")
+    lote = act['administrador'].post('/api/v1/inventario/lotes-inventario/', {'producto': producto, 'bodega': bodega, 'origen': 'compra',
+                                     'fecha_produccion': '2026-12-01', 'cantidad_inicial': '20', 'costo_unitario': '500'}, format='json')
+    assert lote.status_code == 201, lote.data
+    return act, lote.data
+
+
+def _repuesto(cliente, orden, lote, cantidad):
+    return cliente.post(f'/api/v1/activos/ordenes-trabajo/{orden}/repuestos/', {'producto': lote['producto'], 'cantidad': cantidad}, format='json')
+
+
+def test_act_03_generar_cerrar_ordenes_mantenimiento_flujo_principal(act_03):
+    """ACT-03 de punta a punta: el encargado genera las órdenes (lo mismo que la tarea de la noche) -> una preventiva con
+    su tarea de origen orden_trabajo; generar otra vez no la duplica (1a). El operario registra 2 kg de repuesto: sale
+    del kardex (3a) y suma $1.000 a la orden. El encargado la cierra con la mano de obra: el plan reinicia en 60 horas y
+    se publica activos.orden_cerrada."""
+    act, lote = act_03
+    encargado = act['encargado_finca']
+    r = encargado.post('/api/v1/activos/ordenes-trabajo/generar/', {}, format='json')
+    assert r.status_code == 200 and len(r.data) == 1, r.data
+    orden = r.data[0]
+    assert (orden['tipo'], orden['plan'], orden['estado']) == ('preventivo', act['plan']['id'], 'abierta')
+    assert _fila('select origen from personal.tarea where id = %s', orden['tarea'])[0] == 'orden_trabajo'
+    assert encargado.post('/api/v1/activos/ordenes-trabajo/generar/', {}, format='json').data == []
+    r = _repuesto(act['operario_granja'], orden['id'], lote, '2')
+    assert r.status_code == 201 and r.data['movimiento'] is not None, r.data
+    assert float(act['operario_granja'].get(f"/api/v1/inventario/lotes-inventario/{lote['id']}/").data['cantidad_disponible']) == 18
+    r = encargado.post(f"/api/v1/activos/ordenes-trabajo/{orden['id']}/cerrar/", {'costo_mano_obra': '20000'}, format='json')
+    assert (r.status_code, r.data['estado'], r.data['costo_repuestos'], r.data['costo_mano_obra']) == (200, 'cerrada', '1000.00', '20000.00'), r.data
+    assert act['vendedor'].get(f"/api/v1/activos/planes-mantenimiento/{act['plan']['id']}/").data['ultima_lectura'] == '60.0'
+    assert _fila("select count(*) from nucleo.evento_salida where tipo_evento = 'activos.orden_cerrada' and entidad_id = %s", orden['id'])[0] == 1
+
+
+def test_act_03_alternos(act_03):
+    """La correctiva hecha a mano también llega como tarea (prioridad alta). Más repuesto que el disponible: 422; una
+    orden cerrada no recibe repuestos, no se vuelve a cerrar ni se edita: 422."""
+    act, lote = act_03
+    encargado = act['encargado_finca']
+    r = encargado.post('/api/v1/activos/ordenes-trabajo/', {'activo': act['activo']['id'], 'tipo': 'correctivo',
+                       'descripcion': 'Cambiar la cuchilla rota'}, format='json')
+    assert r.status_code == 201 and r.data['tarea'] is not None, r.data
+    assert _fila('select prioridad from personal.tarea where id = %s', r.data['tarea'])[0] == 'alta'
+    orden = r.data['id']
+    assert _repuesto(act['operario_granja'], orden, lote, '50').status_code == 422
+    assert encargado.post(f'/api/v1/activos/ordenes-trabajo/{orden}/cerrar/', {}, format='json').status_code == 200
+    assert _repuesto(act['operario_granja'], orden, lote, '1').status_code == 422
+    assert encargado.post(f'/api/v1/activos/ordenes-trabajo/{orden}/cerrar/', {}, format='json').status_code == 422
+    assert encargado.patch(f'/api/v1/activos/ordenes-trabajo/{orden}/', {'descripcion': 'Otra'}, format='json').status_code == 422
+
+
+def test_act_03_permisos(act_03):
+    """Generar, abrir y cerrar exigen activos.gestionar_mantenimiento (el operario no: 403); los repuestos,
+    activos.registrar_uso (el vendedor no: 403)."""
+    act, lote = act_03
+    assert act['operario_granja'].post('/api/v1/activos/ordenes-trabajo/generar/', {}, format='json').status_code == 403
+    orden = act['encargado_finca'].post('/api/v1/activos/ordenes-trabajo/generar/', {}, format='json').data[0]['id']
+    assert _repuesto(act['vendedor'], orden, lote, '1').status_code == 403
+    assert act['operario_granja'].post(f'/api/v1/activos/ordenes-trabajo/{orden}/cerrar/', {}, format='json').status_code == 403
 
 
 @pytest.mark.skip(reason='ACT-04: por construir')

@@ -26,7 +26,8 @@ router.register('depreciaciones', views.DepreciacionViewSet, basename='activos-d
 urlpatterns = [
     # --- Acciones de los casos de uso (responden 501 «por construir» hasta que se programen)
     # ACT-03 · Generar y cerrar órdenes de mantenimiento: POST /api/v1/activos/ordenes-trabajo/generar/
-    path('ordenes-trabajo/generar/', PorConstruir.as_view(caso_de_uso='ACT-03', metodo='POST'), name='act-03-ordenes-trabajo-generar'),
+    path('ordenes-trabajo/generar/', views.GenerarOrdenes.as_view(), name='act-03-ordenes-trabajo-generar'),
+    path('ordenes-trabajo/<int:id>/cerrar/', views.CerrarOrdenTrabajo.as_view(), name='act-03-ordenes-trabajo-id-cerrar'),
     # ACT-04 · Depreciar los activos del mes: POST /api/v1/activos/depreciar/
     path('depreciar/', PorConstruir.as_view(caso_de_uso='ACT-04', metodo='POST'), name='act-04-depreciar'),
     # --- Rutas anidadas: los hijos de un registro; el padre llega en la ruta y se fija al crear

@@ -15,30 +15,49 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
-# transaction y publicar aún no se usan (las funciones están vacías); «noqa» evita el aviso del revisor
-from django.db import transaction  # noqa: F401
 
-from guayacan.eventos import publicar  # noqa: F401
+from django.db import connection, transaction
+from django.db.models import Max
+
+from guayacan.eventos import publicar
+
+from . import models
 
 
-def act_03_generar_cerrar_ordenes_mantenimiento(*, usuario, **datos):
+def act_03_generar_cerrar_ordenes_mantenimiento(*, usuario, fecha=None):
     """ACT-03 · Generar y cerrar órdenes de mantenimiento
 
     Actores: Tareas programadas, Encargado de finca, Operario de campo
-    Fase 2
+    Fase 1
     Tablas: activos.orden_trabajo, activos.repuesto_orden, personal.tarea
-    Reglas en la base: activos.generar_ordenes_trabajo(), activos.cerrar_orden()
-    Endpoints: POST /api/v1/activos/ordenes-trabajo/generar/
-    Requerimientos: RQ-31
+    Reglas en la base: activos.generar_ordenes_trabajo() (pasos 1-2, 1a no duplica la abierta; tarea diaria
+    'ordenes-mantenimiento'), activos.preparar_orden_trabajo() (la orden hecha a mano también llega como tarea),
+    activos.salida_repuesto() (3a kardex y costo), activos.cerrar_orden() (paso 4 reinicia el plan); migración 043
+    Endpoints: POST /api/v1/activos/ordenes-trabajo/generar/ {fecha}; CRUD /ordenes-trabajo/ y /ordenes-trabajo/{id}/repuestos/;
+    POST /ordenes-trabajo/{id}/cerrar/ {lectura_cierre, costo_mano_obra}
+    Requerimientos: RF-15
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Pasos 1 y 2 a pedido (lo mismo que hace la tarea de la noche). Devuelve las órdenes creadas.
     """
-    # Por construir. Pasos sugeridos para ACT-03:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: activos.generar_ordenes_trabajo(), activos.cerrar_orden()
-    # 4. publicar('activos.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('ACT-03: por construir')
+    with transaction.atomic(), connection.cursor() as cur:
+        antes = models.OrdenTrabajo.objects.aggregate(m=Max('id'))['m'] or 0
+        cur.execute('select activos.generar_ordenes_trabajo(coalesce(%s, current_date))', [fecha])
+        return list(models.OrdenTrabajo.objects.filter(id__gt=antes).order_by('id'))
+
+
+def cerrar_orden_trabajo(*, orden, **datos):
+    """ACT-03 paso 4: cierra la orden (la base reinicia el plan desde la lectura) y publica activos.orden_cerrada con su
+    costo para la contabilidad. Devuelve la orden."""
+    with transaction.atomic():
+        for campo, valor in datos.items():
+            setattr(orden, campo, valor)
+        orden.estado = 'cerrada'
+        orden.save(update_fields=['estado', *datos])
+        orden.refresh_from_db()
+        publicar('activos.orden_cerrada', 'activos.orden_trabajo', orden.id,
+                 {'activo_id': orden.activo_id, 'tipo': orden.tipo, 'costo_repuestos': str(orden.costo_repuestos),
+                  'costo_mano_obra': str(orden.costo_mano_obra)})
+    return orden
 
 
 def act_04_depreciar_activos_mes(*, usuario, **datos):

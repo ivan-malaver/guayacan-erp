@@ -7,6 +7,8 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
+from rest_framework import serializers
+
 from guayacan.serializadores import ModeloSerializer
 
 from . import models
@@ -36,7 +38,8 @@ class OrdenTrabajoSerializer(ModeloSerializer):
     class Meta:
         model = models.OrdenTrabajo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # el estado cambia con cerrar; la tarea, los repuestos y el cierre los pone la base (ACT-03)
+        read_only_fields = SOLO_LECTURA + ('estado', 'tarea', 'costo_repuestos', 'cerrada_en', 'lectura_cierre')
 
 
 # activos.repuesto_orden <-> JSON en /api/v1/activos/ordenes-trabajo/{id}/repuestos/
@@ -44,7 +47,8 @@ class RepuestoOrdenSerializer(ModeloSerializer):
     class Meta:
         model = models.RepuestoOrden  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # la orden llega en la ruta; el movimiento de kardex lo crea la base (ACT-03 3a)
+        read_only_fields = SOLO_LECTURA + ('orden', 'movimiento')
 
 
 # activos.uso_activo <-> JSON en /api/v1/activos/usos-activo/
@@ -61,3 +65,14 @@ class DepreciacionSerializer(ModeloSerializer):
         model = models.Depreciacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
         read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+
+
+class GenerarOrdenes(serializers.Serializer):
+    """ACT-03: {fecha} para revisar los planes vencidos a esa fecha (hoy si no llega)."""
+    fecha = serializers.DateField(required=False)
+
+
+class CierreOrden(serializers.Serializer):
+    """ACT-03 paso 4: lectura del horómetro u odómetro al cerrar (si no, la actual) y costo de la mano de obra."""
+    lectura_cierre = serializers.DecimalField(max_digits=10, decimal_places=1, required=False)
+    costo_mano_obra = serializers.DecimalField(max_digits=14, decimal_places=2, required=False)
