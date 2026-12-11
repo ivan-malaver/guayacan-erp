@@ -82,23 +82,3 @@ def act_04_depreciar_activos_mes(*, usuario, mes):
         if comprobante:
             publicar('activos.depreciacion_registrada', 'finanzas.comprobante', comprobante, {'mes': mes.isoformat(), 'total': str(total)})
     return {'mes': mes.replace(day=1), 'total': total, 'comprobante': comprobante}
-
-
-def act_05_asignar_equipo_trabajador(*, usuario, **datos):
-    """ACT-05 · Asignar un equipo a un trabajador
-
-    Actores: Encargado de finca
-    Fase 2
-    Tablas: personal.asignacion_equipo
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-31, RQ-28
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para ACT-05:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('activos.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('ACT-05: por construir')

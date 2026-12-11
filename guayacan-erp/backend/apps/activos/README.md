@@ -10,7 +10,7 @@ Hoja de vida de equipos, planes y órdenes de mantenimiento, uso, repuestos y de
 | ACT-02 | Registrar el uso de un activo | 2 | Operario de campo | CRUD `/api/v1/activos/usos-activo/ {activo, fecha, horas, km, combustible_litros}` (escribir exige `activos.registrar_uso`: administrador, encargado y operario; 2a la pasarela entra por la sincronización): `activos.sumar_uso()` suma al horómetro u odómetro. Sin horas ni km o sobre un activo dañado o dado de baja: 422; un uso no se edita (422). Migración 042 |
 | ACT-03 | Generar y cerrar órdenes de mantenimiento | 2 | Tareas programadas, Encargado de finca, Operario de campo | `POST /api/v1/activos/ordenes-trabajo/generar/ {fecha}` crea las órdenes de los planes vencidos con su tarea (lo mismo que la tarea diaria `ordenes-mantenimiento`; 1a no duplica la abierta); `POST /ordenes-trabajo/` abre una correctiva a mano, que también llega como tarea; `POST /ordenes-trabajo/{id}/cerrar/ {lectura_cierre, costo_mano_obra}` cierra, reinicia el plan y publica `activos.orden_cerrada` (todo con `activos.gestionar_mantenimiento`: administrador y encargado). `POST /ordenes-trabajo/{id}/repuestos/ {producto, cantidad}` (`activos.registrar_uso`): 3a sale del kardex del lote que vence primero y suma su costo. Sin existencias, orden cerrada o cerrar otra vez: 422. Migración 043 |
 | ACT-04 | Depreciar los activos del mes | 2 | Tareas programadas, Contador | `POST /api/v1/activos/depreciar/?mes=AAAA-MM-DD` (permiso `activos.depreciar`: administrador y contador; solo personas): deprecia el mes en línea recta hasta el residual (1a el mismo mes no se repite) y deja el comprobante DEP-AAAAMM en borrador, 5160 por centro de costo contra 1592, para contabilizarlo con FIN-02; publica `activos.depreciacion_registrada`. Responde {mes, total, comprobante}. La tarea del día 1 hace lo mismo. Sin mes o mes inválido: 400. Migración 044 |
-| ACT-05 | Asignar un equipo a un trabajador | 2 | Encargado de finca | CRUD |
+| ACT-05 | Asignar un equipo a un trabajador | 2 | Encargado de finca | CRUD `/api/v1/personal/asignaciones-equipo/ {activo, empleado, estado_entrega}` (escribir exige `personal.asignar_equipo`: administrador y encargado; la hora de entrega la pone la base). Devolver: `PATCH {estado_devolucion}` (la hora, si no llega, la pone la base). Un activo tiene una sola asignación abierta (409); se entrega operativo a un trabajador activo (422); la devolución no se registra dos veces (422); 3a devuelto en mal estado: el activo queda dañado con su orden correctiva (ACT-03). Pendiente: firma del trabajador en la app (paso 2). Migración 045 |
 
 ## Tablas
 
@@ -34,6 +34,7 @@ Hoja de vida de equipos, planes y órdenes de mantenimiento, uso, repuestos y de
 - `activos.sumar_uso()`
 - `activos.validar_activo()`
 - `activos.validar_uso()`
+- `personal.proteger_asignacion_equipo()`
 
 ## Archivos de esta carpeta
 

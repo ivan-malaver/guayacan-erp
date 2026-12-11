@@ -185,6 +185,43 @@ def test_act_04_alternos_y_permisos(act):
     assert act['encargado_finca'].post('/api/v1/activos/depreciar/?mes=2026-12-01').status_code == 403
 
 
-@pytest.mark.skip(reason='ACT-05: por construir')
-def test_act_05_asignar_equipo_trabajador_flujo_principal():
-    """ACT-05 · Asignar un equipo a un trabajador"""
+@pytest.fixture
+def act_05(act):
+    """Un trabajador activo de la finca. Devuelve (act, empleado)."""
+    tercero = _fila("insert into terceros.tercero (tipo_persona, nombres) values ('natural', 'Trabajador ACT') returning id")[0]
+    empleado = _fila("insert into terceros.empleado (tercero_id, cargo, tipo_vinculacion, fecha_ingreso) "
+                     "values (%s, 'operario', 'jornal', '2026-01-01') returning id", tercero)[0]
+    return act, empleado
+
+
+def _asignar(cliente, act, empleado):
+    return cliente.post('/api/v1/personal/asignaciones-equipo/', {'activo': act['activo']['id'], 'empleado': empleado,
+                        'estado_entrega': 'bueno'}, format='json')
+
+
+def test_act_05_asignar_equipo_trabajador_flujo_principal(act_05):
+    """ACT-05 de punta a punta: el encargado entrega la guadañadora (la hora la pone la base); al devolverla registra el
+    estado y queda cerrada; ya puede entregarse a otro."""
+    act, empleado = act_05
+    encargado = act['encargado_finca']
+    r = _asignar(encargado, act, empleado)
+    assert r.status_code == 201 and r.data['entregado_en'] and r.data['devuelto_en'] is None, r.data
+    r = encargado.patch(f"/api/v1/personal/asignaciones-equipo/{r.data['id']}/", {'estado_devolucion': 'bueno'}, format='json')
+    assert r.status_code == 200 and r.data['devuelto_en'] is not None, r.data
+    assert _asignar(encargado, act, empleado).status_code == 201
+
+
+def test_act_05_alternos_y_permisos(act_05):
+    """Una segunda entrega con la asignación abierta: 409. 3a devuelto en mal estado: el activo queda dañado con su orden
+    correctiva, y ya no se entrega (422); la devolución no se registra dos veces (422). El operario no asigna (403)."""
+    act, empleado = act_05
+    encargado = act['encargado_finca']
+    asignacion = _asignar(encargado, act, empleado).data['id']
+    assert _asignar(encargado, act, empleado).status_code == 409
+    url = f'/api/v1/personal/asignaciones-equipo/{asignacion}/'
+    assert encargado.patch(url, {'estado_devolucion': 'malo'}, format='json').status_code == 200
+    assert act['vendedor'].get(f"/api/v1/activos/activos/{act['activo']['id']}/").data['estado'] == 'danado'
+    assert _fila("select count(*) from activos.orden_trabajo where activo_id = %s and tipo = 'correctivo'", act['activo']['id'])[0] == 1
+    assert encargado.patch(url, {'estado_devolucion': 'bueno'}, format='json').status_code == 422
+    assert _asignar(encargado, act, empleado).status_code == 422
+    assert _asignar(act['operario_granja'], act, empleado).status_code == 403

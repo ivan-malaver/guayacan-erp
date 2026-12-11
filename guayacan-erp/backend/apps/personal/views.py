@@ -20,7 +20,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from guayacan.permisos import SoloPersonas
+from guayacan.permisos import EscribeConPermiso, SoloPersonas
 from guayacan.vistas import VistaModelo
 
 from . import models, serializers, services
@@ -120,7 +120,8 @@ class MatrizResponsabilidadViewSet(VistaModelo):
 
 
 # CRUD de personal.asignacion_equipo en /api/v1/personal/asignaciones-equipo/
-class AsignacionEquipoViewSet(VistaModelo):
+class AsignacionEquipoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'personal.asignar_equipo'  # ACT-05
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.AsignacionEquipo.objects.all()
     # Cómo se convierten y validan los datos

@@ -105,6 +105,8 @@ class MatrizResponsabilidadSerializer(ModeloSerializer):
 
 # personal.asignacion_equipo <-> JSON en /api/v1/personal/asignaciones-equipo/
 class AsignacionEquipoSerializer(ModeloSerializer):
+    entregado_en = serializers.DateTimeField(required=False)  # ACT-05: si no llega, la base pone ahora
+
     class Meta:
         model = models.AsignacionEquipo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
