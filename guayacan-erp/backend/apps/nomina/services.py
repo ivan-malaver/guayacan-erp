@@ -43,26 +43,6 @@ def nom_02_preparar_prenomina(*, usuario, periodo):
     return periodo, nuevas
 
 
-def nom_03_registrar_novedades_manuales(*, usuario, **datos):
-    """NOM-03 · Registrar novedades manuales
-
-    Actores: Contador
-    Fase 2
-    Tablas: nomina.novedad
-    Reglas en la base: nomina.validar_novedad(), nomina.proteger_detalle_periodo()
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-29
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para NOM-03:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: nomina.validar_novedad(), nomina.proteger_detalle_periodo()
-    # 4. publicar('nomina.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NOM-03: por construir')
-
-
 def nom_04_liquidar_nomina(*, usuario, **datos):
     """NOM-04 · Liquidar la nómina
 

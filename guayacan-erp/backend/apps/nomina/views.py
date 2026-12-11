@@ -44,11 +44,16 @@ class PeriodoNominaViewSet(EscribeConPermiso, VistaModelo):
 
 
 # CRUD de nomina.novedad en /api/v1/nomina/novedades/
-class NovedadViewSet(VistaModelo):
+class NovedadViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'nomina.preparar'  # NOM-03
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Novedad.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.NovedadSerializer
+
+    def perform_create(self, serializer):
+        serializer.save(origen='manual')  # NOM-03: lo demás lo crea la prenómina
+        serializer.instance.refresh_from_db()
 
 
 # CRUD de nomina.liquidacion en /api/v1/nomina/liquidaciones/

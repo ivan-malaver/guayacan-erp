@@ -7,6 +7,8 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
+from rest_framework import serializers
+
 from guayacan.serializadores import ModeloSerializer
 
 from . import models
@@ -34,10 +36,13 @@ class PeriodoNominaSerializer(ModeloSerializer):
 
 # nomina.novedad <-> JSON en /api/v1/nomina/novedades/
 class NovedadSerializer(ModeloSerializer):
+    valor = serializers.DecimalField(max_digits=14, decimal_places=2, required=False)  # NOM-03: si no llega, cantidad x unitario
+
     class Meta:
         model = models.Novedad  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # NOM-03: por la API solo entran novedades manuales; las de contrato, tareas y jornadas las crea la prenómina
+        read_only_fields = SOLO_LECTURA + ('origen', 'tarea', 'jornada', 'ausencia')
 
 
 # nomina.liquidacion <-> JSON en /api/v1/nomina/liquidaciones/

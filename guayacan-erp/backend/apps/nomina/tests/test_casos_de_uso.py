@@ -113,9 +113,28 @@ def test_nom_02_alternos_y_permisos(nom):
     assert nom['encargado_finca'].post(f"/api/v1/nomina/periodos/{nom['periodo']}/prenomina/").status_code == 422
 
 
-@pytest.mark.skip(reason='NOM-03: por construir')
-def test_nom_03_registrar_novedades_manuales_flujo_principal():
-    """NOM-03 · Registrar novedades manuales"""
+def _novedad(cliente, nom, codigo, **datos):
+    return cliente.post('/api/v1/nomina/novedades/', {'periodo': nom['periodo'], 'empleado': nom['empleados'][0],
+                        'concepto': _concepto(codigo), **datos}, format='json')
+
+
+def test_nom_03_registrar_novedades_manuales_flujo_principal(nom):
+    """NOM-03 de punta a punta: el contador registra 4 horas extra a $10.000 (la base calcula $40.000) y un descuento de
+    préstamo por $50.000; quedan como manuales aunque se pida otro origen; se corrigen mientras el periodo está abierto."""
+    r = _novedad(nom['contador'], nom, 'HED', cantidad='4', valor_unitario='10000', origen='tarea')
+    assert (r.status_code, r.data['valor'], r.data['origen']) == (201, '40000.00', 'manual'), r.data
+    r = _novedad(nom['contador'], nom, 'PRESTAMO', valor='50000', observacion='Cuota 1 de 4')
+    assert r.status_code == 201, r.data
+    assert nom['contador'].patch(f"/api/v1/nomina/novedades/{r.data['id']}/", {'valor': '45000'}, format='json').status_code == 200
+
+
+def test_nom_03_alternos_y_permisos(nom):
+    """3a periodo cerrado o anulado: no recibe novedades ni se corrigen (422). El vendedor no registra novedades (403)."""
+    assert _novedad(nom['vendedor'], nom, 'HED', cantidad='1', valor_unitario='1').status_code == 403
+    novedad = _novedad(nom['contador'], nom, 'HED', cantidad='1', valor_unitario='1').data['id']
+    _fila("update nomina.periodo_nomina set estado = 'anulado' where id = %s returning id", nom['periodo'])
+    assert _novedad(nom['contador'], nom, 'HED', cantidad='1', valor_unitario='1').status_code == 422
+    assert nom['contador'].patch(f'/api/v1/nomina/novedades/{novedad}/', {'valor': '2'}, format='json').status_code == 422
 
 
 @pytest.mark.skip(reason='NOM-04: por construir')
