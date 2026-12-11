@@ -37,11 +37,13 @@ class VistaModelo(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.Upd
         return qs
 
     def perform_create(self, serializer):
-        """Guarda el registro nuevo. En rutas anidadas, fija el padre con el id que viene en la ruta."""
+        """Guarda el registro nuevo. En rutas anidadas, fija el padre con el id que viene en la ruta. Lo relee para que la
+        respuesta traiga lo que llenaron los disparadores de la base (consecutivos, totales, estados)."""
         if self.campo_padre and 'padre' in self.kwargs:
             serializer.save(**{f'{self.campo_padre}_id': self.kwargs['padre']})
         else:
             serializer.save()
+        serializer.instance.refresh_from_db()
 
 
 class PorConstruir(APIView):
