@@ -9688,6 +9688,53 @@ returns table (cuenta varchar, nombre varchar, variacion numeric, clasificacion 
 comment on function finanzas.fuentes_usos(date, date) is 'Estado de fuentes y usos: aumento de activo o disminución de pasivo y patrimonio = uso; lo contrario = fuente';
 
 -- ============================================================================
+-- 32. Compras: cotizaciones con evidencia, órdenes con aprobación, recepción y documento soporte
+-- ============================================================================
+-- CMP-01: una cotización es de un proveedor registrado o con nombre, con precio y vigencia coherentes; lo que carga un
+-- agente lleva el enlace de donde lo sacó (RQ-23: propone con evidencia y no inventa precios, 2a)
+create or replace function compras.validar_precio_referencia() returns trigger language plpgsql as $$
+declare v_web boolean := nucleo.agente_actual() is not null;
+begin
+  if tg_table_name = 'cotizacion_proveedor' then
+    if new.proveedor_id is null and coalesce(btrim(new.nombre_proveedor), '') = '' then
+      raise exception 'La cotización indica el proveedor registrado o su nombre';
+    end if;
+    if new.vigente_hasta < new.fecha then raise exception 'La cotización no puede vencer antes de su fecha'; end if;
+    if new.precio_unitario <= 0 then raise exception 'El precio cotizado debe ser positivo'; end if;
+    v_web := v_web or new.fuente in ('web', 'agente');
+  elsif new.precio_promedio <= 0 or new.precio_minimo > new.precio_promedio or new.precio_promedio > new.precio_maximo then
+    raise exception 'El precio de mercado debe ser positivo y quedar entre el mínimo y el máximo';
+  end if;
+  if v_web and coalesce(btrim(new.fuente_url), '') = '' then
+    raise exception 'Un precio tomado de la web o cargado por un agente lleva el enlace de su fuente';
+  end if;
+  return new;
+end $$;
+create trigger tg_cotizacion_validar before insert or update on compras.cotizacion_proveedor for each row execute function compras.validar_precio_referencia();
+create trigger tg_precio_mercado_validar before insert or update on compras.precio_mercado for each row execute function compras.validar_precio_referencia();
+
+-- CMP-01 paso 3: comparación por producto entre la mejor cotización vigente y el último precio de referencia del mercado
+create view compras.v_comparacion_precios with (security_invoker = true) as
+select p.predio_id, p.id as producto_id, p.sku, p.nombre as producto,
+       c.cotizaciones_vigentes, c.mejor_precio, c.mejor_proveedor,
+       m.mercado, m.fecha as fecha_mercado, m.precio_promedio as precio_mercado,
+       round(100 * (c.mejor_precio - m.precio_promedio) / nullif(m.precio_promedio, 0), 1) as diferencia_pct
+from inventario.producto p
+left join lateral (
+  select count(*) over () as cotizaciones_vigentes, cp.precio_unitario as mejor_precio,
+         coalesce(t.razon_social, btrim(t.nombres || ' ' || coalesce(t.apellidos, '')), cp.nombre_proveedor) as mejor_proveedor
+  from compras.cotizacion_proveedor cp
+  left join terceros.proveedor pr on pr.id = cp.proveedor_id
+  left join terceros.tercero t on t.id = pr.tercero_id
+  where cp.producto_id = p.id and cp.fecha <= current_date and (cp.vigente_hasta is null or cp.vigente_hasta >= current_date)
+  order by cp.precio_unitario, cp.fecha desc limit 1) c on true
+left join lateral (
+  select pm.mercado, pm.fecha, pm.precio_promedio from compras.precio_mercado pm
+  where pm.producto_id = p.id order by pm.fecha desc, pm.id desc limit 1) m on true
+where c.mejor_precio is not null or m.precio_promedio is not null;
+comment on view compras.v_comparacion_precios is 'CMP-01: por producto, la mejor cotización vigente frente al último precio de mercado y su diferencia en porcentaje';
+
+-- ============================================================================
 -- 6. Índice semántico y rol de la aplicación
 -- ============================================================================
 create index ix_fragmento_vector on ia.fragmento_conocimiento using hnsw (vector vector_cosine_ops);

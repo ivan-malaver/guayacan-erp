@@ -7,6 +7,8 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
+from rest_framework import serializers
+
 from guayacan.serializadores import ModeloSerializer
 
 from . import models
@@ -53,3 +55,8 @@ class DocumentoSoporteSerializer(ModeloSerializer):
         model = models.DocumentoSoporte  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
         read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+
+
+class ComparacionParametros(serializers.Serializer):
+    """CMP-01: ?producto= para comparar un solo producto."""
+    producto = serializers.IntegerField(required=False)

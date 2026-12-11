@@ -6,7 +6,7 @@
 
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
-| CMP-01 | Registrar cotizaciones y precios de mercado | 1 | Administrador | CRUD |
+| CMP-01 | Registrar cotizaciones y precios de mercado | 1 | Administrador | CRUD `/api/v1/compras/cotizaciones-proveedor/` y `/precios-mercado/` (escribir exige `compras.registrar_precios`: administrador; leer, todos); la base valida proveedor registrado o nombre, precio positivo, vigencia y rango mín-prom-máx, y exige el enlace de la fuente a lo tomado de la web o cargado por un agente (2a no inventa precios): 422. `GET /comparacion-precios/?producto=`: mejor cotización vigente frente al último precio de mercado y diferencia en %. Migración 037 |
 | CMP-02 | Crear y aprobar una orden de compra | 1 | Administrador | `POST /api/v1/compras/ordenes-compra/{id}/aprobar/` |
 | CMP-03 | Recibir una compra en bodega | 1 | Operario de campo | `POST /api/v1/compras/ordenes-compra/{id}/recibir/` |
 | CMP-04 | Emitir un documento soporte electrónico | 1 | Contador | CRUD |
@@ -23,6 +23,8 @@
 
 ## Reglas de la base que protegen esta app
 
+- `compras.v_comparacion_precios`
+- `compras.validar_precio_referencia()`
 - `inventario.entrada_inicial()`
 
 ## Archivos de esta carpeta

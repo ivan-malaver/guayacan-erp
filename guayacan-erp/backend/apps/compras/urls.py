@@ -24,6 +24,8 @@ router.register('documentos-soporte', views.DocumentoSoporteViewSet, basename='c
 
 urlpatterns = [
     # --- Acciones de los casos de uso (responden 501 «por construir» hasta que se programen)
+    # CMP-01 · Comparar cotizaciones y precios de mercado: GET /api/v1/compras/comparacion-precios/
+    path('comparacion-precios/', views.ComparacionPrecios.as_view(), name='cmp-01-comparacion-precios'),
     # CMP-02 · Crear y aprobar una orden de compra: POST /api/v1/compras/ordenes-compra/{id}/aprobar/
     path('ordenes-compra/<int:id>/aprobar/', PorConstruir.as_view(caso_de_uso='CMP-02', metodo='POST'), name='cmp-02-ordenes-compra-id-aprobar'),
     # CMP-03 · Recibir una compra en bodega: POST /api/v1/compras/ordenes-compra/{id}/recibir/

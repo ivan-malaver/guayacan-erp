@@ -14,9 +14,14 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from guayacan.permisos import EscribeConPermiso
 from guayacan.vistas import VistaModelo
 
-from . import models, serializers
+from . import models, serializers, services
 
 
 # CRUD de compras.orden_compra en /api/v1/compras/ordenes-compra/
@@ -36,7 +41,8 @@ class OrdenCompraDetalleViewSet(VistaModelo):
 
 
 # CRUD de compras.cotizacion_proveedor en /api/v1/compras/cotizaciones-proveedor/
-class CotizacionProveedorViewSet(VistaModelo):
+class CotizacionProveedorViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'compras.registrar_precios'  # CMP-01
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.CotizacionProveedor.objects.all()
     # Cómo se convierten y validan los datos
@@ -44,7 +50,8 @@ class CotizacionProveedorViewSet(VistaModelo):
 
 
 # CRUD de compras.precio_mercado en /api/v1/compras/precios-mercado/
-class PrecioMercadoViewSet(VistaModelo):
+class PrecioMercadoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'compras.registrar_precios'  # CMP-01
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.PrecioMercado.objects.all()
     # Cómo se convierten y validan los datos
@@ -57,3 +64,13 @@ class DocumentoSoporteViewSet(VistaModelo):
     queryset = models.DocumentoSoporte.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.DocumentoSoporteSerializer
+
+
+class ComparacionPrecios(APIView):
+    """CMP-01 · GET /api/v1/compras/comparacion-precios/?producto=: mejor cotización vigente frente al precio de mercado."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        datos = serializers.ComparacionParametros(data=request.query_params)
+        datos.is_valid(raise_exception=True)
+        return Response(services.cmp_01_registrar_cotizaciones_precios_mercado(usuario=request.user, **datos.validated_data))

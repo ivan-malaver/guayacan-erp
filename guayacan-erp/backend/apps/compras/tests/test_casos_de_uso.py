@@ -6,11 +6,89 @@ Cada función es la prueba del flujo principal de un caso de uso. Están marcada
 2. Escriba la prueba del flujo principal y agregue una por cada flujo alterno de la especificación.
 3. Corra pytest desde la carpeta backend (necesita la base cargada; ver INSTALAR.md)."""
 import pytest
+from django.contrib.auth import get_user_model
+from django.db import connection
+from rest_framework.test import APIClient
+
+from guayacan.autenticacion import emitir_tokens
 
 
-@pytest.mark.skip(reason='CMP-01: por construir')
-def test_cmp_01_registrar_cotizaciones_precios_mercado_flujo_principal():
-    """CMP-01 · Registrar cotizaciones y precios de mercado"""
+def _fila(sql, *params):
+    with connection.cursor() as cur:
+        cur.execute(sql, params)
+        return cur.fetchone()
+
+
+def _api(rol, correo, predio):
+    """Cliente de API de una persona nueva con ese rol en la finca."""
+    usuario = _fila("insert into nucleo.usuario (nombre_completo, correo, contrasena_hash) values ('Prueba CMP', %s, 'x') "
+                    "returning id", correo)[0]
+    _fila("insert into nucleo.usuario_rol (usuario_id, rol_id) select %s, id from nucleo.rol where codigo = %s returning id", usuario, rol)
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {emitir_tokens(get_user_model().objects.get(pk=usuario), predio)['acceso']}")
+    return c
+
+
+@pytest.fixture
+def cmp(en_finca):
+    """Personas con la API (administrador, encargado, operario, contador, vendedor), un proveedor y los productos de compra
+    CON-POS (concentrado, perecedero) y CAL-AGR (cal). Devuelve un diccionario."""
+    usuario_id, predio_id = _fila('select u.id, f.predio_id from nucleo.usuario u cross join lateral nucleo.predios_del_usuario(u.id) f '
+                                  'order by 2, 1 limit 1')
+    en_finca(predio=predio_id, usuario=usuario_id)
+    tercero = _fila("insert into terceros.tercero (tipo_persona, nombres, es_proveedor) values ('natural', 'Agroinsumos CMP', true) "
+                    'returning id')[0]
+    proveedor = _fila("insert into terceros.proveedor (tercero_id, categoria) values (%s, 'otro') returning id", tercero)[0]
+    concentrado, cal, bodega = _fila("select (select id from inventario.producto where sku = 'CON-POS'), "
+                                     "(select id from inventario.producto where sku = 'CAL-AGR'), "
+                                     "(select id from inventario.bodega where codigo = 'B01')")
+    api = {rol: _api(rol, f'{rol}-cmp@prueba.local', predio_id)
+           for rol in ('administrador', 'encargado_finca', 'operario_granja', 'contador', 'vendedor')}
+    return {**api, 'proveedor': proveedor, 'concentrado': concentrado, 'cal': cal, 'bodega': bodega}
+
+
+def _hoy(dias=0):
+    return _fila('select current_date + %s', dias)[0].isoformat()
+
+
+def test_cmp_01_registrar_cotizaciones_precios_mercado_flujo_principal(cmp):
+    """CMP-01 de punta a punta: el administrador registra dos cotizaciones del concentrado (una de proveedor registrado y
+    otra de un almacén por nombre) y el precio de referencia de Corabastos; la comparación muestra la mejor cotización
+    vigente frente al mercado y la diferencia en porcentaje. Todos consultan."""
+    admin = cmp['administrador']
+    cot = {'producto': cmp['concentrado'], 'fecha': _hoy(), 'vigente_hasta': _hoy(15), 'fuente': 'telefono'}
+    assert admin.post('/api/v1/compras/cotizaciones-proveedor/', {**cot, 'proveedor': cmp['proveedor'], 'precio_unitario': '98000'},
+                      format='json').status_code == 201
+    r = admin.post('/api/v1/compras/cotizaciones-proveedor/', {**cot, 'nombre_proveedor': 'Almacén El Campo', 'precio_unitario': '95000'},
+                   format='json')
+    assert r.status_code == 201, r.data
+    r = admin.post('/api/v1/compras/precios-mercado/', {'producto': cmp['concentrado'], 'mercado': 'Corabastos', 'fecha': _hoy(),
+                   'precio_minimo': '90000', 'precio_maximo': '110000', 'precio_promedio': '100000', 'unidad': 'bulto'}, format='json')
+    assert r.status_code == 201, r.data
+    r = cmp['vendedor'].get('/api/v1/compras/comparacion-precios/', {'producto': cmp['concentrado']})
+    assert r.status_code == 200 and len(r.data) == 1, r.data
+    fila = r.data[0]
+    assert (fila['cotizaciones_vigentes'], fila['mejor_precio'], fila['mejor_proveedor']) == (2, 95000, 'Almacén El Campo')
+    assert (fila['mercado'], fila['precio_mercado'], float(fila['diferencia_pct'])) == ('Corabastos', 100000, -5.0)
+
+
+def test_cmp_01_alternos_y_permisos(cmp):
+    """Cotización sin proveedor ni nombre, que vence antes de su fecha o tomada de la web sin enlace: 422; precio de
+    mercado fuera de su rango: 422 (2a: no se inventan precios sin fuente). Solo el administrador escribe: 403."""
+    admin = cmp['administrador']
+    cot = {'producto': cmp['concentrado'], 'fecha': _hoy(), 'precio_unitario': '98000', 'fuente': 'telefono'}
+    assert admin.post('/api/v1/compras/cotizaciones-proveedor/', cot, format='json').status_code == 422
+    assert admin.post('/api/v1/compras/cotizaciones-proveedor/', {**cot, 'proveedor': cmp['proveedor'], 'vigente_hasta': _hoy(-1)},
+                      format='json').status_code == 422
+    r = admin.post('/api/v1/compras/cotizaciones-proveedor/', {**cot, 'proveedor': cmp['proveedor'], 'fuente': 'web'}, format='json')
+    assert r.status_code == 422 and 'enlace' in str(r.data), r.data
+    assert admin.post('/api/v1/compras/cotizaciones-proveedor/', {**cot, 'proveedor': cmp['proveedor'], 'fuente': 'web',
+                      'fuente_url': 'https://almacen.example/concentrado'}, format='json').status_code == 201
+    assert admin.post('/api/v1/compras/precios-mercado/', {'producto': cmp['concentrado'], 'mercado': 'SIPSA', 'fecha': _hoy(),
+                      'precio_minimo': '120000', 'precio_promedio': '100000', 'unidad': 'bulto'}, format='json').status_code == 422
+    assert cmp['encargado_finca'].post('/api/v1/compras/cotizaciones-proveedor/', {**cot, 'proveedor': cmp['proveedor']},
+                                       format='json').status_code == 403
+    assert cmp['vendedor'].get('/api/v1/compras/cotizaciones-proveedor/').status_code == 200
 
 
 @pytest.mark.skip(reason='CMP-02: por construir')

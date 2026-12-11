@@ -15,30 +15,29 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
-# transaction y publicar aún no se usan (las funciones están vacías); «noqa» evita el aviso del revisor
+
 from django.db import transaction  # noqa: F401
 
+from guayacan.db import consultar
 from guayacan.eventos import publicar  # noqa: F401
 
 
-def cmp_01_registrar_cotizaciones_precios_mercado(*, usuario, **datos):
+def cmp_01_registrar_cotizaciones_precios_mercado(*, usuario, producto=None):
     """CMP-01 · Registrar cotizaciones y precios de mercado
 
     Actores: Administrador; secundarios: Analista de mercados (IA), Fuentes de mercado
     Fase 1
     Tablas: compras.cotizacion_proveedor, compras.precio_mercado
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: CRUD de sus tablas
+    Reglas en la base: compras.validar_precio_referencia() (proveedor o nombre, precio positivo, vigencia; lo de la web o
+    de un agente lleva el enlace de su fuente: 2a no inventa precios), compras.v_comparacion_precios; migración 037
+    Endpoints: CRUD /api/v1/compras/cotizaciones-proveedor/ y /precios-mercado/ (pasos 1 y 2, escribir exige
+    compras.registrar_precios); GET /api/v1/compras/comparacion-precios/?producto=
     Requerimientos: RQ-23
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Paso 3: la comparación por producto (mejor cotización vigente frente al último precio de mercado).
     """
-    # Por construir. Pasos sugeridos para CMP-01:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('compras.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('CMP-01: por construir')
+    return consultar('select * from compras.v_comparacion_precios where %s::bigint is null or producto_id = %s order by producto',
+                     [producto, producto])
 
 
 def cmp_02_crear_aprobar_orden_compra(*, usuario, **datos):
