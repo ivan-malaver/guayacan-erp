@@ -159,8 +159,21 @@ class ExcursionTemperaturaViewSet(VistaModelo):
 
 
 # CRUD de inventario.bloqueo_lote en /api/v1/inventario/bloqueos-lote/
-class BloqueoLoteViewSet(VistaModelo):
+class BloqueoLoteViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'inventario.decidir_bloqueo'  # INV-07: bloquear a mano o decidir
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.BloqueoLote.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.BloqueoLoteSerializer
+
+
+class DecidirBloqueo(APIView):
+    """INV-07 · POST /api/v1/inventario/bloqueos-lote/{id}/decidir/ {decision, observacion}: liberar o descartar."""
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('inventario.decidir_bloqueo')]
+
+    def post(self, request, id):
+        bloqueo = get_object_or_404(models.BloqueoLote, pk=id)
+        datos = serializers.DecisionBloqueo(data=request.data)
+        datos.is_valid(raise_exception=True)
+        bloqueo = services.inv_07_vigilar_cadena_frio_decidir_sobre(usuario=request.user, bloqueo=bloqueo, **datos.validated_data)
+        return Response(serializers.BloqueoLoteSerializer(bloqueo).data)

@@ -604,10 +604,15 @@ begin
   if old.decision <> 'pendiente' then raise exception 'El bloqueo % ya fue decidido', old.id; end if;
   if new.decision = 'pendiente' then return new; end if;
   if nucleo.agente_actual() is not null then raise exception 'Solo una persona decide sobre un lote bloqueado'; end if;
+  if coalesce(btrim(new.observacion), '') = '' then raise exception 'La decisión sobre un lote bloqueado lleva una observación de lo revisado'; end if;
   new.decidido_por := coalesce(new.decidido_por, nucleo.usuario_actual());
   if new.decidido_por is null then raise exception 'La decisión sobre el lote % debe tener responsable', v_lote.codigo_lote; end if;
   new.decidido_en := now();
   if new.decision = 'liberado' then
+    -- INV-07: con el retiro del mercado abierto (VTA-12) se puede descartar pero no liberar (decisión del usuario, 11 dic 2026)
+    if new.motivo = 'retiro' and exists (select 1 from comercial.retiro_lote where id = new.origen_id and estado <> 'cerrado') then
+      raise exception 'El lote % tiene un retiro abierto: no se libera hasta cerrarlo', v_lote.codigo_lote;
+    end if;
     if not exists (select 1 from inventario.bloqueo_lote where lote_inventario_id = new.lote_inventario_id and decision = 'pendiente' and id <> new.id) then
       update inventario.lote_inventario set estado = case when fecha_vencimiento < current_date then 'vencido'
                                                          when cantidad_disponible + cantidad_reservada = 0 then 'agotado' else 'disponible' end

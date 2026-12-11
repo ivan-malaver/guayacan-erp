@@ -134,22 +134,22 @@ def inv_06_vigilar_vencimientos_liquidar(*, usuario, **datos):
     raise NotImplementedError('INV-06: por construir')
 
 
-def inv_07_vigilar_cadena_frio_decidir_sobre(*, usuario, **datos):
+def inv_07_vigilar_cadena_frio_decidir_sobre(*, usuario, bloqueo, decision, observacion):
     """INV-07 · Vigilar la cadena de frío y decidir sobre un lote bloqueado
 
     Actores: Encargado de finca; secundarios: Pasarela IoT local, Tareas programadas
     Fase 2 · función cadena_frio_finca
     Tablas: inventario.excursion_temperatura, inventario.bloqueo_lote, inventario.vehiculo
-    Reglas en la base: inventario.evaluar_excursion(), inventario.aplicar_bloqueo()
-    Endpoints: POST /api/v1/inventario/bloqueos-lote/{id}/decidir/
+    Reglas en la base: inventario.evaluar_excursion() (pasos 1-2: bloquea al pasar la tolerancia), inventario.aplicar_bloqueo()
+    (3a solo una persona, 3b la decisión no cambia, lleva observación, descartar crea la merma, con el retiro abierto no
+    se libera; migración 034)
+    Endpoints: POST /api/v1/inventario/bloqueos-lote/{id}/decidir/ {decision, observacion}
     Requerimientos: RQ-27
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Pasos 3 y 4: la base registra quién y cuándo decidió. Devuelve el bloqueo.
     """
-    # Por construir. Pasos sugeridos para INV-07:
-    # 1. with transaction.atomic():
-    # 2. La función «cadena_frio_finca» debe estar encendida en la finca (la base lo exige con nucleo.exigir_funcion)
-    # 3. Llamar a la base: inventario.evaluar_excursion(), inventario.aplicar_bloqueo()
-    # 4. publicar('inventario.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('INV-07: por construir')
+    with transaction.atomic():
+        bloqueo.decision, bloqueo.observacion = decision, observacion
+        bloqueo.save(update_fields=['decision', 'observacion'])
+    bloqueo.refresh_from_db()
+    return bloqueo

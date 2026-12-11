@@ -223,6 +223,77 @@ def test_inv_06_vigilar_vencimientos_liquidar_flujo_principal():
     """INV-06 · Vigilar vencimientos y liquidar"""
 
 
-@pytest.mark.skip(reason='INV-07: por construir')
-def test_inv_07_vigilar_cadena_frio_decidir_sobre_flujo_principal():
-    """INV-07 · Vigilar la cadena de frío y decidir sobre un lote bloqueado"""
+@pytest.fixture
+def inv_07(inv_01, inv_02):
+    """Un lote de 40 huevos recibido en la nevera NEV-01 (tolerancia 30 minutos). Devuelve (encargado, operario, vendedor, lote)."""
+    _, encargado, vendedor, _ = inv_01
+    operario, _, lote = inv_02
+    nevera = _fila("select id from inventario.bodega where codigo = 'NEV-01'")[0]
+    return encargado, operario, vendedor, operario.post('/api/v1/inventario/lotes-inventario/', {**lote, 'bodega': nevera}, format='json').data
+
+
+def _decidir(cliente, bloqueo, **datos):
+    return cliente.post(f'/api/v1/inventario/bloqueos-lote/{bloqueo}/decidir/', datos, format='json')
+
+
+def _bloqueo(lote, motivo):
+    return _fila('select id from inventario.bloqueo_lote where lote_inventario_id = %s and motivo = %s', lote['id'], motivo)[0]
+
+
+def test_inv_07_vigilar_cadena_frio_decidir_sobre_flujo_principal(inv_07):
+    """INV-07 de punta a punta: la nevera sale de rango; a los 10 minutos nada (2a), a los 45 la base bloquea el lote;
+    el encargado lo revisa y lo libera con observación; queda quién decidió y el lote vuelve a estar disponible. 3b: la
+    decisión no cambia."""
+    encargado, _, _, lote = inv_07
+    _fila("insert into iot.dispositivo (codigo, tipo, topico_mqtt) values ('PRB-REG', 'registrador_temperatura', 'prueba/frio') returning id")
+    sensor = _fila("insert into iot.sensor (dispositivo_id, codigo, magnitud, unidad) select id, 'PRB-T', 'temperatura', '°C' "
+                   "from iot.dispositivo where codigo = 'PRB-REG' returning id")[0]
+    excursion = _fila('insert into inventario.excursion_temperatura (sensor_id, bodega_id, inicio, temperatura_extrema_c, minutos_fuera) '
+                      "values (%s, %s, now() - interval '10 minutes', 11.5, 10) returning id", sensor, lote['bodega'])[0]
+    assert _lote(encargado, lote)['estado'] == 'disponible'
+    _fila("update inventario.excursion_temperatura set minutos_fuera = 45, fin = now(), estado = 'cerrada' where id = %s returning id", excursion)
+    assert _lote(encargado, lote)['estado'] == 'bloqueado'
+    bloqueo = _bloqueo(lote, 'cadena_frio')
+    r = _decidir(encargado, bloqueo, decision='liberado', observacion='Revisado: huevo íntegro, temperatura recuperada')
+    assert r.status_code == 200, r.data
+    assert r.data['decision'] == 'liberado' and r.data['decidido_por'] is not None and r.data['decidido_en']
+    assert _lote(encargado, lote)['estado'] == 'disponible'
+    r = _decidir(encargado, bloqueo, decision='descartado', observacion='Cambio de opinión')
+    assert r.status_code == 422 and 'ya fue decidido' in str(r.data), r.data
+    r = encargado.patch(f'/api/v1/inventario/bloqueos-lote/{bloqueo}/', {'decision': 'descartado', 'observacion': 'x'}, format='json')
+    assert r.status_code == 422, r.data
+
+
+def test_inv_07_bloqueo_a_mano_y_descarte(inv_07):
+    """El encargado bloquea a mano por calidad; descartar crea la merma de lo disponible (paso 4). Sin observación o con
+    una decisión que no existe: 400."""
+    encargado, _, _, lote = inv_07
+    r = encargado.post('/api/v1/inventario/bloqueos-lote/', {'lote_inventario': lote['id'], 'motivo': 'calidad'}, format='json')
+    assert r.status_code == 201, r.data
+    assert _lote(encargado, lote)['estado'] == 'bloqueado'
+    assert _decidir(encargado, r.data['id'], decision='descartado').status_code == 400
+    assert _decidir(encargado, r.data['id'], decision='pendiente', observacion='x').status_code == 400
+    assert _decidir(encargado, r.data['id'], decision='descartado', observacion='Cáscara contaminada').status_code == 200
+    assert float(_lote(encargado, lote)['cantidad_disponible']) == 0
+    assert _fila("select cantidad::int from inventario.movimiento_inventario where lote_inventario_id = %s and tipo = 'merma' "
+                 "and causa_merma = 'calidad' and documento_tipo = 'bloqueo_lote'", lote['id'])[0] == 40
+
+
+def test_inv_07_retiro_abierto(inv_07):
+    """Con el retiro del mercado abierto (VTA-12) el lote no se libera (422), pero sí se descarta"""
+    encargado, _, _, lote = inv_07
+    _fila("select comercial.abrir_retiro(%s, 'Prueba de retiro')", lote['id'])
+    bloqueo = _bloqueo(lote, 'retiro')
+    r = _decidir(encargado, bloqueo, decision='liberado', observacion='Parece bien')
+    assert r.status_code == 422 and 'retiro abierto' in str(r.data), r.data
+    assert _decidir(encargado, bloqueo, decision='descartado', observacion='Se destruye por el retiro').status_code == 200
+
+
+def test_inv_07_decide_quien_tiene_el_permiso(inv_07):
+    """inventario.decidir_bloqueo (administrador, encargado): el operario no bloquea ni decide; todos consultan"""
+    encargado, operario, vendedor, lote = inv_07
+    assert operario.post('/api/v1/inventario/bloqueos-lote/', {'lote_inventario': lote['id'], 'motivo': 'calidad'},
+                         format='json').status_code == 403
+    bloqueo = encargado.post('/api/v1/inventario/bloqueos-lote/', {'lote_inventario': lote['id'], 'motivo': 'sanitario'}, format='json').data['id']
+    assert _decidir(operario, bloqueo, decision='liberado', observacion='x').status_code == 403
+    assert vendedor.get('/api/v1/inventario/bloqueos-lote/').status_code == 200
