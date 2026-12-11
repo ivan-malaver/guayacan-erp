@@ -229,7 +229,9 @@ def inv_07(inv_01, inv_02):
     _, encargado, vendedor, _ = inv_01
     operario, _, lote = inv_02
     nevera = _fila("select id from inventario.bodega where codigo = 'NEV-01'")[0]
-    return encargado, operario, vendedor, operario.post('/api/v1/inventario/lotes-inventario/', {**lote, 'bodega': nevera}, format='json').data
+    hoy = _fila('select current_date')[0].isoformat()  # al liberar, un lote pasado de su vencimiento queda vencido
+    return encargado, operario, vendedor, operario.post('/api/v1/inventario/lotes-inventario/', {**lote, 'bodega': nevera,
+                                                        'fecha_produccion': hoy}, format='json').data
 
 
 def _decidir(cliente, bloqueo, **datos):
