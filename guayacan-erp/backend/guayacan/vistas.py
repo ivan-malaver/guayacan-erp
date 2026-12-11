@@ -45,6 +45,12 @@ class VistaModelo(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.Upd
             serializer.save()
         serializer.instance.refresh_from_db()
 
+    def perform_update(self, serializer):
+        """Guarda el cambio y relee la fila: los disparadores también llenan campos al modificar (p. ej. la hora de una
+        devolución)."""
+        serializer.save()
+        serializer.instance.refresh_from_db()
+
 
 class PorConstruir(APIView):
     """Acción de un caso de uso declarada en la API pero aún sin programar.
