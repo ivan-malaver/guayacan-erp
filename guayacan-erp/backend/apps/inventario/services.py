@@ -49,18 +49,24 @@ def inv_03_escanear_codigo_pesar_bascula(*, usuario, **datos):
     Actores: Operario de campo, Vendedor; secundarios: Pasarela IoT local
     Fase 1
     Tablas: inventario.lectura_codigo, inventario.pesaje
-    Reglas en la base: peso no estable no vende
-    Endpoints: CRUD de sus tablas
+    Reglas en la base: inventario.resolver_lectura() (etiqueta y resultado: ok, desconocido 2a, anulado, vencido, rechazado
+    si se saca un lote que no se puede vender), inventario.exigir_peso_estable() (3b: un peso no estable no respalda una
+    reserva ni una venta); migración 035
+    Endpoints: POST /api/v1/inventario/lecturas-codigo/ {codigo_leido, accion}; POST /api/v1/inventario/pesajes/
+    {peso_bruto_kg, tara_kg, estable, origen}
     Requerimientos: RF-06, RNF-03
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Registra la lectura (datos con codigo_leido) o el pesaje (datos con peso_bruto_kg, el neto lo calcula aquí). 3a: el
+    peso digitado queda marcado con origen 'digitado'. Devuelve la fila releída con lo que llenó la base.
     """
-    # Por construir. Pasos sugeridos para INV-03:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: peso no estable no vende
-    # 4. publicar('inventario.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('INV-03: por construir')
+    with transaction.atomic():
+        if 'codigo_leido' in datos:
+            fila = models.LecturaCodigo.objects.create(usuario_id=usuario.id, **datos)
+        else:
+            neto = datos['peso_bruto_kg'] - datos.get('tara_kg', 0)
+            fila = models.Pesaje.objects.create(usuario_id=usuario.id, peso_neto_kg=neto, **datos)
+    fila.refresh_from_db()
+    return fila
 
 
 def inv_04_registrar_merma_ajuste_traslado(*, usuario, lote_inventario, **datos):

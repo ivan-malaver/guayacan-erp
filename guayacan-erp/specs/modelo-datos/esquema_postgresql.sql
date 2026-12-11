@@ -6778,6 +6778,37 @@ create or replace function inventario.puede_venderse(l inventario.lote_inventari
      and not exists (select 1 from inventario.bloqueo_lote b where b.lote_inventario_id = l.id and b.decision = 'pendiente') $$;
 comment on function inventario.puede_venderse(inventario.lote_inventario) is 'Patrón Specification: disponible, con existencias, antes de su fecha límite de venta y sin bloqueo abierto';
 
+-- 2.3c INV-03: la base resuelve cada escaneo (también los que llegan sin conexión): busca la etiqueta por el código
+-- leído y decide el resultado; lo que mande el cliente no cuenta. Para sacar o despachar, el lote debe poder venderse.
+create or replace function inventario.resolver_lectura() returns trigger language plpgsql as $$
+declare v_etiqueta inventario.etiqueta; v_lote inventario.lote_inventario;
+begin
+  select * into v_etiqueta from inventario.etiqueta where predio_id = new.predio_id and codigo = btrim(new.codigo_leido);
+  new.etiqueta_id := v_etiqueta.id;
+  if v_etiqueta.id is null then new.resultado := 'desconocido'; return new; end if;
+  if v_etiqueta.anulada then new.resultado := 'anulado'; return new; end if;
+  select * into v_lote from inventario.lote_inventario where id = v_etiqueta.lote_inventario_id;
+  new.resultado := case when v_lote.estado = 'vencido' or v_lote.fecha_vencimiento < current_date then 'vencido'
+                        when new.accion in ('salida', 'despacho') and not inventario.puede_venderse(v_lote) then 'rechazado'
+                        else 'ok' end;
+  return new;
+end $$;
+create trigger tg_lectura_resolver before insert on inventario.lectura_codigo for each row execute function inventario.resolver_lectura();
+-- Una lectura o un pesaje es lo que pasó: no se edita ni se borra (se escanea o se pesa otra vez)
+create trigger tg_lectura_inmutable before update or delete on inventario.lectura_codigo for each row execute function nucleo.impedir_cambio();
+create trigger tg_pesaje_inmutable before update or delete on inventario.pesaje for each row execute function nucleo.impedir_cambio();
+
+-- INV-03 3b: un peso no estable no respalda una venta (el digitado sí, y queda marcado por su origen)
+create or replace function inventario.exigir_peso_estable() returns trigger language plpgsql as $$
+begin
+  if new.pesaje_id is not null and new.tipo in ('reserva', 'salida_venta')
+     and not (select estable from inventario.pesaje where id = new.pesaje_id) then
+    raise exception 'Un peso no estable no se acepta para vender: espere a que la báscula se estabilice';
+  end if;
+  return new;
+end $$;
+create trigger tg_movimiento_peso_estable before insert on inventario.movimiento_inventario for each row execute function inventario.exigir_peso_estable();
+
 -- 2.4 Reservar en orden FEFO (primero lo que vence primero); no toma lotes pasados de su fecha límite de venta
 create or replace function inventario.reservar_fefo(p_detalle bigint) returns numeric language plpgsql as $$
 declare d record; r record; v_pend numeric; v_tomar numeric;

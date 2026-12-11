@@ -114,10 +114,21 @@ class EtiquetaSerializer(ModeloSerializer):
 
 # inventario.lectura_codigo <-> JSON en /api/v1/inventario/lecturas-codigo/
 class LecturaCodigoSerializer(ModeloSerializer):
+    # INV-03 paso 2: lo que la PWA muestra del lote escaneado
+    lote = serializers.SerializerMethodField()
+
     class Meta:
         model = models.LecturaCodigo  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # la base resuelve etiqueta y resultado; el usuario lo pone el servicio (INV-03)
+        read_only_fields = SOLO_LECTURA + ('etiqueta', 'resultado', 'usuario')
+
+    def get_lote(self, lectura):
+        if lectura.etiqueta_id is None:
+            return None
+        lote = lectura.etiqueta.lote_inventario
+        return {'id': lote.id, 'codigo_lote': lote.codigo_lote, 'producto': lote.producto.nombre, 'estado': lote.estado,
+                'fecha_vencimiento': lote.fecha_vencimiento, 'cantidad_disponible': lote.cantidad_disponible}
 
 
 # inventario.pesaje <-> JSON en /api/v1/inventario/pesajes/
@@ -125,7 +136,8 @@ class PesajeSerializer(ModeloSerializer):
     class Meta:
         model = models.Pesaje  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # el neto (bruto - tara) y el usuario los pone el servicio (INV-03)
+        read_only_fields = SOLO_LECTURA + ('peso_neto_kg', 'usuario')
 
 
 # inventario.conteo_fisico <-> JSON en /api/v1/inventario/conteos/

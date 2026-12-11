@@ -140,17 +140,61 @@ def test_inv_02_recibe_quien_tiene_el_permiso(inv_02):
     assert vendedor.get('/api/v1/inventario/lotes-inventario/').status_code == 200
 
 
-@pytest.mark.skip(reason='INV-03: por construir')
-def test_inv_03_escanear_codigo_pesar_bascula_flujo_principal():
-    """INV-03 · Escanear un código y pesar con báscula"""
-
-
 @pytest.fixture
 def inv_04(inv_01, inv_02):
     """Un lote de 40 huevos recibido en B01 por el operario. Devuelve (operario, encargado, vendedor, lote)."""
     _, encargado, vendedor, _ = inv_01
     operario, _, lote = inv_02
     return operario, encargado, vendedor, operario.post('/api/v1/inventario/lotes-inventario/', lote, format='json').data
+
+
+@pytest.fixture
+def inv_03(inv_01, inv_02):
+    """Un lote de huevo producido hoy (fecha relativa: se puede vender). Devuelve (encargado, vendedor, lote)."""
+    _, encargado, vendedor, _ = inv_01
+    operario, _, lote = inv_02
+    hoy = _fila('select current_date')[0].isoformat()
+    return encargado, vendedor, operario.post('/api/v1/inventario/lotes-inventario/', {**lote, 'fecha_produccion': hoy}, format='json').data
+
+
+def test_inv_03_escanear_codigo_pesar_bascula_flujo_principal(inv_03):
+    """INV-03 de punta a punta: el vendedor escanea la etiqueta del lote -> la base encuentra la etiqueta, resultado ok y
+    la respuesta trae producto, vencimiento y estado; luego pesa en la báscula (el neto lo calcula el servidor) y una
+    reserva respaldada por ese pesaje estable pasa."""
+    _, vendedor, lote = inv_03
+    r = vendedor.post('/api/v1/inventario/lecturas-codigo/', {'codigo_leido': lote['codigo_lote'], 'accion': 'salida',
+                      'resultado': 'desconocido'}, format='json')
+    assert r.status_code == 201, r.data
+    assert (r.data['resultado'], r.data['etiqueta'], r.data['usuario'] is not None) == ('ok', lote['etiqueta']['id'], True)
+    assert (r.data['lote']['codigo_lote'], r.data['lote']['estado']) == (lote['codigo_lote'], 'disponible')
+    r = vendedor.post('/api/v1/inventario/pesajes/', {'peso_bruto_kg': '2.150', 'tara_kg': '0.150', 'estable': True,
+                      'origen': 'bascula_automatica'}, format='json')
+    assert (r.status_code, r.data['peso_neto_kg']) == (201, '2.000'), r.data
+    _fila("insert into inventario.movimiento_inventario (lote_inventario_id, tipo, cantidad, costo_unitario, documento_tipo, "
+          "documento_id, usuario_id, pesaje_id) values (%s, 'reserva', 1, 0, 'prueba', 1, %s, %s) returning id",
+          lote['id'], r.data['usuario'], r.data['id'])
+
+
+def test_inv_03_alternos(inv_03):
+    """2a código desconocido; una etiqueta de un lote bloqueado que se quiere sacar: rechazado (consultarla sí es ok).
+    3a peso digitado queda marcado. 3b un peso no estable no respalda una venta: la base lo rechaza. Una lectura no se
+    edita: 422."""
+    encargado, vendedor, lote = inv_03
+    r = vendedor.post('/api/v1/inventario/lecturas-codigo/', {'codigo_leido': 'NO-EXISTE', 'accion': 'consulta'}, format='json')
+    assert (r.status_code, r.data['resultado'], r.data['lote']) == (201, 'desconocido', None), r.data
+    assert encargado.post('/api/v1/inventario/bloqueos-lote/', {'lote_inventario': lote['id'], 'motivo': 'calidad'},
+                          format='json').status_code == 201
+    leer = lambda accion: vendedor.post('/api/v1/inventario/lecturas-codigo/', {'codigo_leido': lote['codigo_lote'],  # noqa: E731
+                                        'accion': accion}, format='json').data
+    assert (leer('despacho')['resultado'], leer('consulta')['resultado']) == ('rechazado', 'ok')
+    assert vendedor.patch(f"/api/v1/inventario/lecturas-codigo/{leer('consulta')['id']}/", {'accion': 'salida'},
+                          format='json').status_code == 422
+    r = vendedor.post('/api/v1/inventario/pesajes/', {'peso_bruto_kg': '1', 'estable': False, 'origen': 'digitado'}, format='json')
+    assert (r.status_code, r.data['origen'], r.data['peso_neto_kg']) == (201, 'digitado', '1.000'), r.data
+    with pytest.raises(Exception, match='peso no estable'):
+        _fila("insert into inventario.movimiento_inventario (lote_inventario_id, tipo, cantidad, costo_unitario, documento_tipo, "
+              "documento_id, usuario_id, pesaje_id) values (%s, 'salida_venta', 1, 0, 'prueba', 1, %s, %s) returning id",
+              lote['id'], r.data['usuario'], r.data['id'])
 
 
 def _mover(cliente, lote, **datos):

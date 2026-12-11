@@ -117,6 +117,9 @@ class LecturaCodigoViewSet(VistaModelo):
     # Cómo se convierten y validan los datos
     serializer_class = serializers.LecturaCodigoSerializer
 
+    def perform_create(self, serializer):
+        serializer.instance = services.inv_03_escanear_codigo_pesar_bascula(usuario=self.request.user, **serializer.validated_data)
+
 
 # CRUD de inventario.pesaje en /api/v1/inventario/pesajes/
 class PesajeViewSet(VistaModelo):
@@ -124,6 +127,9 @@ class PesajeViewSet(VistaModelo):
     queryset = models.Pesaje.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.PesajeSerializer
+
+    def perform_create(self, serializer):
+        serializer.instance = services.inv_03_escanear_codigo_pesar_bascula(usuario=self.request.user, **serializer.validated_data)
 
 
 # CRUD de inventario.conteo_fisico en /api/v1/inventario/conteos/
