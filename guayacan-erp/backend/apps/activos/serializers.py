@@ -76,3 +76,8 @@ class CierreOrden(serializers.Serializer):
     """ACT-03 paso 4: lectura del horómetro u odómetro al cerrar (si no, la actual) y costo de la mano de obra."""
     lectura_cierre = serializers.DecimalField(max_digits=10, decimal_places=1, required=False)
     costo_mano_obra = serializers.DecimalField(max_digits=14, decimal_places=2, required=False)
+
+
+class Mes(serializers.Serializer):
+    """ACT-04: ?mes= cualquier día del mes a depreciar."""
+    mes = serializers.DateField()

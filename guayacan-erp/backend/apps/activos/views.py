@@ -19,7 +19,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from guayacan.permisos import EscribeConPermiso, requiere
+from guayacan.permisos import EscribeConPermiso, SoloPersonas, requiere
 from guayacan.vistas import VistaModelo
 
 from . import models, serializers, services
@@ -98,3 +98,13 @@ class CerrarOrdenTrabajo(APIView):
         datos.is_valid(raise_exception=True)
         orden = services.cerrar_orden_trabajo(orden=get_object_or_404(models.OrdenTrabajo, pk=id), **datos.validated_data)
         return Response(serializers.OrdenTrabajoSerializer(orden).data)
+
+
+class Depreciar(APIView):
+    """ACT-04 · POST /api/v1/activos/depreciar/?mes=: deprecia el mes y deja su comprobante en borrador."""
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('activos.depreciar')]
+
+    def post(self, request):
+        datos = serializers.Mes(data=request.query_params)
+        datos.is_valid(raise_exception=True)
+        return Response(services.act_04_depreciar_activos_mes(usuario=request.user, **datos.validated_data))

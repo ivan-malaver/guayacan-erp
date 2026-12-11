@@ -63,9 +63,9 @@ app.conf.beat_schedule = {
     # Núcleo: crea por adelantado las particiones mensuales de las tablas grandes (día 25 de cada mes)
     'particiones': {'task': 'guayacan.tareas.global_', 'schedule': crontab(day_of_month=25, hour=1, minute=0),
                     'args': ('select nucleo.mantener_particiones()',)},
-    # Activos: depreciación del mes anterior (día 1)
+    # Activos: depreciación del mes anterior con su comprobante en borrador (día 1, ACT-04)
     'depreciacion': {'task': 'guayacan.tareas.por_finca', 'schedule': crontab(day_of_month=1, hour=3, minute=0),
-                     'args': ("select activos.depreciar_mes((date_trunc('month', current_date) - interval '1 month')::date)",)},
+                     'args': ("select activos.depreciar_y_registrar((date_trunc('month', current_date) - interval '1 month')::date)",)},
     # Finanzas: indicadores financieros del mes anterior (día 2)
     'indicadores': {'task': 'guayacan.tareas.por_finca', 'schedule': crontab(day_of_month=2, hour=3, minute=0),
                     'args': ("select finanzas.calcular_indicadores((date_trunc('month', current_date) - interval '1 month')::date, "

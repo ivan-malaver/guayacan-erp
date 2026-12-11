@@ -29,7 +29,7 @@ urlpatterns = [
     path('ordenes-trabajo/generar/', views.GenerarOrdenes.as_view(), name='act-03-ordenes-trabajo-generar'),
     path('ordenes-trabajo/<int:id>/cerrar/', views.CerrarOrdenTrabajo.as_view(), name='act-03-ordenes-trabajo-id-cerrar'),
     # ACT-04 · Depreciar los activos del mes: POST /api/v1/activos/depreciar/
-    path('depreciar/', PorConstruir.as_view(caso_de_uso='ACT-04', metodo='POST'), name='act-04-depreciar'),
+    path('depreciar/', views.Depreciar.as_view(), name='act-04-depreciar'),
     # --- Rutas anidadas: los hijos de un registro; el padre llega en la ruta y se fija al crear
     path('ordenes-trabajo/<int:padre>/repuestos/', views.RepuestoOrdenViewSet.as_view({'get': 'list', 'post': 'create'}, campo_padre='orden'), name='activos-repuestos-lista'),
     path('ordenes-trabajo/<int:padre>/repuestos/<int:pk>/', views.RepuestoOrdenViewSet.as_view({'get': 'retrieve', 'put': 'update', 'patch': 'partial_update'}, campo_padre='orden'), name='activos-repuestos-detalle'),

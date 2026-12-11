@@ -60,24 +60,28 @@ def cerrar_orden_trabajo(*, orden, **datos):
     return orden
 
 
-def act_04_depreciar_activos_mes(*, usuario, **datos):
+def act_04_depreciar_activos_mes(*, usuario, mes):
     """ACT-04 · Depreciar los activos del mes
 
     Actores: Tareas programadas, Contador
-    Fase 2
+    Fase 1
     Tablas: activos.depreciacion
-    Reglas en la base: activos.depreciar_mes()
-    Endpoints: POST /api/v1/activos/depreciar/?mes=
-    Requerimientos: RQ-31, RQ-38
+    Reglas en la base: activos.depreciar_mes() (paso 2 línea recta hasta el residual; 1a no repite el mes),
+    activos.depreciar_y_registrar() (paso 3 comprobante 5160 contra 1592 en borrador); migración 044
+    Endpoints: POST /api/v1/activos/depreciar/?mes=AAAA-MM-DD
+    Requerimientos: RQ-21
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Lo mismo que la tarea del día 1. El comprobante queda en borrador: lo contabiliza una persona (FIN-02). Publica
+    activos.depreciacion_registrada. Devuelve {mes, total, comprobante} (comprobante None si no había nada que depreciar).
     """
-    # Por construir. Pasos sugeridos para ACT-04:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: activos.depreciar_mes()
-    # 4. publicar('activos.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('ACT-04: por construir')
+    with transaction.atomic(), connection.cursor() as cur:
+        cur.execute('select activos.depreciar_y_registrar(%s)', [mes])
+        comprobante = cur.fetchone()[0]
+        cur.execute("select coalesce(sum(valor), 0) from activos.depreciacion where mes = date_trunc('month', %s::date)", [mes])
+        total = cur.fetchone()[0]
+        if comprobante:
+            publicar('activos.depreciacion_registrada', 'finanzas.comprobante', comprobante, {'mes': mes.isoformat(), 'total': str(total)})
+    return {'mes': mes.replace(day=1), 'total': total, 'comprobante': comprobante}
 
 
 def act_05_asignar_equipo_trabajador(*, usuario, **datos):

@@ -163,9 +163,26 @@ def test_act_03_permisos(act_03):
     assert act['operario_granja'].post(f'/api/v1/activos/ordenes-trabajo/{orden}/cerrar/', {}, format='json').status_code == 403
 
 
-@pytest.mark.skip(reason='ACT-04: por construir')
-def test_act_04_depreciar_activos_mes_flujo_principal():
-    """ACT-04 · Depreciar los activos del mes"""
+def test_act_04_depreciar_activos_mes_flujo_principal(act):
+    """ACT-04 de punta a punta: el contador deprecia el mes -> 1.200.000 / 12 = 100.000 y el comprobante DEP-AAAAMM en
+    borrador con el gasto 5160 contra la depreciación acumulada 1592, cuadrado; 1a el mismo mes otra vez no hace nada."""
+    contador = act['contador']
+    r = contador.post(f"/api/v1/activos/depreciar/?mes={_fila('select current_date')[0].isoformat()}")
+    assert r.status_code == 200 and r.data['total'] == 100000 and r.data['comprobante'], r.data
+    assert _fila('select numero, estado from finanzas.comprobante where id = %s', r.data['comprobante']) == \
+        (f"DEP-{r.data['mes'].strftime('%Y%m')}", 'borrador')
+    assert _fila("select string_agg(c.codigo || ':' || (m.debito - m.credito)::int, ',' order by c.codigo) from finanzas.movimiento_contable m "
+                 "join finanzas.cuenta_contable c on c.id = m.cuenta_id where m.comprobante_id = %s", r.data['comprobante'])[0] == \
+        '1592:-100000,5160:100000'
+    r = contador.post(f"/api/v1/activos/depreciar/?mes={_fila('select current_date')[0].isoformat()}")
+    assert (r.data['total'], r.data['comprobante']) == (100000, None), r.data
+
+
+def test_act_04_alternos_y_permisos(act):
+    """Sin mes o con un mes inválido: 400; depreciar exige activos.depreciar (administrador, contador): el encargado no (403)."""
+    assert act['contador'].post('/api/v1/activos/depreciar/').status_code == 400
+    assert act['contador'].post('/api/v1/activos/depreciar/?mes=2026-13-01').status_code == 400
+    assert act['encargado_finca'].post('/api/v1/activos/depreciar/?mes=2026-12-01').status_code == 403
 
 
 @pytest.mark.skip(reason='ACT-05: por construir')
