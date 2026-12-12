@@ -236,9 +236,81 @@ def test_nom_05_alternos_y_permisos(nom_04, en_finca):
     assert _fila('select estado from nomina.periodo_nomina where id = %s', nom['periodo'])[0] == 'prenomina'
 
 
-@pytest.mark.skip(reason='NOM-06: por construir')
-def test_nom_06_preparar_aprobar_pagos_nomina_flujo_principal():
-    """NOM-06 · Preparar y aprobar los pagos de nómina"""
+@pytest.fixture
+def nom_06(nom_04):
+    """El periodo liquidado, con la causación contabilizada por el contador y cerrado por la familia. Devuelve nom con
+    'liquidaciones' (operaria, mayordomo) como (id, neto)."""
+    nom = nom_04
+    comprobante = _causacion(nom)
+    assert nom['contador'].post(f'/api/v1/finanzas/comprobantes/{comprobante}/contabilizar/').status_code == 200
+    assert nom['familia'].post(f"/api/v1/nomina/periodos/{nom['periodo']}/cerrar/").status_code == 200
+    return {**nom, 'liquidaciones': [_fila('select id, neto from nomina.liquidacion where periodo_id = %s and empleado_id = %s', nom['periodo'], e)
+                                     for e in nom['empleados']]}
+
+
+def _preparar(api, liquidacion, valor):
+    return api.post('/api/v1/nomina/pagos-nomina/', {'liquidacion': liquidacion, 'medio': 'transferencia', 'valor': str(valor)}, format='json')
+
+
+def test_nom_06_preparar_aprobar_pagos_nomina_flujo_principal(nom_06):
+    """NOM-06 de punta a punta con un pago grande (mayordomo, neto sobre monto_doble_aprobacion de 3.000.000): el contador
+    prepara, la familia aprueba, 4a pagar sin segunda aprobación: 422; el encargado da la segunda y el contador registra la
+    referencia -> la liquidación queda pagada y el pago hecho ya no se edita."""
+    nom = nom_06
+    liquidacion, neto = nom['liquidaciones'][1]
+    assert neto > 3000000
+    r = _preparar(nom['contador'], liquidacion, neto)
+    assert r.status_code == 201 and r.data['preparado_por'] is not None, r.data
+    pago = f"/api/v1/nomina/pagos-nomina/{r.data['id']}/"
+    r = nom['familia'].post(pago + 'aprobar/')
+    assert r.status_code == 200 and r.data['aprobado_por'] not in (None, r.data['preparado_por']), r.data
+    r = nom['contador'].post(pago + 'pagar/', {'referencia': 'TRF-001'}, format='json')
+    assert r.status_code == 422 and 'segunda aprobaci' in str(r.data), r.data
+    r = nom['encargado_finca'].post(pago + 'segunda-aprobacion/')
+    assert r.status_code == 200 and r.data['segunda_aprobacion_por'] is not None, r.data
+    r = nom['contador'].post(pago + 'pagar/', {'referencia': 'TRF-001'}, format='json')
+    assert r.status_code == 200 and r.data['referencia'] == 'TRF-001' and r.data['pagado_en'], r.data
+    assert _fila('select estado from nomina.liquidacion where id = %s', liquidacion)[0] == 'pagada'
+    assert nom['contador'].patch(pago, {'medio': 'efectivo'}, format='json').status_code == 422
+
+
+def test_nom_06_segregacion_de_firmas(nom_06):
+    """Cada firma con su permiso: el encargado (segunda aprobación) no da la primera (403); el contador (prepara) no
+    aprueba; ni la familia ni el administrador preparan ni pagan. La segunda no va antes de la primera; el pago aprobado no
+    cambia; sin referencia: 400. Un agente no aprueba (403)."""
+    nom = nom_06
+    liquidacion, neto = nom['liquidaciones'][0]
+    for rol in ('familia', 'administrador', 'encargado_finca'):
+        assert _preparar(nom[rol], liquidacion, neto).status_code == 403, rol
+    r = _preparar(nom['contador'], liquidacion, neto)
+    assert r.status_code == 201, r.data
+    pago = f"/api/v1/nomina/pagos-nomina/{r.data['id']}/"
+    assert nom['encargado_finca'].post(pago + 'aprobar/').status_code == 403
+    assert nom['contador'].post(pago + 'aprobar/').status_code == 403
+    r = nom['encargado_finca'].post(pago + 'segunda-aprobacion/')
+    assert r.status_code == 422 and 'despu' in str(r.data), r.data
+    predio = _fila('select predio_id from nomina.periodo_nomina where id = %s', nom['periodo'])[0]
+    agente = _fila("select id from ia.agente where codigo = 'asistente_contable'")[0]
+    assert _agente_api('familia-nom@prueba.local', predio, agente).post(pago + 'aprobar/').status_code == 403
+    assert nom['familia'].post(pago + 'aprobar/').status_code == 200
+    r = nom['contador'].patch(pago, {'valor': '1000'}, format='json')
+    assert r.status_code == 422 and 'aprobado' in str(r.data), r.data
+    assert nom['contador'].post(pago + 'pagar/', {}, format='json').status_code == 400
+    for rol in ('familia', 'administrador'):
+        assert nom[rol].post(pago + 'pagar/', {'referencia': 'X'}, format='json').status_code == 403, rol
+    r = nom['contador'].post(pago + 'pagar/', {'referencia': 'BREB-77'}, format='json')
+    assert r.status_code == 200 and r.data['referencia'] == 'BREB-77', r.data
+
+
+def test_nom_06_valor_y_liquidacion(nom_06):
+    """1a el pago no supera el neto (422). Una liquidación sin aprobar (periodo sin cerrar) no se paga (422)."""
+    nom = nom_06
+    liquidacion, neto = nom['liquidaciones'][0]
+    r = _preparar(nom['contador'], liquidacion, neto + 1)
+    assert r.status_code == 422 and 'supera el neto' in str(r.data), r.data
+    _fila("update nomina.liquidacion set estado = 'borrador' where id = %s returning id", liquidacion)  # como antes del cierre
+    r = _preparar(nom['contador'], liquidacion, 1)
+    assert r.status_code == 422 and 'aprobadas' in str(r.data), r.data
 
 
 @pytest.mark.skip(reason='NOM-07: por construir')

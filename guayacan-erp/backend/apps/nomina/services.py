@@ -17,8 +17,12 @@ Cada función está vacía (NotImplementedError) y su documentación resume la e
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
 
 from django.db import connection, transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
 
 from guayacan.eventos import publicar
+
+from . import models
 
 
 def nom_02_preparar_prenomina(*, usuario, periodo):
@@ -90,24 +94,41 @@ def nom_05_cerrar_periodo_nomina(*, usuario, periodo):
     return periodo
 
 
-def nom_06_preparar_aprobar_pagos_nomina(*, usuario, **datos):
-    """NOM-06 · Preparar y aprobar los pagos de nómina
+def nom_06_aprobar_pago(*, usuario, pago_id, segunda=False):
+    """NOM-06 · Preparar y aprobar los pagos de nómina: primera aprobación (familia) o segunda (encargado)
 
-    Actores: Contador, Familia
+    Actores: Contador, Familia (y el encargado para la segunda aprobación)
     Fase 2
     Tablas: nomina.pago_nomina
-    Reglas en la base: nomina.validar_pago(), nomina.marcar_pagada()
-    Endpoints: CRUD de sus tablas
+    Reglas en la base: nomina.validar_pago() (1a no supera el neto, 2a quien prepara no aprueba, nadie aprueba su propio
+    pago, la segunda es de una tercera persona y va después de la primera, el pago aprobado no cambia); migración 050
+    Endpoints: CRUD /api/v1/nomina/pagos-nomina/ (prepara el contador), POST /pagos-nomina/{id}/aprobar/ y
+    POST /pagos-nomina/{id}/segunda-aprobacion/
     Requerimientos: RQ-29
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Devuelve el pago.
     """
-    # Por construir. Pasos sugeridos para NOM-06:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: nomina.validar_pago(), nomina.marcar_pagada()
-    # 4. publicar('nomina.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NOM-06: por construir')
+    campo = 'segunda_aprobacion_por_id' if segunda else 'aprobado_por_id'
+    with transaction.atomic():
+        pago = get_object_or_404(models.PagoNomina.objects.select_for_update(), pk=pago_id)
+        setattr(pago, campo, usuario.id)
+        pago.save(update_fields=[campo.removesuffix('_id')])
+        pago.refresh_from_db()
+    return pago
+
+
+def nom_06_registrar_pago(*, usuario, pago_id, referencia):
+    """NOM-06 paso 4: el contador registra la transferencia hecha con su referencia. La base exige la aprobación y, sobre
+    monto_doble_aprobacion, la segunda (4a); con el neto pagado, nomina.marcar_pagada() deja la liquidación pagada.
+    Publica nomina.pago_registrado. Devuelve el pago."""
+    with transaction.atomic():
+        pago = get_object_or_404(models.PagoNomina.objects.select_for_update(), pk=pago_id)
+        pago.pagado_en, pago.referencia = timezone.now(), referencia
+        pago.save(update_fields=['pagado_en', 'referencia'])
+        pago.refresh_from_db()
+        publicar('nomina.pago_registrado', 'nomina.pago_nomina', pago.id,
+                 {'liquidacion_id': pago.liquidacion_id, 'valor': str(pago.valor), 'medio': pago.medio, 'referencia': referencia})
+    return pago
 
 
 def nom_07_generar_pila_exportar_contador(*, usuario, **datos):

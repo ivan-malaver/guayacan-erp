@@ -90,7 +90,8 @@ class PagoNominaSerializer(ModeloSerializer):
     class Meta:
         model = models.PagoNomina  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # NOM-06: quien prepara es quien llama; aprobar, segunda aprobación y pagar son acciones aparte
+        read_only_fields = SOLO_LECTURA + ('preparado_por', 'aprobado_por', 'segunda_aprobacion_por', 'pagado_en', 'referencia')
 
 
 # nomina.exportacion_nomina <-> JSON en /api/v1/nomina/exportaciones-nomina/

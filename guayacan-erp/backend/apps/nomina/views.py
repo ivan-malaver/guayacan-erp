@@ -15,6 +15,7 @@ La seguridad no se programa aquí: el middleware fija la finca y el usuario, y P
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
 from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -97,11 +98,16 @@ class PlanillaPilaViewSet(VistaModelo):
 
 
 # CRUD de nomina.pago_nomina en /api/v1/nomina/pagos-nomina/
-class PagoNominaViewSet(VistaModelo):
+class PagoNominaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'nomina.preparar_pago'  # NOM-06: solo el contador prepara
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.PagoNomina.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.PagoNominaSerializer
+
+    def perform_create(self, serializer):
+        serializer.save(preparado_por_id=self.request.user.id)  # NOM-06: prepara quien llama
+        serializer.instance.refresh_from_db()
 
 
 # CRUD de nomina.exportacion_nomina en /api/v1/nomina/exportaciones-nomina/
@@ -137,3 +143,31 @@ class Cerrar(APIView):
     def post(self, request, id):
         periodo = services.nom_05_cerrar_periodo_nomina(usuario=request.user, periodo=get_object_or_404(models.PeriodoNomina, pk=id))
         return Response(serializers.PeriodoNominaSerializer(periodo).data)
+
+
+class AprobarPago(APIView):
+    """NOM-06 · POST /api/v1/nomina/pagos-nomina/{id}/aprobar/ (nomina.aprobar_pago) y .../segunda-aprobacion/
+    (nomina.segunda_aprobacion): cada firma tiene su permiso, para que nadie dé las dos."""
+    segunda = False
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('nomina.aprobar_pago')]
+
+    def post(self, request, id):
+        pago = services.nom_06_aprobar_pago(usuario=request.user, pago_id=id, segunda=self.segunda)
+        return Response(serializers.PagoNominaSerializer(pago).data)
+
+
+class SegundaAprobacionPago(AprobarPago):
+    segunda = True
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('nomina.segunda_aprobacion')]
+
+
+class PagarPago(APIView):
+    """NOM-06 · POST /api/v1/nomina/pagos-nomina/{id}/pagar/ {referencia}: el contador registra la transferencia hecha."""
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('nomina.preparar_pago')]
+
+    def post(self, request, id):
+        referencia = (request.data.get('referencia') or '').strip()
+        if not referencia or len(referencia) > 80:
+            raise ValidationError({'referencia': 'La referencia del pago es obligatoria (hasta 80 caracteres)'})
+        pago = services.nom_06_registrar_pago(usuario=request.user, pago_id=id, referencia=referencia)
+        return Response(serializers.PagoNominaSerializer(pago).data)
