@@ -43,24 +43,29 @@ def nom_02_preparar_prenomina(*, usuario, periodo):
     return periodo, nuevas
 
 
-def nom_04_liquidar_nomina(*, usuario, **datos):
+def nom_04_liquidar_nomina(*, usuario, periodo):
     """NOM-04 · Liquidar la nómina
 
     Actores: Contador
-    Fase 2
+    Fase 1
     Tablas: nomina.liquidacion, nomina.liquidacion_detalle, nomina.provision_prestacion
-    Reglas en la base: nomina.liquidar()
+    Reglas en la base: nomina.liquidar() (devengado, aportes del trabajador, neto y provisiones de contrato con tarifas de
+    parámetros; 1a reemplaza la anterior), nomina.causar() (comprobante de causación en borrador); migración 047
     Endpoints: POST /api/v1/nomina/periodos/{id}/liquidar/
-    Requerimientos: RQ-29
+    Requerimientos: RF-17
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Paso 4: el desprendible de cada trabajador está en /liquidaciones/ y /liquidaciones/{id}/detalles/. El contador
+    contabiliza la causación (FIN-02) antes de cerrar (NOM-05). Publica nomina.liquidada. Devuelve el periodo con el
+    número de liquidaciones.
     """
-    # Por construir. Pasos sugeridos para NOM-04:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: nomina.liquidar()
-    # 4. publicar('nomina.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NOM-04: por construir')
+    with transaction.atomic(), connection.cursor() as cur:
+        cur.execute('select nomina.liquidar(%s)', [periodo.id])
+        liquidaciones = cur.fetchone()[0]
+        cur.execute('select nomina.causar(%s)', [periodo.id])
+        periodo.refresh_from_db()
+        publicar('nomina.liquidada', 'nomina.periodo_nomina', periodo.id,
+                 {'codigo': periodo.codigo, 'liquidaciones': liquidaciones, 'comprobante_id': periodo.comprobante_id})
+    return periodo, liquidaciones
 
 
 def nom_05_cerrar_periodo_nomina(*, usuario, **datos):

@@ -137,9 +137,47 @@ def test_nom_03_alternos_y_permisos(nom):
     assert nom['contador'].patch(f'/api/v1/nomina/novedades/{novedad}/', {'valor': '2'}, format='json').status_code == 422
 
 
-@pytest.mark.skip(reason='NOM-04: por construir')
-def test_nom_04_liquidar_nomina_flujo_principal():
-    """NOM-04 · Liquidar la nómina"""
+@pytest.fixture
+def nom_04(nom):
+    """El periodo con su prenómina preparada. Devuelve nom."""
+    assert nom['contador'].post(f"/api/v1/nomina/periodos/{nom['periodo']}/prenomina/").status_code == 200
+    return nom
+
+
+def _liquidar(nom):
+    return nom['contador'].post(f"/api/v1/nomina/periodos/{nom['periodo']}/liquidar/")
+
+
+def test_nom_04_liquidar_nomina_flujo_principal(nom_04):
+    """NOM-04 de punta a punta: el contador liquida -> la operaria (1.500.000 + auxilio) aporta 4 % a salud y 4 % a
+    pensión sobre el salario y su neto es devengado menos 120.000; tiene provisiones de prestaciones; la causación queda
+    en borrador, cuadrada, con el gasto 5105 contra 2370, 2505 y 2510. 1a: liquidar otra vez reemplaza todo."""
+    nom = nom_04
+    r = _liquidar(nom)
+    assert r.status_code == 200 and r.data['comprobante'], r.data
+    operaria = nom['empleados'][0]
+    dev, ded, neto = _fila('select total_devengado, total_deducciones, neto from nomina.liquidacion where periodo_id = %s and empleado_id = %s',
+                           nom['periodo'], operaria)
+    assert (ded, neto) == (120000, dev - 120000) and dev > 1500000
+    assert _fila('select count(*) from nomina.provision_prestacion where periodo_id = %s and empleado_id = %s', nom['periodo'], operaria)[0] == 4
+    debitos, creditos, cuentas = _fila("select sum(m.debito), sum(m.credito), string_agg(distinct c.codigo, ',') from finanzas.movimiento_contable m "
+                                       'join finanzas.cuenta_contable c on c.id = m.cuenta_id where m.comprobante_id = %s', r.data['comprobante'])
+    assert debitos == creditos and cuentas == '2370,2505,2510,5105'
+    otra = _liquidar(nom).data['comprobante']
+    assert otra != r.data['comprobante'] and _fila('select count(*) from finanzas.comprobante where id = %s', r.data['comprobante'])[0] == 0
+    liquidacion = _fila('select id from nomina.liquidacion where periodo_id = %s and empleado_id = %s', nom['periodo'], operaria)[0]
+    assert nom['vendedor'].get(f'/api/v1/nomina/liquidaciones/{liquidacion}/detalles/').status_code == 200
+
+
+def test_nom_04_alternos_y_permisos(nom):
+    """Liquidar sin prenómina: 422; con la causación ya contabilizada: 422 (primero se anula). El encargado no liquida (403)."""
+    assert _liquidar(nom).status_code == 422
+    assert nom['contador'].post(f"/api/v1/nomina/periodos/{nom['periodo']}/prenomina/").status_code == 200
+    assert nom['encargado_finca'].post(f"/api/v1/nomina/periodos/{nom['periodo']}/liquidar/").status_code == 403
+    comprobante = _liquidar(nom).data['comprobante']
+    assert nom['contador'].post(f'/api/v1/finanzas/comprobantes/{comprobante}/contabilizar/').status_code == 200
+    r = _liquidar(nom)
+    assert r.status_code == 422 and 'contabilizada' in str(r.data), r.data
 
 
 @pytest.mark.skip(reason='NOM-05: por construir')

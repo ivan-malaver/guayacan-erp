@@ -119,3 +119,12 @@ class Prenomina(APIView):
     def post(self, request, id):
         periodo, nuevas = services.nom_02_preparar_prenomina(usuario=request.user, periodo=get_object_or_404(models.PeriodoNomina, pk=id))
         return Response({**serializers.PeriodoNominaSerializer(periodo).data, 'novedades_nuevas': nuevas})
+
+
+class Liquidar(APIView):
+    """NOM-04 · POST /api/v1/nomina/periodos/{id}/liquidar/: liquida la prenómina y deja la causación en borrador."""
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('nomina.liquidar')]
+
+    def post(self, request, id):
+        periodo, n = services.nom_04_liquidar_nomina(usuario=request.user, periodo=get_object_or_404(models.PeriodoNomina, pk=id))
+        return Response({**serializers.PeriodoNominaSerializer(periodo).data, 'liquidaciones': n})

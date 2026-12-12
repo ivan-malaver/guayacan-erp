@@ -9,7 +9,7 @@ Conceptos, periodos, novedades, liquidación, prestaciones, PILA, nómina electr
 | NOM-01 | Configurar conceptos y tarifas de nómina | 2 | Contador | CRUD `/api/v1/nomina/conceptos-nomina/` (escribir exige `nomina.configurar`: administrador y contador). Los conceptos que usan la prenómina y la liquidación (SALARIO, AUX_TRANSPORTE, JORNAL, DESTAJO, SALUD_EMP, PENSION_EMP) no cambian de código ni se desactivan, y uno con novedades no cambia de tipo ni de base: 422. Las tarifas van en parámetros con vigencia (NUC-03; 2a los periodos cerrados no cambian). Migración 046 |
 | NOM-02 | Preparar la prenómina | 2 | Contador, Encargado de finca | CRUD `/api/v1/nomina/periodos-nomina/` (abrir el periodo) y `POST /periodos/{id}/prenomina/` (permiso `nomina.preparar`: contador y encargado; solo personas): la base reúne el salario de los contratos (30 días o 2b proporcional), el auxilio de transporte hasta 2 SMMLV, jornales y destajo de tareas aprobadas (2a una vez por tarea) y jornadas aprobadas; el periodo queda en prenómina con quién la preparó y se publica `nomina.prenomina_preparada`. Correrla otra vez solo agrega lo que falta (`novedades_nuevas`). Estado, preparación y cierre del periodo son de solo lectura en el CRUD. Periodo cerrado o anulado: 422. Pendiente (PER-04): destajo de cuadrilla a cada miembro |
 | NOM-03 | Registrar novedades manuales | 2 | Contador | CRUD `/api/v1/nomina/novedades/ {periodo, empleado, concepto, cantidad, valor_unitario, valor, observacion}` (escribir exige `nomina.preparar`): por la API solo entran novedades manuales (origen, tarea, jornada y ausencia son de solo lectura); sin valor, la base calcula cantidad × unitario. 3a periodo cerrado o anulado: no recibe ni corrige novedades (422; la corrección va en el periodo siguiente) |
-| NOM-04 | Liquidar la nómina | 2 | Contador | `POST /api/v1/nomina/periodos/{id}/liquidar/` |
+| NOM-04 | Liquidar la nómina | 2 | Contador | `POST /api/v1/nomina/periodos/{id}/liquidar/` (permiso `nomina.liquidar`: administrador y contador; solo personas): la base liquida la prenómina (devengado, 4 % + 4 % del trabajador sobre la base salarial, neto y provisiones de prestaciones solo para contratos) y deja la causación en un comprobante en borrador (`comprobante` del periodo: 5105 contra 2370, 2505 y 2510) que el contador contabiliza con FIN-02 antes de cerrar; publica `nomina.liquidada`. 1a liquidar otra vez reemplaza todo. Desprendible: `/liquidaciones/` y `/liquidaciones/{id}/detalles/`. Sin prenómina o con la causación contabilizada: 422. Migración 047 |
 | NOM-05 | Cerrar el periodo de nómina | 2 | Familia, Contador | `POST /api/v1/nomina/periodos/{id}/cerrar/` |
 | NOM-06 | Preparar y aprobar los pagos de nómina | 2 | Contador, Familia | CRUD |
 | NOM-07 | Generar la PILA y exportar al contador | 2 | Contador | `GET /api/v1/nomina/periodos/{id}/pila/`<br>`GET /api/v1/nomina/periodos/{id}/exportar/?formato=` |
@@ -32,6 +32,7 @@ Conceptos, periodos, novedades, liquidación, prestaciones, PILA, nómina electr
 
 ## Reglas de la base que protegen esta app
 
+- `nomina.causar()`
 - `nomina.concepto()`
 - `nomina.liquidar()`
 - `nomina.marcar_pagada()`

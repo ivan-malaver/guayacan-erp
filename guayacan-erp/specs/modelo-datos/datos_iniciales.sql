@@ -330,6 +330,7 @@ insert into nucleo.permiso (codigo, nombre, modulo) values
  ('activos.depreciar', 'Depreciar los activos del mes', 'activos'),
  ('personal.asignar_equipo', 'Entregar y recibir equipos de los trabajadores', 'personal'),
  ('nomina.configurar', 'Configurar los conceptos de nómina', 'nomina'),
+ ('nomina.liquidar', 'Liquidar la nómina y su causación', 'nomina'),
  ('finanzas.calcular_indicadores', 'Calcular los indicadores financieros', 'finanzas');
 insert into nucleo.rol_permiso (rol_id, permiso_id)
 select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo) in (
@@ -368,6 +369,7 @@ select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo
  ('administrador', 'activos.depreciar'), ('contador', 'activos.depreciar'),
  ('administrador', 'personal.asignar_equipo'), ('encargado_finca', 'personal.asignar_equipo'),
  ('administrador', 'nomina.configurar'), ('contador', 'nomina.configurar'),
+ ('administrador', 'nomina.liquidar'), ('contador', 'nomina.liquidar'),
  ('administrador', 'finanzas.calcular_indicadores'), ('contador', 'finanzas.calcular_indicadores'), ('familia', 'finanzas.calcular_indicadores'));
 
 -- Matriz de responsabilidades inicial (R responsable, A aprueba, C consultado, I informado)
