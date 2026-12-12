@@ -3502,6 +3502,21 @@ begin
 end $$;
 comment on function nomina.causar(bigint) is 'NOM-04: comprobante de causación de la nómina en borrador (5105 contra 2370, 2505 y 2510); lo contabiliza una persona';
 
+
+-- NOM-05: cierra quien llama (familia) y aprueba quien contabilizó la causación (contador, FIN-02), decisión del
+-- usuario. proteger_periodo() exige las dos personas distintas, ningún agente y aprueba las liquidaciones.
+create or replace function nomina.cerrar(p_periodo bigint) returns void language plpgsql as $$
+declare v_p nomina.periodo_nomina; v_aprueba bigint;
+begin
+  select * into v_p from nomina.periodo_nomina where id = p_periodo for update;
+  select aprobado_por into v_aprueba from finanzas.comprobante where id = v_p.comprobante_id and estado = 'contabilizado';
+  if v_aprueba is null and v_p.estado not in ('cerrado', 'anulado') then
+    raise exception 'El cierre de % necesita su causación liquidada (NOM-04) y contabilizada (FIN-02)', v_p.codigo;
+  end if;
+  update nomina.periodo_nomina set estado = 'cerrado', aprobado_por = v_aprueba where id = p_periodo;
+end $$;
+comment on function nomina.cerrar(bigint) is 'NOM-05: cierra el periodo; aprueba quien contabilizó la causación';
+
 -- ============================================================================
 -- 6. Índice semántico y rol de la aplicación
 -- ============================================================================

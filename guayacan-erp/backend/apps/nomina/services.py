@@ -68,24 +68,26 @@ def nom_04_liquidar_nomina(*, usuario, periodo):
     return periodo, liquidaciones
 
 
-def nom_05_cerrar_periodo_nomina(*, usuario, **datos):
+def nom_05_cerrar_periodo_nomina(*, usuario, periodo):
     """NOM-05 · Cerrar el periodo de nómina
 
     Actores: Familia, Contador
     Fase 2
     Tablas: nomina.periodo_nomina, finanzas.comprobante
-    Reglas en la base: nomina.proteger_periodo()
+    Reglas en la base: nomina.cerrar() (cierra quien llama, aprueba quien contabilizó la causación; 2b sin causación
+    contabilizada), nomina.proteger_periodo() (2a dos personas distintas, 2c ningún agente, aprueba las liquidaciones);
+    migración 048
     Endpoints: POST /api/v1/nomina/periodos/{id}/cerrar/
     Requerimientos: RQ-29
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Publica nomina.periodo_cerrado para los pagos (NOM-06). Devuelve el periodo.
     """
-    # Por construir. Pasos sugeridos para NOM-05:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: nomina.proteger_periodo()
-    # 4. publicar('nomina.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NOM-05: por construir')
+    with transaction.atomic(), connection.cursor() as cur:
+        cur.execute('select nomina.cerrar(%s)', [periodo.id])
+        periodo.refresh_from_db()
+        publicar('nomina.periodo_cerrado', 'nomina.periodo_nomina', periodo.id,
+                 {'codigo': periodo.codigo, 'comprobante_id': periodo.comprobante_id})
+    return periodo
 
 
 def nom_06_preparar_aprobar_pagos_nomina(*, usuario, **datos):

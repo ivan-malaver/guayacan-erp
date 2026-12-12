@@ -180,9 +180,36 @@ def test_nom_04_alternos_y_permisos(nom):
     assert r.status_code == 422 and 'contabilizada' in str(r.data), r.data
 
 
-@pytest.mark.skip(reason='NOM-05: por construir')
-def test_nom_05_cerrar_periodo_nomina_flujo_principal():
-    """NOM-05 · Cerrar el periodo de nómina"""
+def _causacion(nom):
+    """Liquida el periodo y deja su causación en borrador. Devuelve el id del comprobante."""
+    return _liquidar(nom).data['comprobante']
+
+
+def test_nom_05_cerrar_periodo_nomina_flujo_principal(nom_04):
+    """NOM-05 de punta a punta: el contador contabiliza la causación y la familia cierra -> cierra la familia, aprueba el
+    contador, las liquidaciones quedan aprobadas y el periodo ya no se edita ni se cierra otra vez (422)."""
+    nom = nom_04
+    comprobante = _causacion(nom)
+    assert nom['contador'].post(f'/api/v1/finanzas/comprobantes/{comprobante}/contabilizar/').status_code == 200
+    r = nom['familia'].post(f"/api/v1/nomina/periodos/{nom['periodo']}/cerrar/")
+    assert r.status_code == 200 and r.data['estado'] == 'cerrado', r.data
+    assert r.data['aprobado_por'] == _fila('select aprobado_por from finanzas.comprobante where id = %s', comprobante)[0] != r.data['cerrado_por']
+    assert _fila("select bool_and(estado = 'aprobada') from nomina.liquidacion where periodo_id = %s", nom['periodo'])[0]
+    assert nom['familia'].post(f"/api/v1/nomina/periodos/{nom['periodo']}/cerrar/").status_code == 422
+    assert nom['contador'].patch(f"/api/v1/nomina/periodos-nomina/{nom['periodo']}/", {'codigo': 'OTRO'}, format='json').status_code == 422
+
+
+def test_nom_05_alternos_y_permisos(nom_04):
+    """2b sin causación contabilizada: 422. 2a quien contabilizó no cierra también: 422. Encargado y vendedor: 403."""
+    nom = nom_04
+    cerrar = f"/api/v1/nomina/periodos/{nom['periodo']}/cerrar/"
+    comprobante = _causacion(nom)
+    r = nom['familia'].post(cerrar)
+    assert r.status_code == 422 and 'contabilizada' in str(r.data), r.data
+    assert nom['encargado_finca'].post(cerrar).status_code == 403 and nom['vendedor'].post(cerrar).status_code == 403
+    assert nom['contador'].post(f'/api/v1/finanzas/comprobantes/{comprobante}/contabilizar/').status_code == 200
+    r = nom['contador'].post(cerrar)
+    assert r.status_code == 422 and 'dos personas' in str(r.data), r.data
 
 
 @pytest.mark.skip(reason='NOM-06: por construir')

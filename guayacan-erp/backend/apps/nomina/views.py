@@ -128,3 +128,12 @@ class Liquidar(APIView):
     def post(self, request, id):
         periodo, n = services.nom_04_liquidar_nomina(usuario=request.user, periodo=get_object_or_404(models.PeriodoNomina, pk=id))
         return Response({**serializers.PeriodoNominaSerializer(periodo).data, 'liquidaciones': n})
+
+
+class Cerrar(APIView):
+    """NOM-05 · POST /api/v1/nomina/periodos/{id}/cerrar/: cierra el periodo; aprueba quien contabilizó la causación."""
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('nomina.cerrar')]
+
+    def post(self, request, id):
+        periodo = services.nom_05_cerrar_periodo_nomina(usuario=request.user, periodo=get_object_or_404(models.PeriodoNomina, pk=id))
+        return Response(serializers.PeriodoNominaSerializer(periodo).data)

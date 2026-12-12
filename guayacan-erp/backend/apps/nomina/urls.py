@@ -34,7 +34,7 @@ urlpatterns = [
     # NOM-04 · Liquidar la nómina: POST /api/v1/nomina/periodos/{id}/liquidar/
     path('periodos/<int:id>/liquidar/', views.Liquidar.as_view(), name='nom-04-periodos-id-liquidar'),
     # NOM-05 · Cerrar el periodo de nómina: POST /api/v1/nomina/periodos/{id}/cerrar/
-    path('periodos/<int:id>/cerrar/', PorConstruir.as_view(caso_de_uso='NOM-05', metodo='POST'), name='nom-05-periodos-id-cerrar'),
+    path('periodos/<int:id>/cerrar/', views.Cerrar.as_view(), name='nom-05-periodos-id-cerrar'),
     # NOM-07 · Generar la PILA y exportar al contador: GET /api/v1/nomina/periodos/{id}/pila/
     path('periodos/<int:id>/pila/', PorConstruir.as_view(caso_de_uso='NOM-07', metodo='GET'), name='nom-07-periodos-id-pila'),
     # NOM-07 · Generar la PILA y exportar al contador: GET /api/v1/nomina/periodos/{id}/exportar/
