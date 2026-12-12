@@ -7,8 +7,9 @@ Cada función es la prueba del flujo principal de un caso de uso. Están marcada
 3. Corra pytest desde la carpeta backend (necesita la base cargada; ver INSTALAR.md)."""
 import pytest
 from django.contrib.auth import get_user_model
-from django.db import connection
+from django.db import connection, transaction
 from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from guayacan.autenticacion import emitir_tokens
 
@@ -193,14 +194,27 @@ def test_nom_05_cerrar_periodo_nomina_flujo_principal(nom_04):
     assert nom['contador'].post(f'/api/v1/finanzas/comprobantes/{comprobante}/contabilizar/').status_code == 200
     r = nom['familia'].post(f"/api/v1/nomina/periodos/{nom['periodo']}/cerrar/")
     assert r.status_code == 200 and r.data['estado'] == 'cerrado', r.data
-    assert r.data['aprobado_por'] == _fila('select aprobado_por from finanzas.comprobante where id = %s', comprobante)[0] != r.data['cerrado_por']
+    contabilizo = _fila('select aprobado_por from finanzas.comprobante where id = %s', comprobante)[0]
+    assert r.data['aprobado_por'] == contabilizo, f"aprueba quien contabilizó ({contabilizo}), no {r.data['aprobado_por']}"
+    assert r.data['cerrado_por'] is not None, 'el cierre registra quién cerró'
+    assert r.data['cerrado_por'] != r.data['aprobado_por'], 'cierran y aprueban dos personas distintas'
     assert _fila("select bool_and(estado = 'aprobada') from nomina.liquidacion where periodo_id = %s", nom['periodo'])[0]
     assert nom['familia'].post(f"/api/v1/nomina/periodos/{nom['periodo']}/cerrar/").status_code == 422
     assert nom['contador'].patch(f"/api/v1/nomina/periodos-nomina/{nom['periodo']}/", {'codigo': 'OTRO'}, format='json').status_code == 422
 
 
-def test_nom_05_alternos_y_permisos(nom_04):
-    """2b sin causación contabilizada: 422. 2a quien contabilizó no cierra también: 422. Encargado y vendedor: 403."""
+def _agente_api(correo, predio, agente):
+    """Cliente de API con el token de un agente que actúa por esa persona (claim agente_id, como lo lee guayacan/contexto.py)."""
+    acceso = RefreshToken.for_user(get_user_model().objects.get(correo=correo)).access_token
+    acceso['predio_id'], acceso['su'], acceso['agente_id'] = predio, False, agente
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f'Bearer {acceso}')
+    return c
+
+
+def test_nom_05_alternos_y_permisos(nom_04, en_finca):
+    """2b sin causación contabilizada: 422. 2a quien contabilizó no cierra también: 422. Encargado y vendedor: 403.
+    2c un agente no cierra: 403 en la API (SoloPersonas) y la base lo rechaza igual (exigir_persona)."""
     nom = nom_04
     cerrar = f"/api/v1/nomina/periodos/{nom['periodo']}/cerrar/"
     comprobante = _causacion(nom)
@@ -209,7 +223,17 @@ def test_nom_05_alternos_y_permisos(nom_04):
     assert nom['encargado_finca'].post(cerrar).status_code == 403 and nom['vendedor'].post(cerrar).status_code == 403
     assert nom['contador'].post(f'/api/v1/finanzas/comprobantes/{comprobante}/contabilizar/').status_code == 200
     r = nom['contador'].post(cerrar)
-    assert r.status_code == 422 and 'dos personas' in str(r.data), r.data
+    assert r.status_code == 422 and 'no puede ser quien contabiliz' in str(r.data), r.data
+
+    familia, predio = _fila("select u.id, p.predio_id from nucleo.usuario u, nomina.periodo_nomina p "
+                            "where u.correo = 'familia-nom@prueba.local' and p.id = %s", nom['periodo'])
+    agente = _fila("select id from ia.agente where codigo = 'asistente_contable'")[0]
+    r = _agente_api('familia-nom@prueba.local', predio, agente).post(cerrar)
+    assert r.status_code == 403 and 'agente de IA' in str(r.data), r.data
+    en_finca(predio=predio, usuario=familia, agente=agente)
+    with pytest.raises(Exception, match='Un agente de IA no puede cerrar la n'), transaction.atomic():
+        _fila('select nomina.cerrar(%s)', nom['periodo'])
+    assert _fila('select estado from nomina.periodo_nomina where id = %s', nom['periodo'])[0] == 'prenomina'
 
 
 @pytest.mark.skip(reason='NOM-06: por construir')

@@ -76,7 +76,7 @@ def nom_05_cerrar_periodo_nomina(*, usuario, periodo):
     Tablas: nomina.periodo_nomina, finanzas.comprobante
     Reglas en la base: nomina.cerrar() (cierra quien llama, aprueba quien contabilizó la causación; 2b sin causación
     contabilizada), nomina.proteger_periodo() (2a dos personas distintas, 2c ningún agente, aprueba las liquidaciones);
-    migración 048
+    migraciones 048 y 049
     Endpoints: POST /api/v1/nomina/periodos/{id}/cerrar/
     Requerimientos: RQ-29
 

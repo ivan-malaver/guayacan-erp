@@ -10082,10 +10082,14 @@ comment on function nomina.causar(bigint) is 'NOM-04: comprobante de causación 
 create or replace function nomina.cerrar(p_periodo bigint) returns void language plpgsql as $$
 declare v_p nomina.periodo_nomina; v_aprueba bigint;
 begin
+  perform nucleo.exigir_persona('cerrar la nómina');
   select * into v_p from nomina.periodo_nomina where id = p_periodo for update;
   select aprobado_por into v_aprueba from finanzas.comprobante where id = v_p.comprobante_id and estado = 'contabilizado';
   if v_aprueba is null and v_p.estado not in ('cerrado', 'anulado') then
     raise exception 'El cierre de % necesita su causación liquidada (NOM-04) y contabilizada (FIN-02)', v_p.codigo;
+  end if;
+  if v_aprueba = nucleo.usuario_actual() then  -- 2a con un mensaje claro; proteger_periodo() lo exige igual
+    raise exception 'Quien cierra el periodo % no puede ser quien contabilizó la causación: lo cierra otra persona', v_p.codigo;
   end if;
   update nomina.periodo_nomina set estado = 'cerrado', aprobado_por = v_aprueba where id = p_periodo;
 end $$;
