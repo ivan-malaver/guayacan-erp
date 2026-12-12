@@ -101,18 +101,17 @@ def nom_06_aprobar_pago(*, usuario, pago_id, segunda=False):
     Fase 2
     Tablas: nomina.pago_nomina
     Reglas en la base: nomina.validar_pago() (1a no supera el neto, 2a quien prepara no aprueba, nadie aprueba su propio
-    pago, la segunda es de una tercera persona y va después de la primera, el pago aprobado no cambia); migración 050
+    pago, la segunda es de una tercera persona y va después de la primera, el pago aprobado no cambia; migración 050),
+    nomina.firmar_pago() (firma quien llama, una sola vez cada firma: repetir da 422; migración 051)
     Endpoints: CRUD /api/v1/nomina/pagos-nomina/ (prepara el contador), POST /pagos-nomina/{id}/aprobar/ y
     POST /pagos-nomina/{id}/segunda-aprobacion/
     Requerimientos: RQ-29
 
     Devuelve el pago.
     """
-    campo = 'segunda_aprobacion_por_id' if segunda else 'aprobado_por_id'
-    with transaction.atomic():
-        pago = get_object_or_404(models.PagoNomina.objects.select_for_update(), pk=pago_id)
-        setattr(pago, campo, usuario.id)
-        pago.save(update_fields=[campo.removesuffix('_id')])
+    with transaction.atomic(), connection.cursor() as cur:
+        pago = get_object_or_404(models.PagoNomina, pk=pago_id)
+        cur.execute('select nomina.firmar_pago(%s, %s)', [pago.id, segunda])  # firmar dos veces: 422
         pago.refresh_from_db()
     return pago
 

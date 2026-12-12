@@ -313,6 +313,81 @@ def test_nom_06_valor_y_liquidacion(nom_06):
     assert r.status_code == 422 and 'aprobadas' in str(r.data), r.data
 
 
+def test_nom_06_2a_quien_prepara_no_aprueba(nom_06):
+    """2a de punta a punta: hoy ningún rol tiene preparar_pago y aprobar_pago, así que la prueba arma una persona con los
+    roles contador y familia; prepara el pago y al aprobarlo recibe 422 «dos personas». El pago sigue sin aprobar."""
+    nom = nom_06
+    predio = _fila('select predio_id from nomina.periodo_nomina where id = %s', nom['periodo'])[0]
+    doble = _api('contador', 'doble-nom@prueba.local', predio)
+    _fila("insert into nucleo.usuario_rol (usuario_id, rol_id) select u.id, r.id from nucleo.usuario u, nucleo.rol r "
+          "where u.correo = 'doble-nom@prueba.local' and r.codigo = 'familia' returning id")
+    liquidacion, neto = nom['liquidaciones'][0]
+    r = _preparar(doble, liquidacion, neto)
+    assert r.status_code == 201, r.data
+    r = doble.post(f"/api/v1/nomina/pagos-nomina/{r.data['id']}/aprobar/")
+    assert r.status_code == 422 and 'dos personas' in str(r.data), r.data
+    assert _fila('select aprobado_por from nomina.pago_nomina where preparado_por = (select id from nucleo.usuario '
+                 "where correo = 'doble-nom@prueba.local')")[0] is None
+
+
+@pytest.fixture
+def pago_aprobado(nom_06):
+    """Pago del mayordomo (sobre el umbral) preparado por el contador y aprobado por la familia. Devuelve (nom, ruta)."""
+    nom = nom_06
+    liquidacion, neto = nom['liquidaciones'][1]
+    r = _preparar(nom['contador'], liquidacion, neto)
+    assert r.status_code == 201, r.data
+    ruta = f"/api/v1/nomina/pagos-nomina/{r.data['id']}/"
+    assert nom['familia'].post(ruta + 'aprobar/').status_code == 200
+    return nom, ruta
+
+
+@pytest.mark.parametrize('rol, accion, cuerpo', [
+    ('contador', 'preparar', None), ('familia', 'aprobar/', None),
+    ('encargado_finca', 'segunda-aprobacion/', None), ('contador', 'pagar/', {'referencia': 'AGENTE-1'})])
+def test_nom_06_agente_recibe_403(pago_aprobado, rol, accion, cuerpo):
+    """2c en cada endpoint: un agente que actúa por la persona con el permiso recibe 403 (SoloPersonas) y nada cambia."""
+    nom, ruta = pago_aprobado
+    predio = _fila('select predio_id from nomina.periodo_nomina where id = %s', nom['periodo'])[0]
+    agente = _agente_api(f'{rol}-nom@prueba.local', predio, _fila("select id from ia.agente where codigo = 'asistente_contable'")[0])
+    antes = _fila('select count(*), max(segunda_aprobacion_por), max(pagado_en) from nomina.pago_nomina')
+    if accion == 'preparar':
+        r = _preparar(agente, nom['liquidaciones'][0][0], 1)
+    else:
+        r = agente.post(ruta + accion, cuerpo, format='json')
+    assert r.status_code == 403 and 'agente de IA' in str(r.data), r.data
+    assert _fila('select count(*), max(segunda_aprobacion_por), max(pagado_en) from nomina.pago_nomina') == antes
+
+
+def test_nom_06_repetir_cada_post(pago_aprobado):
+    """Cada POST repetido da 422 y no cambia nada: aprobar otra vez (la misma familia o el administrador, que no
+    sobrescribe), la segunda aprobación otra vez y pagar otra vez con la misma referencia (no es idempotente: el pago
+    hecho no se edita). Preparar «otra vez» crea otro pago y no pasa del neto: 422; preparado_por no se envía."""
+    nom, ruta = pago_aprobado
+    pago_id = int(ruta.rstrip('/').rsplit('/', 1)[1])
+    firmas = lambda: _fila('select preparado_por, aprobado_por, segunda_aprobacion_por, pagado_en, referencia '  # noqa: E731
+                           'from nomina.pago_nomina where id = %s', pago_id)
+    antes = firmas()
+    for api in (nom['familia'], nom['administrador']):
+        r = api.post(ruta + 'aprobar/')
+        assert r.status_code == 422 and 'ya tiene la primera' in str(r.data), r.data
+    assert firmas() == antes
+    liquidacion, neto = nom['liquidaciones'][1]
+    r = _preparar(nom['contador'], liquidacion, neto)
+    assert r.status_code == 422 and 'supera el neto' in str(r.data), r.data
+    assert nom['contador'].patch(ruta, {'preparado_por': antes[1]}, format='json').data['preparado_por'] == antes[0]
+    assert nom['encargado_finca'].post(ruta + 'segunda-aprobacion/').status_code == 200
+    segunda = firmas()
+    r = nom['encargado_finca'].post(ruta + 'segunda-aprobacion/')
+    assert r.status_code == 422 and 'ya tiene la segunda' in str(r.data), r.data
+    assert firmas() == segunda
+    assert nom['contador'].post(ruta + 'pagar/', {'referencia': 'TRF-9'}, format='json').status_code == 200
+    pagado = firmas()
+    r = nom['contador'].post(ruta + 'pagar/', {'referencia': 'TRF-9'}, format='json')
+    assert r.status_code == 422 and 'ya se hizo' in str(r.data), r.data
+    assert firmas() == pagado
+
+
 @pytest.mark.skip(reason='NOM-07: por construir')
 def test_nom_07_generar_pila_exportar_contador_flujo_principal():
     """NOM-07 · Generar la PILA y exportar al contador"""

@@ -1517,6 +1517,10 @@ begin
      is distinct from (old.liquidacion_id, old.medio, old.valor, old.preparado_por) then
     raise exception 'El pago % ya está aprobado: no se cambia; prepare otro', old.id;
   end if;
+  if tg_op = 'UPDATE' and ((old.aprobado_por is not null and new.aprobado_por is distinct from old.aprobado_por)
+     or (old.segunda_aprobacion_por is not null and new.segunda_aprobacion_por is distinct from old.segunda_aprobacion_por)) then
+    raise exception 'El pago % ya tiene esa aprobación: una firma puesta no se cambia', old.id;
+  end if;
   select e.tercero_id, l.neto, l.estado into v_emp_ter, v_neto, v_estado from nomina.liquidacion l join terceros.empleado e on e.id = l.empleado_id where l.id = new.liquidacion_id;
   if tg_op = 'INSERT' and v_estado <> 'aprobada' then  -- NOM-06: se paga lo que aprobó el cierre (NOM-05)
     raise exception 'Solo se pagan liquidaciones aprobadas (periodo cerrado): esta está %', v_estado;
@@ -1532,7 +1536,7 @@ begin
     perform nucleo.exigir_persona('aprobar pagos');
   end if;
   if new.aprobado_por is not null then
-    if new.aprobado_por = new.preparado_por then raise exception 'Quien prepara el pago no lo aprueba'; end if;
+    if new.aprobado_por = new.preparado_por then raise exception 'Quien prepara el pago no lo aprueba: se necesitan dos personas'; end if;
     if nucleo.tercero_de_usuario(new.aprobado_por) = v_emp_ter then raise exception 'Nadie aprueba su propio pago'; end if;
   end if;
   if new.segunda_aprobacion_por is not null and (new.segunda_aprobacion_por in (new.preparado_por, new.aprobado_por)
@@ -1561,6 +1565,24 @@ begin
   return null;
 end $$;
 create trigger tg_pago_nomina_pagada after insert or update on nomina.pago_nomina for each row execute function nomina.marcar_pagada();
+
+-- NOM-06: firma quien llama (primera o segunda aprobación). Firmar dos veces se rechaza en vez de pasar en silencio
+-- (misma persona) o de sobrescribir al primero (otra persona con el permiso).
+create or replace function nomina.firmar_pago(p_pago bigint, p_segunda boolean) returns void language plpgsql as $$
+declare v_pago nomina.pago_nomina;
+begin
+  select * into v_pago from nomina.pago_nomina where id = p_pago for update;
+  if v_pago.id is null then raise exception 'No hay pago %', p_pago; end if;
+  if (case when p_segunda then v_pago.segunda_aprobacion_por else v_pago.aprobado_por end) is not null then
+    raise exception 'El pago % ya tiene la % aprobación', p_pago, case when p_segunda then 'segunda' else 'primera' end;
+  end if;
+  if p_segunda then
+    update nomina.pago_nomina set segunda_aprobacion_por = nucleo.usuario_actual() where id = p_pago;
+  else
+    update nomina.pago_nomina set aprobado_por = nucleo.usuario_actual() where id = p_pago;
+  end if;
+end $$;
+comment on function nomina.firmar_pago(bigint, boolean) is 'NOM-06: primera o segunda aprobación de un pago por quien llama; una sola vez cada una';
 
 create or replace function nomina.validar_documento_electronico() returns trigger language plpgsql as $$
 begin
