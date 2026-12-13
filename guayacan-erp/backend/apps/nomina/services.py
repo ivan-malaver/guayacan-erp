@@ -18,6 +18,7 @@ Especificación completa: documento técnico (pestaña de casos de uso) y docs/c
 
 import csv
 import io
+import logging
 from decimal import Decimal
 
 import openpyxl
@@ -26,8 +27,11 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from guayacan.eventos import publicar
+from guayacan.facturador import facturador
 
 from . import models
+
+log = logging.getLogger(__name__)
 
 
 def nom_02_preparar_prenomina(*, usuario, periodo):
@@ -180,22 +184,48 @@ def nom_07_generar_pila_exportar_contador(*, usuario, periodo, formato, ruta):
     return nombre, 'text/csv; charset=utf-8', texto.getvalue().encode('utf-8-sig')
 
 
-def nom_08_transmitir_nomina_electronica(*, usuario, **datos):
+def nom_08_transmitir_nomina_electronica(*, usuario, periodo):
     """NOM-08 · Transmitir la nómina electrónica
 
     Actores: Contador; secundarios: DIAN
     Fase 2 · función nomina_electronica
     Tablas: nomina.documento_nomina_electronica
-    Reglas en la base: nomina.validar_documento_electronico()
-    Endpoints: CRUD de sus tablas
+    Reglas en la base: nomina.validar_documento_electronico() (función encendida, régimen definido, una persona, solo
+    liquidaciones pagadas, un documento vigente por liquidación; lo que la DIAN aceptó o rechazó no cambia),
+    nomina.preparar_documentos(); migración 053
+    Endpoints: POST /api/v1/nomina/periodos/{id}/transmitir/
     Requerimientos: RQ-29
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Crea los documentos que faltan (2a: de ajuste si la DIAN rechazó el anterior) y envía los pendientes del periodo al
+    proveedor, como VTA-06. Devuelve los documentos del periodo.
     """
-    # Por construir. Pasos sugeridos para NOM-08:
-    # 1. with transaction.atomic():
-    # 2. La función «nomina_electronica» debe estar encendida en la finca (la base lo exige con nucleo.exigir_funcion)
-    # 3. Llamar a la base: nomina.validar_documento_electronico()
-    # 4. publicar('nomina.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NOM-08: por construir')
+    with transaction.atomic(), connection.cursor() as cur:
+        cur.execute('select nomina.preparar_documentos(%s)', [periodo.id])
+    del_periodo = models.DocumentoNominaElectronica.objects.filter(liquidacion__periodo=periodo)
+    for documento_id in del_periodo.filter(estado='pendiente').values_list('id', flat=True):
+        enviar_documento_nomina(documento_id=documento_id)
+    return del_periodo.order_by('liquidacion_id', 'id')
+
+
+def enviar_documento_nomina(*, documento_id):
+    """NOM-08 pasos 2 y 3 · Envía un documento pendiente al proveedor tecnológico y guarda CUNE, XML y respuesta. Si el
+    proveedor no responde, queda pendiente y la tarea programada lo reenvía. Devuelve el documento."""
+    with transaction.atomic():
+        documento = models.DocumentoNominaElectronica.objects.select_for_update().get(pk=documento_id)
+        if documento.estado != 'pendiente':
+            return documento
+        try:
+            respuesta = facturador().emitir_nomina(documento)
+        except Exception:  # noqa: BLE001  proveedor caído: se reintenta en la próxima pasada de la tarea
+            log.exception('No se pudo enviar a la DIAN el documento de nómina %s', documento.id)
+            return documento
+        documento.estado, documento.respuesta, documento.enviado_en = respuesta['estado'], respuesta, timezone.now()
+        documento.cune, documento.xml_url = respuesta.get('cune'), respuesta.get('xml_url')
+        documento.save(update_fields=['estado', 'respuesta', 'enviado_en', 'cune', 'xml_url'])
+    return documento
+
+
+def transmitir_pendientes():
+    """NOM-08 · Lo que hace la tarea programada en una finca: reenvía los documentos de nómina que quedaron pendientes."""
+    for documento_id in models.DocumentoNominaElectronica.objects.filter(estado='pendiente').values_list('id', flat=True):
+        enviar_documento_nomina(documento_id=documento_id)

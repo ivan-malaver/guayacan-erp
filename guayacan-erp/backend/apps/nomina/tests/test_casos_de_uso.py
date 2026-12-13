@@ -460,6 +460,120 @@ def test_nom_07_agente_recibe_403(nom_06, en_finca, ruta):
         _fila("select nomina.registrar_descarga(%s, 'csv', 'x')", nom['periodo'])
 
 
-@pytest.mark.skip(reason='NOM-08: por construir')
-def test_nom_08_transmitir_nomina_electronica_flujo_principal():
-    """NOM-08 · Transmitir la nómina electrónica"""
+def _encender_nomina_electronica(periodo, activa=True, regimen='ordinario'):
+    """Enciende (o apaga) la función nomina_electronica en la finca del periodo y fija el régimen del empleador."""
+    predio = _fila('select predio_id from nomina.periodo_nomina where id = %s', periodo)[0]
+    _fila("insert into nucleo.funcionalidad (predio_id, codigo, descripcion, fase, activa) "
+          "values (%s, 'nomina_electronica', 'Nómina electrónica', 2, %s) "
+          "on conflict (predio_id, codigo) do update set activa = excluded.activa returning id", predio, activa)
+    _fila('update nucleo.predio set regimen_tributario = %s where id = %s returning id', regimen, predio)
+
+
+def _pagar(nom, liquidacion, neto):
+    """NOM-06 completo para una liquidación: prepara y paga el contador, aprueba la familia y, sobre el umbral, el encargado."""
+    r = _preparar(nom['contador'], liquidacion, neto)
+    pago = f"/api/v1/nomina/pagos-nomina/{r.data['id']}/"
+    assert nom['familia'].post(pago + 'aprobar/').status_code == 200
+    if neto > 3000000:
+        assert nom['encargado_finca'].post(pago + 'segunda-aprobacion/').status_code == 200
+    assert nom['contador'].post(pago + 'pagar/', {'referencia': f'TRF-{liquidacion}'}, format='json').status_code == 200
+
+
+@pytest.fixture
+def nom_08(nom_06):
+    """El periodo cerrado con las dos liquidaciones pagadas, la función nomina_electronica encendida y el régimen ordinario.
+    Devuelve nom con 'transmitir' (la ruta)."""
+    nom = nom_06
+    for liquidacion, neto in nom['liquidaciones']:
+        _pagar(nom, liquidacion, neto)
+    _encender_nomina_electronica(nom['periodo'])
+    return {**nom, 'transmitir': f"/api/v1/nomina/periodos/{nom['periodo']}/transmitir/"}
+
+
+def test_nom_08_transmitir_nomina_electronica_flujo_principal(nom_08):
+    """NOM-08 de punta a punta: el contador transmite el periodo pagado -> un documento individual por trabajador, aceptado
+    con CUNE, XML y respuesta. Transmitir otra vez no repite los aceptados; el CRUD es solo de lectura (405)."""
+    nom = nom_08
+    r = nom['contador'].post(nom['transmitir'])
+    assert r.status_code == 200 and len(r.data) == 2, r.data
+    assert {d['liquidacion'] for d in r.data} == {liq for liq, _ in nom['liquidaciones']}
+    for d in r.data:
+        assert (d['estado'], d['tipo'], d['proveedor']) == ('aceptado', 'individual', 'proveedor_tecnologico'), d
+        assert d['cune'] and d['xml_url'] and d['enviado_en'] and d['respuesta']['estado'] == 'aceptado', d
+    r = nom['contador'].post(nom['transmitir'])
+    assert r.status_code == 200 and len(r.data) == 2, 'los aceptados no se transmiten otra vez'
+    assert nom['contador'].post('/api/v1/nomina/documentos-nomina-electronica/', {}, format='json').status_code == 405
+    assert len(nom['contador'].get('/api/v1/nomina/documentos-nomina-electronica/').data['results']) >= 2
+
+
+def test_nom_08_alternos_y_permisos(nom_06):
+    """1a función apagada o régimen por definir: 422. Una liquidación sin pagar: 422 y no se crea ningún documento.
+    Familia, administrador y encargado no transmiten (403)."""
+    nom = nom_06
+    transmitir = f"/api/v1/nomina/periodos/{nom['periodo']}/transmitir/"
+    (operaria, neto_operaria), _ = nom['liquidaciones']
+    _pagar(nom, operaria, neto_operaria)
+    _encender_nomina_electronica(nom['periodo'], activa=False)
+    r = nom['contador'].post(transmitir)
+    assert r.status_code == 422 and 'nomina_electronica' in str(r.data), r.data
+    _encender_nomina_electronica(nom['periodo'], regimen='por_definir')
+    r = nom['contador'].post(transmitir)
+    assert r.status_code == 422 and 'gimen tributario' in str(r.data), r.data
+    _encender_nomina_electronica(nom['periodo'])
+    r = nom['contador'].post(transmitir)
+    assert r.status_code == 422 and 'liquidaciones pagadas' in str(r.data), r.data
+    assert _fila('select count(*) from nomina.documento_nomina_electronica')[0] == 0
+    for rol in ('familia', 'administrador', 'encargado_finca'):
+        assert nom[rol].post(transmitir).status_code == 403, rol
+
+
+def test_nom_08_2a_rechazo_se_corrige_con_ajuste(nom_08, monkeypatch):
+    """2a la DIAN rechaza: el documento queda rechazado con el motivo y no cambia. Transmitir otra vez crea un documento de
+    ajuste solo para los rechazados, y ese sí se acepta."""
+    from guayacan.facturador import FacturadorSimulado
+
+    nom = nom_08
+    original = FacturadorSimulado.emitir_nomina
+    monkeypatch.setattr(FacturadorSimulado, 'emitir_nomina', lambda self, d: {'estado': 'rechazado', 'motivo': 'CUNE del trabajador inválido'})
+    r = nom['contador'].post(nom['transmitir'])
+    assert r.status_code == 200 and {d['estado'] for d in r.data} == {'rechazado'}, r.data
+    assert r.data[0]['respuesta']['motivo'] == 'CUNE del trabajador inválido' and r.data[0]['cune'] is None
+    with pytest.raises(Exception, match='no cambia'), transaction.atomic():
+        _fila("update nomina.documento_nomina_electronica set estado = 'aceptado' where id = %s returning id", r.data[0]['id'])
+    monkeypatch.setattr(FacturadorSimulado, 'emitir_nomina', original)
+    r = nom['contador'].post(nom['transmitir'])
+    assert r.status_code == 200 and len(r.data) == 4, r.data
+    assert sorted((d['tipo'], d['estado']) for d in r.data) == [('ajuste', 'aceptado')] * 2 + [('individual', 'rechazado')] * 2
+
+
+def test_nom_08_proveedor_caido_lo_reenvia_la_tarea(nom_08, monkeypatch):
+    """Si el proveedor no responde, los documentos quedan pendientes; la tarea programada los reenvía y quedan aceptados."""
+    from apps.nomina import services
+    from guayacan.facturador import FacturadorSimulado
+
+    nom = nom_08
+    original = FacturadorSimulado.emitir_nomina
+
+    def caido(self, documento):
+        raise ConnectionError('proveedor caído')
+
+    monkeypatch.setattr(FacturadorSimulado, 'emitir_nomina', caido)
+    r = nom['contador'].post(nom['transmitir'])
+    assert r.status_code == 200 and {d['estado'] for d in r.data} == {'pendiente'}, r.data
+    monkeypatch.setattr(FacturadorSimulado, 'emitir_nomina', original)
+    services.transmitir_pendientes()
+    assert _fila("select bool_and(estado = 'aceptado' and cune is not null), count(*) from nomina.documento_nomina_electronica") == (True, 2)
+
+
+def test_nom_08_agente_recibe_403(nom_08, en_finca):
+    """Un agente que actúa por el contador no transmite (403 por SoloPersonas) y la base tampoco le deja crear documentos."""
+    nom = nom_08
+    contador, predio = _fila("select u.id, p.predio_id from nucleo.usuario u, nomina.periodo_nomina p "
+                             "where u.correo = 'contador-nom@prueba.local' and p.id = %s", nom['periodo'])
+    agente = _fila("select id from ia.agente where codigo = 'asistente_contable'")[0]
+    r = _agente_api('contador-nom@prueba.local', predio, agente).post(nom['transmitir'])
+    assert r.status_code == 403 and 'agente de IA' in str(r.data), r.data
+    en_finca(predio=predio, usuario=contador, agente=agente)
+    with pytest.raises(Exception, match='Un agente de IA no puede transmitir'), transaction.atomic():
+        _fila('select nomina.preparar_documentos(%s)', nom['periodo'])
+    assert _fila('select count(*) from nomina.documento_nomina_electronica')[0] == 0

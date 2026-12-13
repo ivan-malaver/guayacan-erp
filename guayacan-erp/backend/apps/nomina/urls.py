@@ -44,7 +44,7 @@ urlpatterns = [
     # NOM-07 · Generar la PILA y exportar al contador: GET /api/v1/nomina/periodos/{id}/exportar/
     path('periodos/<int:id>/exportar/', views.Exportar.as_view(), name='nom-07-periodos-id-exportar'),
     # NOM-08 · Transmitir la nómina electrónica: POST /api/v1/nomina/periodos/{id}/transmitir/
-    path('periodos/<int:id>/transmitir/', PorConstruir.as_view(caso_de_uso='NOM-08', metodo='POST'), name='nom-08-periodos-id-transmitir'),
+    path('periodos/<int:id>/transmitir/', views.Transmitir.as_view(), name='nom-08-periodos-id-transmitir'),
     # --- Rutas anidadas: los hijos de un registro; el padre llega en la ruta y se fija al crear
     path('liquidaciones/<int:padre>/detalles/', views.LiquidacionDetalleViewSet.as_view({'get': 'list', 'post': 'create'}, campo_padre='liquidacion'), name='nomina-detalles-lista'),
     path('liquidaciones/<int:padre>/detalles/<int:pk>/', views.LiquidacionDetalleViewSet.as_view({'get': 'retrieve', 'put': 'update', 'patch': 'partial_update'}, campo_padre='liquidacion'), name='nomina-detalles-detalle'),

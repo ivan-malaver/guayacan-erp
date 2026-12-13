@@ -23,6 +23,11 @@ class FacturadorSimulado:
         cuds = hashlib.sha384(f'{documento.prefijo}{documento.numero}{documento.total}{documento.fecha.isoformat()}'.encode()).hexdigest()
         return {'estado': 'aceptado', 'cuds': cuds, 'xml_url': f'https://facturas.simuladas.local/{documento.prefijo}-{documento.numero}.xml'}
 
+    def emitir_nomina(self, documento):
+        """NOM-08: envía el documento de nómina electrónica. Devuelve {'estado': 'aceptado', 'cune', 'xml_url'} o {'estado': 'rechazado', 'motivo'}."""
+        cune = hashlib.sha384(f'NE{documento.id}{documento.liquidacion_id}{documento.tipo}'.encode()).hexdigest()
+        return {'estado': 'aceptado', 'cune': cune, 'xml_url': f'https://facturas.simuladas.local/NE-{documento.id}.xml'}
+
 
 def facturador():
     """El proveedor de facturación electrónica de la instalación."""

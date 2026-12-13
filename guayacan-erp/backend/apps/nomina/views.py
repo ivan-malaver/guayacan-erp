@@ -84,6 +84,7 @@ class ProvisionPrestacionViewSet(VistaModelo):
 
 # CRUD de nomina.documento_nomina_electronica en /api/v1/nomina/documentos-nomina-electronica/
 class DocumentoNominaElectronicaViewSet(VistaModelo):
+    http_method_names = ['get', 'head', 'options']  # NOM-08: los documentos solo nacen al transmitir el periodo
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.DocumentoNominaElectronica.objects.all()
     # Cómo se convierten y validan los datos
@@ -188,6 +189,15 @@ class Exportar(Pila):
         if formato not in ('csv', 'excel'):
             raise ValidationError({'formato': 'Formato desconocido: use csv o excel'})
         return formato
+
+
+class Transmitir(APIView):
+    """NOM-08 · POST /api/v1/nomina/periodos/{id}/transmitir/: envía a la DIAN los documentos de las liquidaciones pagadas."""
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('nomina.transmitir')]
+
+    def post(self, request, id):
+        documentos = services.nom_08_transmitir_nomina_electronica(usuario=request.user, periodo=get_object_or_404(models.PeriodoNomina, pk=id))
+        return Response(serializers.DocumentoNominaElectronicaSerializer(documentos, many=True).data)
 
 
 class PagarPago(APIView):

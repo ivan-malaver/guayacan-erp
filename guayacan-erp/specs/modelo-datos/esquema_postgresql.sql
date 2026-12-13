@@ -8158,15 +8158,47 @@ begin
 end $$;
 comment on function nomina.firmar_pago(bigint, boolean) is 'NOM-06: primera o segunda aprobación de un pago por quien llama; una sola vez cada una';
 
+-- NOM-08: solo una persona transmite y solo liquidaciones pagadas; una liquidación tiene un documento vigente a la vez y,
+-- si la DIAN rechazó el anterior, el nuevo es de ajuste. Lo aceptado o rechazado por la DIAN ya no cambia
 create or replace function nomina.validar_documento_electronico() returns trigger language plpgsql as $$
 begin
+  if tg_op = 'UPDATE' then
+    if old.estado in ('aceptado', 'rechazado') then
+      raise exception 'El documento de nómina electrónica ya fue % por la DIAN y no cambia: corrija con una nota de ajuste', old.estado;
+    end if;
+    return new;
+  end if;
   perform nucleo.exigir_funcion('nomina_electronica');
   if (select regimen_tributario from nucleo.predio where id = nucleo.predio_actual()) = 'por_definir' then
     raise exception 'Defina el régimen tributario del empleador antes de transmitir nómina electrónica';
   end if;
+  perform nucleo.exigir_persona('transmitir la nómina electrónica');
+  if (select estado from nomina.liquidacion where id = new.liquidacion_id) is distinct from 'pagada' then
+    raise exception 'Solo se transmite la nómina electrónica de liquidaciones pagadas: registre primero los pagos (NOM-06)';
+  end if;
+  if exists (select 1 from nomina.documento_nomina_electronica where liquidacion_id = new.liquidacion_id and estado <> 'rechazado') then
+    raise exception 'La liquidación ya tiene un documento de nómina electrónica vigente';
+  end if;
+  new.tipo := case when exists (select 1 from nomina.documento_nomina_electronica where liquidacion_id = new.liquidacion_id)
+                   then 'ajuste' else 'individual' end;
   return new;
 end $$;
-create trigger tg_documento_nomina_validar before insert on nomina.documento_nomina_electronica for each row execute function nomina.validar_documento_electronico();
+create trigger tg_documento_nomina_validar before insert or update on nomina.documento_nomina_electronica for each row execute function nomina.validar_documento_electronico();
+
+-- NOM-08: crea los documentos del periodo que faltan (uno por liquidación sin documento vigente; de ajuste si el anterior
+-- fue rechazado). Las reglas las pone el disparador. Devuelve cuántos creó
+create or replace function nomina.preparar_documentos(p_periodo bigint) returns integer language plpgsql as $$
+declare v_n integer;
+begin
+  insert into nomina.documento_nomina_electronica (liquidacion_id, proveedor)
+  select l.id, 'proveedor_tecnologico' from nomina.liquidacion l
+  where l.periodo_id = p_periodo
+    and not exists (select 1 from nomina.documento_nomina_electronica d where d.liquidacion_id = l.id and d.estado <> 'rechazado')
+  order by l.id;
+  get diagnostics v_n = row_count;
+  return v_n;
+end $$;
+comment on function nomina.preparar_documentos(bigint) is 'NOM-08: crea los documentos de nómina electrónica que faltan en el periodo (de ajuste si el anterior fue rechazado)';
 
 -- ============================================================================
 -- 17. Formación: aprobar un curso emite certificado y habilita; al vencer se retira

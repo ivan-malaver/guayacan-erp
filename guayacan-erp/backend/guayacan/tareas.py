@@ -69,6 +69,20 @@ def facturar_pedidos():
             log.exception('Facturación fallida en la finca %s', predio)
 
 
+@shared_task(name='guayacan.tareas.transmitir_nomina')
+def transmitir_nomina():
+    """NOM-08: en cada finca reenvía a la DIAN los documentos de nómina electrónica que quedaron pendientes."""
+    from apps.nomina.services import transmitir_pendientes
+
+    for predio in _fincas():
+        try:
+            with transaction.atomic(using=CONEXION):
+                fijar(Contexto(predio_id=predio))
+                transmitir_pendientes()
+        except Exception:  # noqa: BLE001  una finca con error no detiene a las demás
+            log.exception('Nómina electrónica fallida en la finca %s', predio)
+
+
 @shared_task(name='guayacan.tareas.global_')
 def global_(sql):
     """Funciones de mantenimiento que no dependen de una finca (crear particiones, revisar copias)."""

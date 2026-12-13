@@ -13,7 +13,7 @@ Conceptos, periodos, novedades, liquidación, prestaciones, PILA, nómina electr
 | NOM-05 | Cerrar el periodo de nómina | 2 | Familia, Contador | `POST /api/v1/nomina/periodos/{id}/cerrar/` (permiso `nomina.cerrar`, ya sembrado: administrador, familia y contador; solo personas): cierra quien llama y aprueba quien contabilizó la causación de NOM-04 (FIN-02); la base aprueba las liquidaciones, congela el periodo y se publica `nomina.periodo_cerrado`. 2a la misma persona contabilizó y cierra («no puede ser quien contabilizó»), 2b sin causación contabilizada, periodo ya cerrado: 422; 2c agente: 403 (y la base lo rechaza). Migraciones 048 y 049. Ver «Pendientes» |
 | NOM-06 | Preparar y aprobar los pagos de nómina | 2 | Contador, Familia | CRUD `/api/v1/nomina/pagos-nomina/ {liquidacion, medio, valor}` (escribir exige `nomina.preparar_pago`: solo contador; prepara quien llama), `POST /pagos-nomina/{id}/aprobar/` (`nomina.aprobar_pago`: administrador y familia), `POST /pagos-nomina/{id}/segunda-aprobacion/` (`nomina.segunda_aprobacion`: encargado) y `POST /pagos-nomina/{id}/pagar/ {referencia}` (`nomina.preparar_pago`); solo personas. La base: 1a no supera el neto, 2a quien prepara no aprueba, nadie aprueba su propio pago, la segunda es de una tercera persona y va después de la primera, 4a sobre `monto_doble_aprobacion` no se paga sin segunda; solo se pagan liquidaciones aprobadas (periodo cerrado) y un pago aprobado no cambia (422). Pagada por completo, la liquidación queda pagada; publica `nomina.pago_registrado`. Repetir da 422 sin cambiar nada: aprobar o dar la segunda aprobación otra vez (nadie sobrescribe una firma, `nomina.firmar_pago()`), pagar otra vez aun con la misma referencia (no es idempotente), y preparar otra vez crea otro pago que no pasa del neto. Migraciones 050 y 051 |
 | NOM-07 | Generar la PILA y exportar al contador | 2 | Contador | `GET /api/v1/nomina/periodos/{id}/pila/` y `GET /periodos/{id}/exportar/?formato=csv\|excel` (permiso `nomina.exportar`: solo contador; solo personas). La PILA es un resumen de aportes en CSV por trabajador (`PILA_<codigo>.csv`: días, IBC, salud y pensión del trabajador; salud, pensión, ARL, caja, SENA e ICBF del empleador con tarifas en parámetros; total). La exportación trae las líneas de la liquidación por trabajador y concepto (`nomina_<codigo>.csv` o `.xlsx`). CSV en UTF-8 con BOM, «;» y coma decimal. Cada descarga queda en `planilla_pila` o `exportacion_nomina` con quién la hizo; el paso 2 (número de planilla y pago) se anota por el CRUD de planillas (`nomina.exportar`). Periodo sin cerrar: 422; siigo, world_office, helisa, otro o desconocido: 400; agente: 403. Migración 052 |
-| NOM-08 | Transmitir la nómina electrónica | 2 · `nomina_electronica` | Contador | CRUD |
+| NOM-08 | Transmitir la nómina electrónica | 2 · `nomina_electronica` | Contador | `POST /api/v1/nomina/periodos/{id}/transmitir/` (permiso `nomina.transmitir`: solo contador; solo personas): crea un documento por liquidación pagada y lo envía al proveedor (`guayacan/facturador.py`, como VTA-06); guarda CUNE, XML y respuesta y devuelve los documentos del periodo. Si el proveedor no responde queda pendiente y la tarea `transmitir-nomina` lo reenvía cada 15 minutos. 1a función apagada o régimen por definir, alguna liquidación sin pagar: 422 sin crear nada. 2a rechazado: transmitir otra vez crea un documento de `ajuste` solo para los rechazados; lo aceptado o rechazado no cambia. Transmitir otra vez no repite los aceptados. `/documentos-nomina-electronica/` es solo lectura. Agente: 403. Migración 053 |
 
 ## Permisos
 
@@ -29,12 +29,14 @@ Leer es abierto a quien tenga sesión; cada acción exige su permiso y una perso
 | `nomina.aprobar_pago` | administrador, familia | Primera aprobación de un pago (NOM-06) |
 | `nomina.segunda_aprobacion` | encargado de finca | Segunda aprobación de pagos sobre `monto_doble_aprobacion` (NOM-06). No incluye la primera: así nadie da las dos firmas |
 | `nomina.exportar` | contador | Descargar la PILA y la exportación, y anotar el número de planilla (NOM-07) |
+| `nomina.transmitir` | contador | Transmitir la nómina electrónica (NOM-08) |
 
 ## Pendientes
 
 - 2026-12-12 · `nomina.periodo_cerrado` (NOM-05): pendiente de consumidor. Queda en el outbox; NOM-06 no lo necesita porque los pagos se preparan sobre liquidaciones aprobadas.
 - PER-04: destajo de cuadrilla a cada miembro (NOM-02).
 - 2026-12-12 · NOM-07: la PILA es un resumen CSV (decisión del usuario). Falta el TXT de la Resolución 2388 validado con un operador, la exoneración del art. 114-1 ET, la clase de riesgo ARL por trabajador, los topes de IBC, las plantillas de Siigo, World Office y Helisa, y guardar el archivo (hoy se genera al vuelo). Las tarifas del empleador se confirman con el contador.
+- 2026-12-13 · NOM-08: el proveedor es el simulado de facturación (falta el adaptador real o el servicio gratuito de la DIAN, `dian_gratuito`). El ajuste es un documento nuevo del tipo `ajuste`, todavía sin el XML de nota de ajuste que referencia el CUNE anterior; armarlo con el proveedor.
 
 ## Tablas
 
@@ -59,6 +61,7 @@ Leer es abierto a quien tenga sesión; cada acción exige su permiso y una perso
 - `nomina.concepto()`
 - `nomina.firmar_pago()`
 - `nomina.liquidar()`
+- `nomina.preparar_documentos()`
 - `nomina.marcar_pagada()`
 - `nomina.preparar_prenomina()`
 - `nomina.proteger_concepto()`
