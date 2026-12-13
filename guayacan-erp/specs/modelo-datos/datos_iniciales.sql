@@ -277,6 +277,12 @@ insert into nucleo.parametro (clave, valor, tipo_dato, vigente_desde, descripcio
  ('provision_intereses_cesantias_pct', '1', 'porcentaje', '2026-01-01', 'Provisión mensual de intereses sobre cesantías (12 % anual)'),
  ('provision_prima_pct', '8.33', 'porcentaje', '2026-01-01', 'Provisión mensual de prima de servicios'),
  ('provision_vacaciones_pct', '4.17', 'porcentaje', '2026-01-01', 'Provisión mensual de vacaciones'),
+ ('aporte_salud_empleador_pct', '8.5', 'porcentaje', '2026-01-01', 'Aporte del empleador a salud (exonerados por el art. 114-1 ET: 0; confirmar con el contador)'),
+ ('aporte_pension_empleador_pct', '12', 'porcentaje', '2026-01-01', 'Aporte del empleador a pensión'),
+ ('aporte_arl_pct', '0.522', 'porcentaje', '2026-01-01', 'Aporte a riesgos laborales, clase de riesgo I (confirmar la clase con la ARL)'),
+ ('aporte_caja_pct', '4', 'porcentaje', '2026-01-01', 'Aporte a la caja de compensación familiar'),
+ ('aporte_sena_pct', '2', 'porcentaje', '2026-01-01', 'Aporte al SENA (exonerados por el art. 114-1 ET: 0; confirmar con el contador)'),
+ ('aporte_icbf_pct', '3', 'porcentaje', '2026-01-01', 'Aporte al ICBF (exonerados por el art. 114-1 ET: 0; confirmar con el contador)'),
  ('tarifa_renta_pct', '35', 'porcentaje', '2026-01-01', 'Tarifa general de renta (para EVA); el Régimen Simple usa otra base: confirmar con el contador');
 insert into nucleo.parametro (predio_id, clave, valor, tipo_dato, vigente_desde, descripcion) values
  (nucleo.predio_actual(), 'monto_doble_aprobacion', '3000000', 'dinero', '2026-10-27', 'Pagos mayores necesitan segunda aprobación (por definir con la familia)'),
@@ -333,6 +339,7 @@ insert into nucleo.permiso (codigo, nombre, modulo) values
  ('nomina.liquidar', 'Liquidar la nómina y su causación', 'nomina'),
  ('nomina.preparar_pago', 'Preparar los pagos de nómina y registrar su referencia', 'nomina'),
  ('nomina.segunda_aprobacion', 'Dar la segunda aprobación a los pagos grandes de nómina', 'nomina'),
+ ('nomina.exportar', 'Generar la PILA y exportar la nómina', 'nomina'),
  ('finanzas.calcular_indicadores', 'Calcular los indicadores financieros', 'finanzas');
 insert into nucleo.rol_permiso (rol_id, permiso_id)
 select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo) in (
@@ -374,6 +381,7 @@ select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo
  ('administrador', 'nomina.liquidar'), ('contador', 'nomina.liquidar'),
  ('contador', 'nomina.preparar_pago'),
  ('encargado_finca', 'nomina.segunda_aprobacion'),
+ ('contador', 'nomina.exportar'),
  ('administrador', 'finanzas.calcular_indicadores'), ('contador', 'finanzas.calcular_indicadores'), ('familia', 'finanzas.calcular_indicadores'));
 
 -- Matriz de responsabilidades inicial (R responsable, A aprueba, C consultado, I informado)

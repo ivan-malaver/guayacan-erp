@@ -16,6 +16,11 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
 
+import csv
+import io
+from decimal import Decimal
+
+import openpyxl
 from django.db import connection, transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -130,24 +135,49 @@ def nom_06_registrar_pago(*, usuario, pago_id, referencia):
     return pago
 
 
-def nom_07_generar_pila_exportar_contador(*, usuario, **datos):
+def nom_07_generar_pila_exportar_contador(*, usuario, periodo, formato, ruta):
     """NOM-07 · Generar la PILA y exportar al contador
 
     Actores: Contador
     Fase 2
     Tablas: nomina.planilla_pila, nomina.exportacion_nomina
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: GET /api/v1/nomina/periodos/{id}/pila/; GET /api/v1/nomina/periodos/{id}/exportar/?formato=
+    Reglas en la base: nomina.registrar_descarga() (solo el periodo cerrado; cada descarga queda registrada con quién la
+    hizo; nunca un agente), nomina.aportes() (aportes del trabajador y del empleador con tarifas de parámetros); migración 052
+    Endpoints: GET /api/v1/nomina/periodos/{id}/pila/; GET /api/v1/nomina/periodos/{id}/exportar/?formato=csv|excel
     Requerimientos: RQ-29
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    formato: 'pila' (resumen de aportes en CSV; decisión del usuario: el TXT de la Resolución 2388 queda pendiente), 'csv'
+    o 'excel' (líneas de la liquidación por trabajador y concepto). Devuelve (nombre del archivo, tipo de contenido, bytes).
     """
-    # Por construir. Pasos sugeridos para NOM-07:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('nomina.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NOM-07: por construir')
+    with transaction.atomic(), connection.cursor() as cur:
+        cur.execute('select nomina.registrar_descarga(%s, %s, %s)', [periodo.id, formato, ruta])
+        if formato == 'pila':
+            cur.execute('select tipo_documento, numero_documento, trabajador, dias, ibc, salud_trabajador, pension_trabajador, '
+                        'salud_empleador, pension_empleador, arl, caja, sena, icbf, total from nomina.aportes(%s)', [periodo.id])
+        else:
+            cur.execute("select t.tipo_documento, t.numero_documento, trim(coalesce(t.nombres, '') || ' ' || coalesce(t.apellidos, '')) "
+                        'trabajador, c.codigo concepto, c.nombre, c.tipo, d.cantidad, d.valor from nomina.liquidacion l '
+                        'join terceros.empleado e on e.id = l.empleado_id join terceros.tercero t on t.id = e.tercero_id '
+                        'join nomina.liquidacion_detalle d on d.liquidacion_id = l.id '
+                        'join nomina.concepto_nomina c on c.id = d.concepto_id '
+                        'where l.periodo_id = %s order by trabajador, c.tipo, c.codigo', [periodo.id])
+        encabezado, filas = [col.name for col in cur.description], cur.fetchall()
+    if formato == 'excel':
+        libro = openpyxl.Workbook()
+        hoja = libro.active
+        hoja.append(encabezado)
+        for fila in filas:
+            hoja.append(list(fila))
+        salida = io.BytesIO()
+        libro.save(salida)
+        return f'nomina_{periodo.codigo}.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', salida.getvalue()
+    # CSV para Excel en Colombia: UTF-8 con BOM, «;» entre columnas y coma decimal
+    texto = io.StringIO()
+    escritor = csv.writer(texto, delimiter=';', lineterminator='\r\n')
+    escritor.writerow(encabezado)
+    escritor.writerows([str(v).replace('.', ',') if isinstance(v, Decimal) else v for v in fila] for fila in filas)
+    nombre = f'PILA_{periodo.codigo}.csv' if formato == 'pila' else f'nomina_{periodo.codigo}.csv'
+    return nombre, 'text/csv; charset=utf-8', texto.getvalue().encode('utf-8-sig')
 
 
 def nom_08_transmitir_nomina_electronica(*, usuario, **datos):

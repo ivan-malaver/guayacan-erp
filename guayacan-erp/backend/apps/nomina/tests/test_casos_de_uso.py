@@ -5,6 +5,10 @@ Cada función es la prueba del flujo principal de un caso de uso. Están marcada
 1. Quite la línea @pytest.mark.skip.
 2. Escriba la prueba del flujo principal y agregue una por cada flujo alterno de la especificación.
 3. Corra pytest desde la carpeta backend (necesita la base cargada; ver INSTALAR.md)."""
+import csv
+import io
+
+import openpyxl
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import connection, transaction
@@ -388,9 +392,72 @@ def test_nom_06_repetir_cada_post(pago_aprobado):
     assert firmas() == pagado
 
 
-@pytest.mark.skip(reason='NOM-07: por construir')
-def test_nom_07_generar_pila_exportar_contador_flujo_principal():
-    """NOM-07 · Generar la PILA y exportar al contador"""
+def _csv(respuesta):
+    """Filas del CSV descargado (UTF-8 con BOM y «;»), como diccionarios por encabezado."""
+    texto = respuesta.content.decode('utf-8')
+    assert texto.startswith('﻿'), 'el CSV lleva BOM para que Excel lea las tildes'
+    return list(csv.DictReader(io.StringIO(texto.lstrip('﻿')), delimiter=';'))
+
+
+def test_nom_07_generar_pila_exportar_contador_flujo_principal(nom_06):
+    """NOM-07 de punta a punta con el periodo cerrado: el contador descarga la PILA (resumen de aportes; la operaria con IBC
+    de 1.500.000 aporta 8 % y el empleador 8,5 + 12 + 0,522 + 4 + 2 + 3 %) y exporta en CSV y en Excel; cada descarga queda
+    registrada con quién la hizo."""
+    nom = nom_06
+    base = f"/api/v1/nomina/periodos/{nom['periodo']}/"
+    r = nom['contador'].get(base + 'pila/')
+    assert r.status_code == 200 and r['Content-Type'].startswith('text/csv'), r.content[:200]
+    assert r['Content-Disposition'] == 'attachment; filename="PILA_PRB-2026-11.csv"'
+    filas = {f['trabajador']: f for f in _csv(r)}
+    operaria = filas['Operaria NOM']
+    assert (operaria['dias'], operaria['ibc'], operaria['salud_trabajador'], operaria['pension_trabajador']) == ('30,00', '1500000,00', '60000,00', '60000,00')
+    assert (operaria['salud_empleador'], operaria['pension_empleador'], operaria['arl'], operaria['caja'], operaria['sena'], operaria['icbf']) == \
+        ('127500', '180000', '7830', '60000', '30000', '45000')
+    assert operaria['total'] == '570330,00' and len(filas) == 2
+    assert _fila('select count(*) from nomina.planilla_pila where periodo_id = %s', nom['periodo'])[0] == 1
+
+    r = nom['contador'].get(base + 'exportar/', {'formato': 'csv'})
+    assert r.status_code == 200 and r['Content-Disposition'] == 'attachment; filename="nomina_PRB-2026-11.csv"'
+    lineas = _csv(r)
+    assert {'SALARIO', 'AUX_TRANSPORTE', 'SALUD_EMP', 'PENSION_EMP'} <= {f['concepto'] for f in lineas if f['trabajador'] == 'Operaria NOM'}
+    r = nom['contador'].get(base + 'exportar/', {'formato': 'excel'})
+    assert r.status_code == 200 and r['Content-Disposition'] == 'attachment; filename="nomina_PRB-2026-11.xlsx"'
+    hoja = openpyxl.load_workbook(io.BytesIO(r.content)).active
+    assert [c.value for c in hoja[1]][:4] == ['tipo_documento', 'numero_documento', 'trabajador', 'concepto'] and hoja.max_row == len(lineas) + 1
+    assert _fila("select string_agg(formato, ',' order by id), bool_and(generado_por is not null) from nomina.exportacion_nomina "
+                 'where periodo_id = %s', nom['periodo']) == ('csv,excel', True)
+
+
+def test_nom_07_alternos_y_permisos(nom_04):
+    """Periodo sin cerrar: 422 en la PILA y en la exportación. Formatos sin plantilla (siigo...) o desconocidos: 400. Solo el
+    contador descarga: familia, administrador y encargado reciben 403. Nada queda registrado."""
+    nom = nom_04
+    base = f"/api/v1/nomina/periodos/{nom['periodo']}/"
+    for ruta in ('pila/', 'exportar/?formato=csv'):
+        r = nom['contador'].get(base + ruta)
+        assert r.status_code == 422 and 'periodo cerrado' in str(r.data), r.data
+    r = nom['contador'].get(base + 'exportar/', {'formato': 'siigo'})
+    assert r.status_code == 400 and 'aún no está disponible' in str(r.data), r.data
+    assert nom['contador'].get(base + 'exportar/', {'formato': 'pdf'}).status_code == 400
+    for rol in ('familia', 'administrador', 'encargado_finca'):
+        assert nom[rol].get(base + 'pila/').status_code == 403, rol
+        assert nom[rol].get(base + 'exportar/?formato=csv').status_code == 403, rol
+    assert _fila('select (select count(*) from nomina.planilla_pila where periodo_id = %s) + '
+                 '(select count(*) from nomina.exportacion_nomina where periodo_id = %s)', nom['periodo'], nom['periodo'])[0] == 0
+
+
+@pytest.mark.parametrize('ruta', ['pila/', 'exportar/?formato=csv'])
+def test_nom_07_agente_recibe_403(nom_06, en_finca, ruta):
+    """2c: un agente que actúa por el contador no descarga (403 por SoloPersonas) y la base tampoco lo deja registrar."""
+    nom = nom_06
+    contador, predio = _fila("select u.id, p.predio_id from nucleo.usuario u, nomina.periodo_nomina p "
+                             "where u.correo = 'contador-nom@prueba.local' and p.id = %s", nom['periodo'])
+    agente = _fila("select id from ia.agente where codigo = 'asistente_contable'")[0]
+    r = _agente_api('contador-nom@prueba.local', predio, agente).get(f"/api/v1/nomina/periodos/{nom['periodo']}/{ruta}")
+    assert r.status_code == 403 and 'agente de IA' in str(r.data), r.data
+    en_finca(predio=predio, usuario=contador, agente=agente)
+    with pytest.raises(Exception, match='Un agente de IA no puede descargar la n'), transaction.atomic():
+        _fila("select nomina.registrar_descarga(%s, 'csv', 'x')", nom['periodo'])
 
 
 @pytest.mark.skip(reason='NOM-08: por construir')

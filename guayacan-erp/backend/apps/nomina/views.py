@@ -14,6 +14,7 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -90,7 +91,8 @@ class DocumentoNominaElectronicaViewSet(VistaModelo):
 
 
 # CRUD de nomina.planilla_pila en /api/v1/nomina/planillas-pila/
-class PlanillaPilaViewSet(VistaModelo):
+class PlanillaPilaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'nomina.exportar'  # NOM-07 paso 2: el contador anota el número de planilla y el pago
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.PlanillaPila.objects.all()
     # Cómo se convierten y validan los datos
@@ -111,7 +113,8 @@ class PagoNominaViewSet(EscribeConPermiso, VistaModelo):
 
 
 # CRUD de nomina.exportacion_nomina en /api/v1/nomina/exportaciones-nomina/
-class ExportacionNominaViewSet(VistaModelo):
+class ExportacionNominaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'nomina.exportar'  # NOM-07: las filas las crea la descarga
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.ExportacionNomina.objects.all()
     # Cómo se convierten y validan los datos
@@ -159,6 +162,32 @@ class AprobarPago(APIView):
 class SegundaAprobacionPago(AprobarPago):
     segunda = True
     permission_classes = [IsAuthenticated, SoloPersonas, requiere('nomina.segunda_aprobacion')]
+
+
+class Pila(APIView):
+    """NOM-07 · GET /api/v1/nomina/periodos/{id}/pila/: resumen de aportes en CSV (PILA_<codigo>.csv)."""
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('nomina.exportar')]
+
+    def formato(self, request):
+        return 'pila'
+
+    def get(self, request, id):
+        periodo = get_object_or_404(models.PeriodoNomina, pk=id)
+        nombre, tipo, contenido = services.nom_07_generar_pila_exportar_contador(
+            usuario=request.user, periodo=periodo, formato=self.formato(request), ruta=request.get_full_path())
+        return HttpResponse(contenido, content_type=tipo, headers={'Content-Disposition': f'attachment; filename="{nombre}"'})
+
+
+class Exportar(Pila):
+    """NOM-07 · GET /api/v1/nomina/periodos/{id}/exportar/?formato=csv|excel: líneas de la liquidación del periodo."""
+
+    def formato(self, request):
+        formato = request.query_params.get('formato', 'csv')
+        if formato in ('siigo', 'world_office', 'helisa', 'otro'):
+            raise ValidationError({'formato': f'El formato {formato} aún no está disponible: use csv o excel'})
+        if formato not in ('csv', 'excel'):
+            raise ValidationError({'formato': 'Formato desconocido: use csv o excel'})
+        return formato
 
 
 class PagarPago(APIView):
