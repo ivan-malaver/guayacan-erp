@@ -9,15 +9,87 @@ import json
 
 import pytest
 from django.contrib.auth import get_user_model
-from django.db import connection
+from django.db import connection, transaction
 from rest_framework.test import APIClient
 
 from guayacan.autenticacion import emitir_tokens
 
 
-@pytest.mark.skip(reason='PER-01: por construir')
-def test_per_01_configurar_areas_responsabilidad_matriz_raci_flujo_principal():
-    """PER-01 · Configurar áreas de responsabilidad y matriz RACI"""
+@pytest.fixture
+def per_01(en_finca):
+    """Administrador y encargado con la API y dos trabajadores (Ana y Beto). Devuelve (admin, encargado, ana, beto)."""
+    usuario_id, predio_id = _sql('select u.id, f.predio_id from nucleo.usuario u cross join lateral nucleo.predios_del_usuario(u.id) f order by 2, 1 limit 1')
+    en_finca(predio=predio_id, usuario=usuario_id)
+    clientes = []
+    for rol in ('administrador', 'encargado_finca'):
+        persona = _sql("insert into nucleo.usuario (nombre_completo, correo, contrasena_hash) values ('Prueba PER', %s, 'x') returning id",
+                       f'{rol}-per01@prueba.local')[0]
+        _sql('insert into nucleo.usuario_rol (usuario_id, rol_id) select %s, id from nucleo.rol where codigo = %s', persona, rol)
+        c = APIClient()
+        c.credentials(HTTP_AUTHORIZATION=f"Bearer {emitir_tokens(get_user_model().objects.get(pk=persona), predio_id)['acceso']}")
+        clientes.append(c)
+    trabajadores = []
+    for nombre in ('Ana', 'Beto'):
+        tercero = _sql("insert into terceros.tercero (tipo_persona, nombres) values ('natural', %s) returning id", nombre)[0]
+        trabajadores.append(_sql("insert into terceros.empleado (tercero_id, cargo, tipo_vinculacion, fecha_ingreso) "
+                                 "values (%s, 'Operario', 'jornal', '2026-01-01') returning id", tercero)[0])
+    return (*clientes, *trabajadores)
+
+
+def _miembros(area):
+    with connection.cursor() as cur:
+        cur.execute('select empleado_id, es_responsable, desde::text, hasta::text from personal.miembro_area where area_id = %s '
+                    'order by desde, empleado_id', [area])
+        return cur.fetchall()
+
+
+def test_per_01_configurar_areas_responsabilidad_matriz_raci_flujo_principal(per_01):
+    """PER-01 de punta a punta: el administrador crea el área, pone a Ana de responsable y arma la matriz RACI. 2a Beto
+    entra como responsable el 1 de diciembre: la base cierra a Ana el 30 de noviembre y la deja como miembro sin serlo;
+    la historia queda. El encargado consulta."""
+    admin, encargado, ana, beto = per_01
+    r = admin.post('/api/v1/personal/areas-responsabilidad/', {'codigo': 'PRB-PEC', 'nombre': 'Peces de prueba', 'opera_24_7': True}, format='json')
+    assert r.status_code == 201, r.data
+    area = r.data['id']
+    miembros = '/api/v1/personal/miembros-area/'
+    assert admin.post(miembros, {'area': area, 'empleado': ana, 'es_responsable': True, 'desde': '2026-01-01'}, format='json').status_code == 201
+    r = admin.post(miembros, {'area': area, 'empleado': beto, 'es_responsable': True, 'desde': '2026-12-01'}, format='json')
+    assert r.status_code == 201, r.data
+    assert _miembros(area) == [(ana, True, '2026-01-01', '2026-11-30'), (ana, False, '2026-12-01', None), (beto, True, '2026-12-01', None)]
+    rol = _sql("select id from nucleo.rol where codigo = 'encargado_finca'")[0]
+    r = admin.post('/api/v1/personal/matrices-responsabilidad/', {'proceso': 'PRB-aprobar-tarea', 'rol': rol, 'responsabilidad': 'aprueba'}, format='json')
+    assert r.status_code == 201, r.data
+    assert encargado.get(miembros, {'area': area}).status_code == 200
+    assert encargado.get('/api/v1/personal/matrices-responsabilidad/').status_code == 200
+
+
+def test_per_01_alternos_y_permisos(per_01):
+    """El encargado no escribe áreas, miembros ni la matriz (403). Miembros y áreas no se borran (405, y la base tampoco): el área se desactiva
+    y la membresía se cierra con hasta. Cambiar el responsable por PATCH, hasta antes de desde o un responsable que empieza
+    antes del vigente: 422."""
+    admin, encargado, ana, beto = per_01
+    r = admin.post('/api/v1/personal/areas-responsabilidad/', {'codigo': 'PRB-PEC', 'nombre': 'Peces de prueba'}, format='json')
+    area = f"/api/v1/personal/areas-responsabilidad/{r.data['id']}/"
+    miembros = '/api/v1/personal/miembros-area/'
+    r = admin.post(miembros, {'area': r.data['id'], 'empleado': ana, 'es_responsable': True, 'desde': '2026-06-01'}, format='json')
+    miembro = f"{miembros}{r.data['id']}/"
+    assert encargado.post('/api/v1/personal/areas-responsabilidad/', {'codigo': 'PRB-X', 'nombre': 'X'}, format='json').status_code == 403
+    assert encargado.patch(miembro, {'hasta': '2026-12-31'}, format='json').status_code == 403
+    rol = _sql("select id from nucleo.rol where codigo = 'encargado_finca'")[0]
+    assert encargado.post('/api/v1/personal/matrices-responsabilidad/', {'proceso': 'X', 'rol': rol, 'responsabilidad': 'informado'},
+                          format='json').status_code == 403
+    r = admin.post(miembros, {'area': r.data['area'], 'empleado': beto, 'es_responsable': True, 'desde': '2026-05-01'}, format='json')
+    assert r.status_code == 422 and 'debe empezar' in str(r.data), r.data
+    r = admin.patch(miembro, {'es_responsable': False}, format='json')
+    assert r.status_code == 422 and 'agregue un miembro nuevo' in str(r.data), r.data
+    assert admin.patch(miembro, {'hasta': '2026-05-01'}, format='json').status_code == 422
+    assert admin.delete(miembro).status_code == 405 and admin.delete(area).status_code == 405  # el CRUD no borra
+    for tabla, mensaje in (('miembro_area', 'no se borran'), ('area_responsabilidad', 'activa = false')):
+        with pytest.raises(Exception, match=mensaje), transaction.atomic():  # ni por fuera de la API
+            _sql(f"delete from personal.{tabla} where id = %s", int((miembro if tabla == 'miembro_area' else area).split('/')[-2]))
+    assert admin.patch(miembro, {'hasta': '2026-12-31'}, format='json').status_code == 200
+    r = admin.patch(area, {'activa': False}, format='json')
+    assert r.status_code == 200 and r.data['activa'] is False, r.data
 
 
 @pytest.mark.skip(reason='PER-02: por construir')

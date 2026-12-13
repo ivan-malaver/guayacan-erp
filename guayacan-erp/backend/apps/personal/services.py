@@ -23,26 +23,6 @@ from guayacan.eventos import publicar  # noqa: F401
 from . import models
 
 
-def per_01_configurar_areas_responsabilidad_matriz_raci(*, usuario, **datos):
-    """PER-01 · Configurar áreas de responsabilidad y matriz RACI
-
-    Actores: Administrador
-    Fase 1
-    Tablas: personal.area_responsabilidad, personal.miembro_area, personal.matriz_responsabilidad
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-28
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para PER-01:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('personal.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('PER-01: por construir')
-
-
 def per_02_definir_plan_labores(*, usuario, **datos):
     """PER-02 · Definir el plan de labores
 

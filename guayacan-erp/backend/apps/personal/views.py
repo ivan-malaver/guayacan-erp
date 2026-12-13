@@ -112,7 +112,8 @@ class EvidenciaTareaViewSet(VistaModelo):
 
 
 # CRUD de personal.matriz_responsabilidad en /api/v1/personal/matrices-responsabilidad/
-class MatrizResponsabilidadViewSet(VistaModelo):
+class MatrizResponsabilidadViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'personal.configurar_areas'
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.MatrizResponsabilidad.objects.all()
     # Cómo se convierten y validan los datos
@@ -149,7 +150,8 @@ class JornadaViewSet(VistaModelo):
 
 
 # CRUD de personal.area_responsabilidad en /api/v1/personal/areas-responsabilidad/
-class AreaResponsabilidadViewSet(VistaModelo):
+class AreaResponsabilidadViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'personal.configurar_areas'  # PER-01: no se borran, se desactivan (la base)
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.AreaResponsabilidad.objects.all()
     # Cómo se convierten y validan los datos
@@ -157,7 +159,8 @@ class AreaResponsabilidadViewSet(VistaModelo):
 
 
 # CRUD de personal.miembro_area en /api/v1/personal/miembros-area/
-class MiembroAreaViewSet(VistaModelo):
+class MiembroAreaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'personal.configurar_areas'  # PER-01: la base cierra al responsable anterior y no deja borrar
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.MiembroArea.objects.all()
     # Cómo se convierten y validan los datos

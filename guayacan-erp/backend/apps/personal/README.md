@@ -6,7 +6,7 @@ Tareas, plan de labores, cuadrillas, turnos, ausencias (sin diagnósticos), matr
 
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
-| PER-01 | Configurar áreas de responsabilidad y matriz RACI | 1 | Administrador | CRUD |
+| PER-01 | Configurar áreas de responsabilidad y matriz RACI | 1 | Administrador | CRUD `/api/v1/personal/areas-responsabilidad/`, `/miembros-area/` y `/matrices-responsabilidad/` (leer es abierto; escribir exige `personal.configurar_areas`: solo administrador). La base guarda la historia: un miembro nuevo cierra el día anterior la membresía vigente de la misma persona y, si entra como responsable, al responsable vigente, que sigue como miembro sin serlo (2a); nunca hay dos responsables a la vez. Después solo se cierra la vigencia (`hasta`); cambiar área, persona, responsable o desde, `hasta` antes de `desde` o un miembro que empieza antes del vigente: 422. Nada se borra (el CRUD no tiene DELETE y la base lo rechaza): el área se desactiva con `activa = false`. Migración 054 |
 | PER-02 | Definir el plan de labores | 1 | Encargado de finca | CRUD |
 | PER-03 | Generar las tareas del día | 1 | Tareas programadas | `POST /api/v1/personal/tareas/generar-dia/` |
 | PER-04 | Asignar una tarea | 1 | Encargado de finca | CRUD |
@@ -51,8 +51,10 @@ Tareas, plan de labores, cuadrillas, turnos, ausencias (sin diagnósticos), matr
 - `personal.generar_tareas_del_dia()`
 - `personal.generar_turnos()`
 - `personal.huecos_cobertura()`
+- `personal.proteger_area()`
 - `personal.publicar_cronograma()`
 - `personal.validar_area_tarea()`
+- `personal.validar_miembro_area()`
 - `personal.validar_tarea()`
 - `personal.validar_turno()`
 
