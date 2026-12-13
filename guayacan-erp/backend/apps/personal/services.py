@@ -23,26 +23,6 @@ from guayacan.eventos import publicar  # noqa: F401
 from . import models
 
 
-def per_02_definir_plan_labores(*, usuario, **datos):
-    """PER-02 · Definir el plan de labores
-
-    Actores: Encargado de finca
-    Fase 1
-    Tablas: personal.plantilla_tarea
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-28
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para PER-02:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('personal.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('PER-02: por construir')
-
-
 def per_03_generar_tareas_dia(*, usuario, **datos):
     """PER-03 · Generar las tareas del día
 

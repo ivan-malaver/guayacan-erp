@@ -92,9 +92,64 @@ def test_per_01_alternos_y_permisos(per_01):
     assert r.status_code == 200 and r.data['activa'] is False, r.data
 
 
-@pytest.mark.skip(reason='PER-02: por construir')
-def test_per_02_definir_plan_labores_flujo_principal():
-    """PER-02 · Definir el plan de labores"""
+PLANTILLAS = '/api/v1/personal/plantillas-tarea/'
+
+
+def _tareas_de(plantilla, fecha):
+    """Tareas que generó la plantilla ese día, con sus pasos en orden."""
+    return _sql("select count(*), (select array_agg(p.descripcion order by p.orden) from personal.paso_tarea p join personal.tarea t "
+                "on t.id = p.tarea_id where t.plantilla_tarea_id = %s and t.fecha = %s) from personal.tarea "
+                "where plantilla_tarea_id = %s and fecha = %s", plantilla, fecha, plantilla, fecha)
+
+
+def test_per_02_definir_plan_labores_flujo_principal(per_01):
+    """PER-02 de punta a punta: el encargado crea una cosecha semanal (lunes) a destajo con área, competencia y pasos, y una
+    labor única; la generación del día (PER-03) las crea con su lista de chequeo solo en sus días. 1a inactiva, deja de
+    generar. El administrador también define el plan."""
+    admin, encargado, _, _ = per_01
+    area = _sql("insert into personal.area_responsabilidad (codigo, nombre) values ('PRB-PLA', 'Platanera de prueba') returning id")[0]
+    competencia = _sql("insert into formacion.competencia (codigo, nombre) values ('PRB-COS', 'Cosecha') returning id")[0]
+    r = encargado.post(PLANTILLAS, {'codigo': 'PRB-COS-PLA', 'nombre': 'Cosecha de plátano', 'proceso': 'cosecha', 'recurrencia': 'semanal',
+                       'dias_semana': [1], 'hora_limite': '15:00', 'area': area, 'competencia': competencia, 'forma_pago': 'destajo',
+                       'valor_unitario': '500', 'unidad_destajo': 'kg', 'pasos': ['Revisar racimos', 'Cortar y pesar']}, format='json')
+    assert r.status_code == 201, r.data
+    semanal = r.data['id']
+    r = admin.post(PLANTILLAS, {'codigo': 'PRB-PODA', 'nombre': 'Poda de cerca viva', 'proceso': 'mantenimiento', 'recurrencia': 'unica',
+                   'fecha_unica': '2027-01-05', 'forma_pago': 'jornal', 'valor_unitario': '70000'}, format='json')
+    assert r.status_code == 201, r.data
+    unica = r.data['id']
+    for fecha in ('2027-01-04', '2027-01-05'):  # lunes y martes
+        _sql('select personal.generar_tareas_del_dia(%s)', fecha)
+    assert _tareas_de(semanal, '2027-01-04') == (1, ['Revisar racimos', 'Cortar y pesar'])
+    assert _tareas_de(semanal, '2027-01-05')[0] == 0 and _tareas_de(unica, '2027-01-04')[0] == 0
+    assert _tareas_de(unica, '2027-01-05')[0] == 1
+    assert _sql('select area_id from personal.tarea where plantilla_tarea_id = %s', semanal)[0] == area
+    assert encargado.patch(f'{PLANTILLAS}{semanal}/', {'activa': False}, format='json').status_code == 200
+    _sql('select personal.generar_tareas_del_dia(%s)', '2027-01-11')
+    assert _tareas_de(semanal, '2027-01-11')[0] == 0, 'la plantilla inactiva ya no genera'
+
+
+@pytest.mark.parametrize('cambio, mensaje', [
+    ({'recurrencia': 'semanal'}, 'semanal necesita sus d'),
+    ({'recurrencia': 'semanal', 'dias_semana': [0, 8]}, 'semanal necesita sus d'),
+    ({'recurrencia': 'unica'}, 'fecha de la tarea'),
+    ({'forma_pago': 'jornal'}, 'necesita el valor unitario'),
+    ({'forma_pago': 'destajo', 'valor_unitario': '500'}, 'unidad que se paga'),
+    ({'pasos': [{'paso': 'x'}]}, 'lista de textos'),
+])
+def test_per_02_plantilla_incompleta_422(per_01, cambio, mensaje):
+    """La base no deja guardar una plantilla que la generación o la prenómina no podrían usar: 422 con el motivo."""
+    _, encargado, _, _ = per_01
+    r = encargado.post(PLANTILLAS, {'codigo': 'PRB-X', 'nombre': 'X', 'proceso': 'x', 'recurrencia': 'diaria', **cambio}, format='json')
+    assert r.status_code == 422 and mensaje in str(r.data), r.data
+
+
+def test_per_02_sin_permiso_403(per_01):
+    """Un operario consulta el plan pero no lo cambia (403)."""
+    _, _, ana, _ = per_01
+    operario = _cliente_de(ana)
+    assert operario.get(PLANTILLAS).status_code == 200
+    assert operario.post(PLANTILLAS, {'codigo': 'PRB-X', 'nombre': 'X', 'proceso': 'x', 'recurrencia': 'diaria'}, format='json').status_code == 403
 
 
 @pytest.mark.skip(reason='PER-03: por construir')

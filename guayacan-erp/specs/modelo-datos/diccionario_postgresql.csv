@@ -1458,6 +1458,7 @@ personal,plantilla_tarea,Fase 2,nombre,varchar(120),no,,,,Nombre
 personal,plantilla_tarea,Fase 2,proceso,varchar(60),no,,,,"Proceso al que pertenece (une con la matriz de responsabilidades), ej. postura"
 personal,plantilla_tarea,Fase 2,recurrencia,text (lista),no,,"valores: diaria, semanal, mensual, unica",,Cada cuánto se repite
 personal,plantilla_tarea,Fase 2,dias_semana,smallint[],sí,,,,Días (1 lunes … 7 domingo) para las semanales
+personal,plantilla_tarea,Fase 2,fecha_unica,date,sí,,,,Día de la tarea cuando la recurrencia es única
 personal,plantilla_tarea,Fase 2,hora_limite,time,sí,,,,Hora máxima para terminarla
 personal,plantilla_tarea,Fase 2,zona_id,bigint,sí,,,nucleo.zona,Zona
 personal,plantilla_tarea,Fase 2,duracion_estimada_min,smallint,sí,,,,Minutos estimados (estándar para productividad)

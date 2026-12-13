@@ -342,6 +342,7 @@ insert into nucleo.permiso (codigo, nombre, modulo) values
  ('nomina.exportar', 'Generar la PILA y exportar la nómina', 'nomina'),
  ('nomina.transmitir', 'Transmitir la nómina electrónica a la DIAN', 'nomina'),
  ('personal.configurar_areas', 'Configurar las áreas, sus miembros y la matriz RACI', 'personal'),
+ ('personal.definir_plan', 'Definir el plan de labores (plantillas de tarea)', 'personal'),
  ('finanzas.calcular_indicadores', 'Calcular los indicadores financieros', 'finanzas');
 insert into nucleo.rol_permiso (rol_id, permiso_id)
 select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo) in (
@@ -384,7 +385,7 @@ select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo
  ('contador', 'nomina.preparar_pago'),
  ('encargado_finca', 'nomina.segunda_aprobacion'),
  ('contador', 'nomina.exportar'), ('contador', 'nomina.transmitir'),
- ('administrador', 'personal.configurar_areas'),
+ ('administrador', 'personal.configurar_areas'), ('administrador', 'personal.definir_plan'), ('encargado_finca', 'personal.definir_plan'),
  ('administrador', 'finanzas.calcular_indicadores'), ('contador', 'finanzas.calcular_indicadores'), ('familia', 'finanzas.calcular_indicadores'));
 
 -- Matriz de responsabilidades inicial (R responsable, A aprueba, C consultado, I informado)
@@ -429,14 +430,13 @@ select x.codigo, x.nombre, x.publico, x.modalidad, c.id, 3.5, x.horas, x.origen,
 left join formacion.competencia c on c.codigo = x.comp;
 
 -- Plan de labores del galpón (sin zona hasta construirlo; jornal y destajo configurables)
-insert into personal.plantilla_tarea (codigo, nombre, proceso, recurrencia, hora_limite, duracion_estimada_min, competencia_id, registro_que_crea, pasos, prioridad)
-select x.codigo, x.nombre, x.proceso, x.rec, x.hora::time, x.min, c.id, x.reg, x.pasos::jsonb, x.prio from (values
+insert into personal.plantilla_tarea (codigo, nombre, proceso, recurrencia, dias_semana, hora_limite, duracion_estimada_min, competencia_id, registro_que_crea, pasos, prioridad)
+select x.codigo, x.nombre, x.proceso, x.rec, case when x.rec = 'semanal' then '{1}'::smallint[] end, x.hora::time, x.min, c.id, x.reg, x.pasos::jsonb, x.prio from (values
  ('REC-HUEVO-AM', 'Recoger huevos (mañana)', 'postura', 'diaria', '10:00', 30, 'bioseguridad_avicola', 'postura', '["Desinfectar botas", "Recoger y contar", "Separar sucios y rotos", "Registrar en la app"]', 'alta'),
  ('REC-HUEVO-PM', 'Recoger huevos (tarde)', 'postura', 'diaria', '16:00', 30, 'bioseguridad_avicola', 'postura', '["Desinfectar botas", "Recoger y contar", "Registrar en la app"]', 'alta'),
  ('REV-BEBEDEROS', 'Revisar bebederos y comederos', 'postura', 'diaria', '08:00', 15, 'bioseguridad_avicola', 'alimentacion', '["Nivel de agua", "Limpieza", "Registrar alimento suministrado"]', 'media'),
  ('BIO-DESINF', 'Desinfección del galpón y pediluvio', 'bioseguridad', 'semanal', '12:00', 60, 'bioseguridad_avicola', 'bioseguridad', '["Cambiar pediluvio", "Desinfectar entrada", "Registrar producto y dosis"]', 'alta')) x(codigo, nombre, proceso, rec, hora, min, comp, reg, pasos, prio)
 left join formacion.competencia c on c.codigo = x.comp;
-update personal.plantilla_tarea set dias_semana = '{1}' where codigo = 'BIO-DESINF';
 
 -- Normas: la granja avícola biosegura es obligatoria (sin interruptor); BPA y GLOBALG.A.P. quedan cargadas y apagadas
 insert into cumplimiento.norma (codigo, nombre, entidad, referencia, obligatoria, condicion_obligatoria, funcion_codigo, vigencia_certificado_meses, url_fuente) values

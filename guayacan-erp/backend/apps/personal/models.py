@@ -173,6 +173,7 @@ class PlantillaTarea(models.Model):
     proceso = models.CharField(max_length=60, db_comment='Proceso al que pertenece (une con la matriz de responsabilidades), ej. postura')
     recurrencia = models.CharField(max_length=7, choices=[('diaria', 'diaria'), ('semanal', 'semanal'), ('mensual', 'mensual'), ('unica', 'unica')], db_comment='Cada cuánto se repite')
     dias_semana = ArrayField(models.SmallIntegerField(), null=True, blank=True, db_comment='Días (1 lunes … 7 domingo) para las semanales')
+    fecha_unica = models.DateField(null=True, blank=True, db_comment='Día de la tarea cuando la recurrencia es única')
     hora_limite = models.TimeField(null=True, blank=True, db_comment='Hora máxima para terminarla')
     zona = models.ForeignKey('nucleo.Zona', models.DO_NOTHING, db_column='zona_id', related_name='+', db_constraint=False, null=True, blank=True, db_comment='Zona')
     duracion_estimada_min = models.SmallIntegerField(null=True, blank=True, db_comment='Minutos estimados (estándar para productividad)')

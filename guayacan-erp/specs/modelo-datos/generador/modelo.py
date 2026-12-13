@@ -1276,6 +1276,7 @@ tabla('personal', 'plantilla_tarea', 2, 'Labor que se repite (recoger huevos dos
     ('proceso', 'varchar(60)', 'not null', 'Proceso al que pertenece (une con la matriz de responsabilidades), ej. postura'),
     ('recurrencia', "enum:diaria,semanal,mensual,unica", 'not null', 'Cada cuánto se repite'),
     ('dias_semana', 'smallint[]', '', 'Días (1 lunes … 7 domingo) para las semanales'),
+    ('fecha_unica', 'date', '', 'Día de la tarea cuando la recurrencia es única'),
     ('hora_limite', 'time', '', 'Hora máxima para terminarla'),
     ('zona_id', 'fk:nucleo.zona', '', 'Zona'),
     ('duracion_estimada_min', 'smallint', '', 'Minutos estimados (estándar para productividad)'),

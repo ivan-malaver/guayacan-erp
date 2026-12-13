@@ -139,8 +139,8 @@ select prueba.esperar_error(format($$insert into personal.credencial_trabajo (em
   'check', 'Personal: el carné es QR o NFC, nunca biométrico');
 
 -- 3. Nómina: prenómina, liquidación, cierre con dos personas y pagos
-insert into personal.plantilla_tarea (codigo, nombre, proceso, recurrencia, forma_pago, valor_unitario, unidad_destajo, activa)
-values ('COS-PLA', 'Cosecha de plátano a destajo', 'cosecha', 'unica', 'destajo', 500, 'kg', false);
+insert into personal.plantilla_tarea (codigo, nombre, proceso, recurrencia, fecha_unica, forma_pago, valor_unitario, unidad_destajo, activa)
+values ('COS-PLA', 'Cosecha de plátano a destajo', 'cosecha', 'unica', '2026-10-15', 'destajo', 500, 'kg', false);
 insert into personal.tarea (plantilla_tarea_id, titulo, fecha, empleado_id) select id, 'Cosecha a destajo', '2026-10-15', :e_jor from personal.plantilla_tarea where codigo = 'COS-PLA';
 update personal.tarea set estado = 'terminada', cantidad = 100 where titulo = 'Cosecha a destajo';
 select set_config('app.usuario_id', :'u_enc', false);

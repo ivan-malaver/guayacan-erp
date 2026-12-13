@@ -2114,6 +2114,7 @@ create table personal.plantilla_tarea (
     proceso varchar(60) not null,
     recurrencia text not null constraint ck_plantilla_tarea_recurrencia check (recurrencia in ('diaria', 'semanal', 'mensual', 'unica')),
     dias_semana smallint[],
+    fecha_unica date,
     hora_limite time,
     zona_id bigint,
     duracion_estimada_min smallint,
@@ -7885,13 +7886,39 @@ end $$;
 create trigger tg_evidencia_tarea_validar before insert or update on personal.evidencia_tarea for each row execute function personal.validar_evidencia_tarea();
 create trigger tg_tarea_no_borrar before delete on personal.tarea for each row execute function nucleo.impedir_cambio();
 
+-- PER-02: una plantilla que la generación diaria y la prenómina puedan usar sin adivinar. La semanal dice sus días, la
+-- única su fecha, la que paga jornal o destajo su valor (y el destajo su unidad), y los pasos son una lista de textos
+create or replace function personal.validar_plantilla() returns trigger language plpgsql as $$
+begin
+  if new.recurrencia = 'semanal' and (coalesce(cardinality(new.dias_semana), 0) = 0
+                                      or exists (select 1 from unnest(new.dias_semana) d where d is null or d not between 1 and 7)) then
+    raise exception 'Una plantilla semanal necesita sus días: 1 (lunes) a 7 (domingo)';
+  end if;
+  if new.recurrencia = 'unica' and new.fecha_unica is null then
+    raise exception 'Una plantilla única necesita la fecha de la tarea (fecha_unica)';
+  end if;
+  if new.forma_pago in ('jornal', 'destajo') and coalesce(new.valor_unitario, 0) <= 0 then
+    raise exception 'Una plantilla que paga % necesita el valor unitario', new.forma_pago;
+  end if;
+  if new.forma_pago = 'destajo' and nullif(trim(new.unidad_destajo), '') is null then
+    raise exception 'Una plantilla a destajo necesita la unidad que se paga (kg, racimo, planta...)';
+  end if;
+  if new.pasos is not null and (jsonb_typeof(new.pasos) <> 'array'
+                                or exists (select 1 from jsonb_array_elements(new.pasos) p where jsonb_typeof(p) <> 'string')) then
+    raise exception 'Los pasos son una lista de textos, ej. ["Desinfectar botas", "Recoger y contar"]';
+  end if;
+  return new;
+end $$;
+create trigger tg_plantilla_tarea_validar before insert or update on personal.plantilla_tarea for each row execute function personal.validar_plantilla();
+
 create or replace function personal.generar_tareas_del_dia(p_fecha date default current_date) returns integer language plpgsql as $$
 declare v_n integer := 0; r record; v_tarea bigint;
 begin
   for r in select * from personal.plantilla_tarea p where p.activa and (
              p.recurrencia = 'diaria'
           or (p.recurrencia = 'semanal' and extract(isodow from p_fecha)::smallint = any(p.dias_semana))
-          or (p.recurrencia = 'mensual' and extract(day from p_fecha) = 1))
+          or (p.recurrencia = 'mensual' and extract(day from p_fecha) = 1)
+          or (p.recurrencia = 'unica' and p.fecha_unica = p_fecha))
           and not exists (select 1 from personal.tarea t where t.plantilla_tarea_id = p.id and t.fecha = p_fecha) loop
     insert into personal.tarea (plantilla_tarea_id, titulo, proceso, fecha, hora_limite, prioridad, zona_id, origen)
     values (r.id, r.nombre, r.proceso, p_fecha, case when r.hora_limite is not null then (p_fecha + r.hora_limite)::timestamptz end,
@@ -11978,6 +12005,7 @@ comment on column personal.plantilla_tarea.nombre is 'Nombre';
 comment on column personal.plantilla_tarea.proceso is 'Proceso al que pertenece (une con la matriz de responsabilidades), ej. postura';
 comment on column personal.plantilla_tarea.recurrencia is 'Cada cuánto se repite (valores: diaria, semanal, mensual, unica)';
 comment on column personal.plantilla_tarea.dias_semana is 'Días (1 lunes … 7 domingo) para las semanales';
+comment on column personal.plantilla_tarea.fecha_unica is 'Día de la tarea cuando la recurrencia es única';
 comment on column personal.plantilla_tarea.hora_limite is 'Hora máxima para terminarla';
 comment on column personal.plantilla_tarea.zona_id is 'Zona';
 comment on column personal.plantilla_tarea.duracion_estimada_min is 'Minutos estimados (estándar para productividad)';

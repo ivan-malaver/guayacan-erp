@@ -59,7 +59,8 @@ class AusenciaViewSet(VistaModelo):
 
 
 # CRUD de personal.plantilla_tarea en /api/v1/personal/plantillas-tarea/
-class PlantillaTareaViewSet(VistaModelo):
+class PlantillaTareaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'personal.definir_plan'  # PER-02: inactiva (activa=false) deja de generar tareas
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.PlantillaTarea.objects.all()
     # Cómo se convierten y validan los datos

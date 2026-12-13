@@ -2161,6 +2161,7 @@ Labor que se repite (recoger huevos dos veces al día, revisar bebederos, deshie
 | `proceso` | varchar(60) | no |  | Proceso al que pertenece (une con la matriz de responsabilidades), ej. postura |
 | `recurrencia` | text (lista) | no |  | Cada cuánto se repite · valores: diaria, semanal, mensual, unica |
 | `dias_semana` | smallint[] | sí |  | Días (1 lunes … 7 domingo) para las semanales |
+| `fecha_unica` | date | sí |  | Día de la tarea cuando la recurrencia es única |
 | `hora_limite` | time | sí |  | Hora máxima para terminarla |
 | `zona_id` | bigint | sí | `nucleo.zona` | Zona |
 | `duracion_estimada_min` | smallint | sí |  | Minutos estimados (estándar para productividad) |
