@@ -267,23 +267,3 @@ def per_09_aprobar_jornada(*, usuario, jornada_id):
         jornada.save(update_fields=['aprobada_por'])
         jornada.refresh_from_db()
     return jornada
-
-
-def per_10_organizar_cuadrillas(*, usuario, **datos):
-    """PER-10 · Organizar cuadrillas
-
-    Actores: Encargado de finca
-    Fase 1
-    Tablas: personal.cuadrilla, personal.cuadrilla_miembro
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-28
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para PER-10:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('personal.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('PER-10: por construir')

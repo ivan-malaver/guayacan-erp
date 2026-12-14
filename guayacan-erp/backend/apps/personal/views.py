@@ -27,7 +27,8 @@ from . import models, serializers, services
 
 
 # CRUD de personal.cuadrilla en /api/v1/personal/cuadrillas/
-class CuadrillaViewSet(VistaModelo):
+class CuadrillaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'personal.asignar_tarea'  # PER-10: quien reparte el trabajo arma las cuadrillas
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Cuadrilla.objects.all()
     # Cómo se convierten y validan los datos
@@ -35,7 +36,8 @@ class CuadrillaViewSet(VistaModelo):
 
 
 # CRUD de personal.cuadrilla_miembro en /api/v1/personal/cuadrillas-miembro/
-class CuadrillaMiembroViewSet(VistaModelo):
+class CuadrillaMiembroViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'personal.asignar_tarea'  # PER-10
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.CuadrillaMiembro.objects.all()
     # Cómo se convierten y validan los datos

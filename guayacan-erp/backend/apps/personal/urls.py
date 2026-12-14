@@ -54,6 +54,8 @@ urlpatterns = [
     # PER-09 · Aprobar una jornada: POST /api/v1/personal/jornadas/{id}/aprobar/
     path('jornadas/<int:id>/aprobar/', views.AprobarJornada.as_view(), name='per-09-jornadas-id-aprobar'),
     # --- Rutas anidadas: los hijos de un registro; el padre llega en la ruta y se fija al crear
+    path('cuadrillas/<int:padre>/miembros/', views.CuadrillaMiembroViewSet.as_view({'get': 'list', 'post': 'create'}, campo_padre='cuadrilla'), name='personal-miembros-cuadrilla-lista'),
+    path('cuadrillas/<int:padre>/miembros/<int:pk>/', views.CuadrillaMiembroViewSet.as_view({'get': 'retrieve', 'put': 'update', 'patch': 'partial_update'}, campo_padre='cuadrilla'), name='personal-miembros-cuadrilla-detalle'),
     path('tareas/<int:padre>/pasos/', views.PasoTareaViewSet.as_view({'get': 'list', 'post': 'create'}, campo_padre='tarea'), name='personal-pasos-lista'),
     path('tareas/<int:padre>/pasos/<int:pk>/', views.PasoTareaViewSet.as_view({'get': 'retrieve', 'put': 'update', 'patch': 'partial_update'}, campo_padre='tarea'), name='personal-pasos-detalle'),
     path('tareas/<int:padre>/evidencias/', views.EvidenciaTareaViewSet.as_view({'get': 'list', 'post': 'create'}, campo_padre='tarea'), name='personal-evidencias-lista'),

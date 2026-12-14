@@ -620,6 +620,23 @@ def test_per_09_sin_permiso_403(per_01):
     assert operario.post(f'{JORNADAS}{jornada}/aprobar/').status_code == 403
 
 
-@pytest.mark.skip(reason='PER-10: por construir')
-def test_per_10_organizar_cuadrillas_flujo_principal():
-    """PER-10 · Organizar cuadrillas"""
+def test_per_10_cuadrilla_flujo_principal(per_01):
+    """PER-10 de punta a punta: el encargado crea la cuadrilla con líder, agrega a Ana y a Beto por la ruta anidada y le
+    asigna una tarea a la cuadrilla. Persona y cuadrilla a la vez no (422). El operario la ve pero no la arma (403)."""
+    _, encargado, ana, beto = per_01
+    r = encargado.post('/api/v1/personal/cuadrillas/', {'codigo': 'PRB-COS', 'nombre': 'Cosecha', 'lider': ana}, format='json')
+    assert r.status_code == 201, r.data
+    cuadrilla = r.data['id']
+    miembros = f'/api/v1/personal/cuadrillas/{cuadrilla}/miembros/'
+    for empleado in (ana, beto):
+        r = encargado.post(miembros, {'cuadrilla': cuadrilla, 'empleado': empleado, 'desde': '2026-01-01'}, format='json')
+        assert r.status_code == 201, r.data
+    assert sorted(m['empleado'] for m in encargado.get(miembros).data['results']) == sorted([ana, beto])
+    tarea = _sql("insert into personal.tarea (titulo, fecha) values ('Cosechar plátano', current_date + 3) returning id")[0]
+    r = encargado.patch(f'/api/v1/personal/tareas/{tarea}/', {'cuadrilla': cuadrilla}, format='json')
+    assert r.status_code == 200 and r.data['cuadrilla'] == cuadrilla, r.data
+    assert encargado.patch(f'/api/v1/personal/tareas/{tarea}/', {'empleado': ana}, format='json').status_code == 422
+    operario = _cliente_de(beto)
+    assert operario.get(miembros).status_code == 200
+    assert operario.post('/api/v1/personal/cuadrillas/', {'codigo': 'PRB-X', 'nombre': 'X'}, format='json').status_code == 403
+    assert operario.post(miembros, {'cuadrilla': cuadrilla, 'empleado': beto, 'desde': '2026-02-01'}, format='json').status_code == 403
