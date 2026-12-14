@@ -214,7 +214,7 @@ def _cronograma(cliente, empleados, dias_trabajo=6, fin='14:00'):
 def test_per_07_cronograma_flujo_principal(per_01):
     """PER-07 de punta a punta: el encargado arma la semana de ordeño, genera los turnos, ve los huecos (14:00 a 18:00 y el
     domingo); 5a con huecos no publica; 4 agrega una tarde y publica con permitir_huecos (5b): quedan las advertencias. Ya
-    publicado no se regenera (422) ni cambia el estado por el CRUD; publicar otra vez no cambia nada."""
+    publicado no se regenera (422) ni cambia el estado por el CRUD; publicar otra vez no cambia nada. Se cierra y ya no cambia."""
     _, encargado, ana, beto = per_01
     cronograma, lunes = _cronograma(encargado, [ana, beto])
     r = encargado.post(f'{CRONOGRAMAS}{cronograma}/generar/')
@@ -242,6 +242,10 @@ def test_per_07_cronograma_flujo_principal(per_01):
     assert encargado.patch(f'{CRONOGRAMAS}{cronograma}/', {'estado': 'borrador'}, format='json').data['estado'] == 'publicado'
     assert encargado.post(f'{CRONOGRAMAS}{cronograma}/publicar/', format='json').status_code == 200
     assert _sql("select count(*) from nucleo.evento_salida where tipo_evento = 'personal.cronograma_publicado' and entidad_id = %s", cronograma)[0] == 1
+    r = encargado.post(f'{CRONOGRAMAS}{cronograma}/cerrar/')
+    assert r.status_code == 200 and r.data['estado'] == 'cerrado', r.data
+    r = encargado.post(f'{CRONOGRAMAS}{cronograma}/cerrar/')
+    assert r.status_code == 422 and 'cerrado' in str(r.data), 'cerrado ya no cambia'
 
 
 def test_per_07_turno_de_noche_y_sin_descanso(per_01):
@@ -258,13 +262,16 @@ def test_per_07_turno_de_noche_y_sin_descanso(per_01):
 
 
 def test_per_07_permisos(per_01):
-    """El operario ve los huecos pero no genera ni publica (403)."""
+    """El operario ve los huecos pero no genera, publica ni cierra (403). Un borrador no se cierra (422)."""
     _, encargado, ana, _ = per_01
     cronograma, _ = _cronograma(encargado, [ana])
     operario = _cliente_de(ana)
     assert operario.get(f'{CRONOGRAMAS}{cronograma}/huecos/').status_code == 200
     assert operario.post(f'{CRONOGRAMAS}{cronograma}/generar/').status_code == 403
     assert operario.post(f'{CRONOGRAMAS}{cronograma}/publicar/', format='json').status_code == 403
+    assert operario.post(f'{CRONOGRAMAS}{cronograma}/cerrar/').status_code == 403
+    r = encargado.post(f'{CRONOGRAMAS}{cronograma}/cerrar/')
+    assert r.status_code == 422 and 'solo se cierra uno publicado' in str(r.data), r.data
 
 
 def _sql(consulta, *params):

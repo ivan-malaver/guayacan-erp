@@ -2827,6 +2827,9 @@ create or replace function personal.publicar_cronograma() returns trigger langua
 declare v_max numeric; v_extra numeric; r record; v_hueco record;
 begin
   if old.estado = 'cerrado' then raise exception 'El cronograma % está cerrado', old.nombre; end if;
+  if new.estado = 'cerrado' and old.estado <> 'publicado' then
+    raise exception 'El cronograma % está %: solo se cierra uno publicado', old.nombre, old.estado;
+  end if;
   if new.estado = 'publicado' and old.estado = 'borrador' then
     perform nucleo.exigir_persona('publicar cronogramas');
     v_max := coalesce(nucleo.parametro_valor('jornada_maxima_semanal_horas', new.desde), 42);

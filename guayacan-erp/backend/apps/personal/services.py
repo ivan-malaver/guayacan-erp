@@ -193,6 +193,16 @@ def per_07_publicar_cronograma(*, cronograma_id, permitir_huecos=None):
     return cronograma, huecos
 
 
+def per_07_cerrar_cronograma(*, cronograma_id):
+    """PER-07 · Cerrar el cronograma cuando termina su periodo: queda de solo lectura. La base solo cierra uno publicado
+    (422) y después no deja cambiarlo."""
+    with transaction.atomic():
+        cronograma = get_object_or_404(models.Cronograma.objects.select_for_update(), pk=cronograma_id)
+        cronograma.estado = 'cerrado'
+        cronograma.save(update_fields=['estado'])
+    return cronograma
+
+
 def per_08_registrar_disponibilidad_ausencias(*, usuario, **datos):
     """PER-08 · Registrar disponibilidad y ausencias
 

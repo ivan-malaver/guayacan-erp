@@ -229,18 +229,18 @@ class GenerarTareasDia(APIView):
 
 
 class AccionCronograma(APIView):
-    """PER-07 · POST /cronogramas/{id}/generar/ ({creados}), GET /huecos/ y POST /publicar/ ({permitir_huecos}).
+    """PER-07 · POST /cronogramas/{id}/generar/ ({creados}), GET /huecos/, POST /publicar/ ({permitir_huecos}) y /cerrar/.
 
-    Generar y publicar exigen personal.publicar_cronograma (encargado y administrador); publicar, además, una persona.
+    Generar, publicar y cerrar exigen personal.publicar_cronograma (encargado y administrador); publicar, además, una persona.
     Ver los huecos es abierto.
     """
 
-    accion = None  # 'generar', 'huecos' o 'publicar', lo fija urls.py
+    accion = None  # 'generar', 'huecos', 'publicar' o 'cerrar', lo fija urls.py
 
     def get_permissions(self):
         if self.accion == 'huecos':
             return [IsAuthenticated()]
-        extra = [SoloPersonas()] if self.accion == 'publicar' else []
+        extra = [SoloPersonas()] if self.accion in ('publicar', 'cerrar') else []
         return [IsAuthenticated(), *extra, requiere('personal.publicar_cronograma')()]
 
     def get(self, request, id):
@@ -249,6 +249,8 @@ class AccionCronograma(APIView):
     def post(self, request, id):
         if self.accion == 'generar':
             return Response({'creados': services.per_07_generar_turnos(cronograma_id=id)})
+        if self.accion == 'cerrar':
+            return Response(serializers.CronogramaSerializer(services.per_07_cerrar_cronograma(cronograma_id=id)).data)
         datos = serializers.PublicarCronogramaSerializer(data=request.data)
         datos.is_valid(raise_exception=True)
         cronograma, huecos = services.per_07_publicar_cronograma(cronograma_id=id, **datos.validated_data)

@@ -47,6 +47,8 @@ urlpatterns = [
     path('cronogramas/<int:id>/huecos/', views.AccionCronograma.as_view(accion='huecos'), name='per-07-cronogramas-id-huecos'),
     # PER-07 · Armar y publicar el cronograma de turnos: POST /api/v1/personal/cronogramas/{id}/publicar/
     path('cronogramas/<int:id>/publicar/', views.AccionCronograma.as_view(accion='publicar'), name='per-07-cronogramas-id-publicar'),
+    # PER-07 · Cerrar el cronograma cuando termina su periodo: POST /api/v1/personal/cronogramas/{id}/cerrar/
+    path('cronogramas/<int:id>/cerrar/', views.AccionCronograma.as_view(accion='cerrar'), name='per-07-cronogramas-id-cerrar'),
     # PER-06 · Aprobar o devolver una tarea: POST /api/v1/personal/tareas/{id}/devolver/
     path('tareas/<int:id>/devolver/', views.RevisarTarea.as_view(decision='devolver'), name='per-06-tareas-id-devolver'),
     # PER-06 · Aprobar una jornada: POST /api/v1/personal/jornadas/{id}/aprobar/
