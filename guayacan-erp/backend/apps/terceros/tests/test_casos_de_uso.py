@@ -7,7 +7,7 @@ Cada función es la prueba del flujo principal de un caso de uso. Están marcada
 3. Corra pytest desde la carpeta backend (necesita la base cargada; ver INSTALAR.md)."""
 import pytest
 from django.contrib.auth import get_user_model
-from django.db import connection
+from django.db import connection, transaction
 from rest_framework.test import APIClient
 
 from guayacan.autenticacion import emitir_tokens
@@ -86,9 +86,45 @@ def test_ter_01_sin_permiso_403(ter):
     assert ter['operario_granja'].post(TERCEROS, {'tipo_persona': 'natural', 'nombres': 'X'}, format='json').status_code == 403
 
 
-@pytest.mark.skip(reason='TER-02: por construir')
-def test_ter_02_registrar_revocar_autorizacion_datos_flujo_principal():
-    """TER-02 · Registrar y revocar una autorización de datos"""
+CONSENTIMIENTOS = '/api/v1/terceros/consentimientos/'
+
+
+def test_ter_02_registrar_revocar_autorizacion_datos_flujo_principal(ter):
+    """TER-02 de punta a punta: el vendedor registra que Rosa autoriza atención de pedidos y publicidad (una por finalidad,
+    con versión, medio y fecha). Rosa revoca la publicidad: deja de estar vigente desde ese momento, la de pedidos sigue
+    y se avisa a los agentes. No se revoca dos veces, no se edita ni se borra: se registra una nueva."""
+    vendedor = ter['vendedor']
+    rosa = vendedor.post(TERCEROS, {'tipo_persona': 'natural', 'nombres': 'Rosa'}, format='json').data['id']
+    ids = {}
+    for finalidad in ('atencion_pedidos', 'publicidad'):
+        r = vendedor.post(CONSENTIMIENTOS, {'tercero': rosa, 'finalidad': finalidad, 'version_politica': '2026-1', 'otorgado': True,
+                                            'medio': 'whatsapp', 'otorgado_en': '2026-12-01T10:00:00-05:00'}, format='json')
+        assert r.status_code == 201, r.data
+        ids[finalidad] = r.data['id']
+    r = vendedor.post(f"{CONSENTIMIENTOS}{ids['publicidad']}/revocar/")
+    assert r.status_code == 200 and r.data['revocado_en'], r.data
+    vigentes = _sql("select array_agg(finalidad order by finalidad) from terceros.consentimiento_datos "
+                    "where tercero_id = %s and otorgado and revocado_en is null", rosa)[0]
+    assert vigentes == ['atencion_pedidos']
+    assert _sql("select count(*) from nucleo.evento_salida where tipo_evento = 'terceros.consentimiento_revocado' "
+                "and entidad_id = %s", ids['publicidad'])[0] == 1
+    r = vendedor.post(f"{CONSENTIMIENTOS}{ids['publicidad']}/revocar/")
+    assert r.status_code == 422 and 'ya fue revocada' in str(r.data), r.data
+    assert vendedor.patch(f"{CONSENTIMIENTOS}{ids['atencion_pedidos']}/", {'otorgado': False}, format='json').status_code == 405
+    for consulta, mensaje in (("update terceros.consentimiento_datos set version_politica = 'x' where id = %s", 'no se edita'),
+                              ('delete from terceros.consentimiento_datos where id = %s', 'no se borra')):
+        with pytest.raises(Exception, match=mensaje), transaction.atomic():
+            _sql(consulta, ids['atencion_pedidos'])
+
+
+def test_ter_02_sin_permiso_403(ter):
+    """El operario no registra ni revoca autorizaciones (403)."""
+    operario = ter['operario_granja']
+    tercero = _sql("insert into terceros.tercero (tipo_persona, nombres) values ('natural', 'Luis') returning id")[0]
+    consentimiento = _sql("insert into terceros.consentimiento_datos (tercero_id, finalidad, version_politica, otorgado, medio, otorgado_en) "
+                          "values (%s, 'publicidad', 'v1', true, 'web', now()) returning id", tercero)[0]
+    assert operario.post(CONSENTIMIENTOS, {}, format='json').status_code == 403
+    assert operario.post(f'{CONSENTIMIENTOS}{consentimiento}/revocar/').status_code == 403
 
 
 @pytest.mark.skip(reason='TER-03: por construir')

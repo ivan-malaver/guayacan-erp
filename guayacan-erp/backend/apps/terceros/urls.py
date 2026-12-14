@@ -28,7 +28,7 @@ urlpatterns = [
     # TER-03 · Atender una solicitud del titular de datos: GET /api/v1/terceros/{id}/datos-personales/
     path('<int:id>/datos-personales/', PorConstruir.as_view(caso_de_uso='TER-03', metodo='GET'), name='ter-03-id-datos-personales'),
     # TER-02 · Registrar y revocar una autorización de datos: POST /api/v1/terceros/consentimientos/{id}/revocar/
-    path('consentimientos/<int:id>/revocar/', PorConstruir.as_view(caso_de_uso='TER-02', metodo='POST'), name='ter-02-consentimientos-id-revocar'),
+    path('consentimientos/<int:id>/revocar/', views.RevocarConsentimiento.as_view(), name='ter-02-consentimientos-id-revocar'),
     # TER-03 · Atender una solicitud del titular de datos: POST /api/v1/terceros/terceros/{id}/anonimizar/
     path('terceros/<int:id>/anonimizar/', PorConstruir.as_view(caso_de_uso='TER-03', metodo='POST'), name='ter-03-terceros-id-anonimizar'),
     # --- CRUD de las tablas (al final, para que las acciones de arriba tengan prioridad)

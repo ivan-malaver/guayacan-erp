@@ -14,10 +14,14 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
-from guayacan.permisos import EscribeConPermiso
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from guayacan.permisos import EscribeConPermiso, requiere
 from guayacan.vistas import VistaModelo
 
-from . import models, serializers
+from . import models, serializers, services
 
 
 # CRUD de terceros.tercero en /api/v1/terceros/terceros/
@@ -35,11 +39,24 @@ class TerceroViewSet(EscribeConPermiso, VistaModelo):
 
 
 # CRUD de terceros.consentimiento_datos en /api/v1/terceros/consentimientos/
-class ConsentimientoDatosViewSet(VistaModelo):
+class ConsentimientoDatosViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'terceros.gestionar'  # TER-02
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.ConsentimientoDatos.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.ConsentimientoDatosSerializer
+    # TER-02: la autorización no se edita (la base tampoco lo deja); se revoca con /revocar/ y se registra una nueva
+    http_method_names = ['get', 'post', 'head', 'options']
+
+
+class RevocarConsentimiento(APIView):
+    """TER-02 · POST /api/v1/terceros/consentimientos/{id}/revocar/ (permiso terceros.gestionar)."""
+
+    permission_classes = [IsAuthenticated, requiere('terceros.gestionar')]
+
+    def post(self, request, id):
+        consentimiento = services.ter_02_revocar_autorizacion(consentimiento_id=id)
+        return Response(serializers.ConsentimientoDatosSerializer(consentimiento).data)
 
 
 # CRUD de terceros.cliente en /api/v1/terceros/clientes/

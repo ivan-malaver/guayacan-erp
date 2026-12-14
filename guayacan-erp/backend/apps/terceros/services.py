@@ -15,30 +15,37 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
-# transaction y publicar aún no se usan (las funciones están vacías); «noqa» evita el aviso del revisor
-from django.db import transaction  # noqa: F401
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
 
-from guayacan.eventos import publicar  # noqa: F401
+from guayacan.eventos import publicar
+
+from . import models
 
 
-def ter_02_registrar_revocar_autorizacion_datos(*, usuario, **datos):
-    """TER-02 · Registrar y revocar una autorización de datos
+def ter_02_revocar_autorizacion(*, consentimiento_id):
+    """TER-02 paso 4 · El titular revoca una autorización: deja de usarse desde ese momento.
 
     Actores: Cliente, Vendedor
     Fase 1
     Tablas: terceros.consentimiento_datos
-    Reglas en la base: crm.consentimiento_vigente(), redes.verificar_envio()
-    Endpoints: CRUD de sus tablas
+    Reglas en la base: crm.consentimiento_vigente(), redes.verificar_envio(), terceros.proteger_consentimiento()
+    Endpoints: CRUD de sus tablas (sin PATCH); POST /api/v1/terceros/consentimientos/{id}/revocar/
     Requerimientos: RNF-04
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Registrar es el POST del CRUD: una autorización por finalidad con versión de la política, medio y fecha. La base no
+    deja editarla ni borrarla, y revocar dos veces da 422. Los canales y el CRM leen la vigente (3a: sin publicidad no sale
+    mercadeo). 4a: revocar biometría apaga el acceso facial (terceros.revocar_biometria) y sin imagen vigente las piezas no
+    se aprueban. Avisa con terceros.consentimiento_revocado para que los agentes dejen de usar el dato.
     """
-    # Por construir. Pasos sugeridos para TER-02:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: crm.consentimiento_vigente(), redes.verificar_envio()
-    # 4. publicar('terceros.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('TER-02: por construir')
+    with transaction.atomic():
+        consentimiento = get_object_or_404(models.ConsentimientoDatos.objects.select_for_update(), pk=consentimiento_id)
+        consentimiento.revocado_en = timezone.now()
+        consentimiento.save(update_fields=['revocado_en'])
+        publicar('terceros.consentimiento_revocado', 'terceros.consentimiento_datos', consentimiento.id,
+                 {'tercero_id': consentimiento.tercero_id, 'finalidad': consentimiento.finalidad})
+    return consentimiento
 
 
 def ter_03_atender_solicitud_titular_datos(*, usuario, **datos):

@@ -1145,6 +1145,22 @@ begin
 end $$;
 create trigger tg_consentimiento_biometria after update on terceros.consentimiento_datos for each row execute function terceros.revocar_biometria();
 
+-- TER-02: la autorización es la evidencia ante la SIC: no se edita ni se borra; solo se revoca, una vez. Para volver
+-- a autorizar se registra una nueva.
+create or replace function terceros.proteger_consentimiento() returns trigger language plpgsql as $$
+begin
+  if tg_op = 'DELETE' then raise exception 'Una autorización de datos no se borra: se revoca'; end if;
+  if old.revocado_en is not null then
+    raise exception 'La autorización % ya fue revocada: para autorizar otra vez se registra una nueva', old.id;
+  end if;
+  if (new.tercero_id, new.finalidad, new.version_politica, new.otorgado, new.medio, new.evidencia_url, new.otorgado_en)
+     is distinct from (old.tercero_id, old.finalidad, old.version_politica, old.otorgado, old.medio, old.evidencia_url, old.otorgado_en) then
+    raise exception 'La autorización de datos no se edita: se revoca y se registra una nueva';
+  end if;
+  return new;
+end $$;
+create trigger tg_consentimiento_proteger before update or delete on terceros.consentimiento_datos for each row execute function terceros.proteger_consentimiento();
+
 -- TER-01: una ficha usable. La persona natural tiene nombres y la empresa razón social; el NIT trae su dígito de
 -- verificación (DIAN, módulo 11; si no llega, lo calcula). 2a: el contacto de una persona sin autorización de datos
 -- vigente no se guarda (Ley 1581); el empleado queda exento porque su contacto se justifica en el contrato laboral.
