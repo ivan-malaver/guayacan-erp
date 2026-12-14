@@ -42,11 +42,11 @@ urlpatterns = [
     # PER-06 · Aprobar o devolver una tarea: POST /api/v1/personal/tareas/{id}/aprobar/
     path('tareas/<int:id>/aprobar/', views.RevisarTarea.as_view(decision='aprobar'), name='per-06-tareas-id-aprobar'),
     # PER-07 · Armar y publicar el cronograma de turnos: POST /api/v1/personal/cronogramas/{id}/generar/
-    path('cronogramas/<int:id>/generar/', PorConstruir.as_view(caso_de_uso='PER-07', metodo='POST'), name='per-07-cronogramas-id-generar'),
+    path('cronogramas/<int:id>/generar/', views.AccionCronograma.as_view(accion='generar'), name='per-07-cronogramas-id-generar'),
     # PER-07 · Armar y publicar el cronograma de turnos: GET /api/v1/personal/cronogramas/{id}/huecos/
-    path('cronogramas/<int:id>/huecos/', PorConstruir.as_view(caso_de_uso='PER-07', metodo='GET'), name='per-07-cronogramas-id-huecos'),
+    path('cronogramas/<int:id>/huecos/', views.AccionCronograma.as_view(accion='huecos'), name='per-07-cronogramas-id-huecos'),
     # PER-07 · Armar y publicar el cronograma de turnos: POST /api/v1/personal/cronogramas/{id}/publicar/
-    path('cronogramas/<int:id>/publicar/', PorConstruir.as_view(caso_de_uso='PER-07', metodo='POST'), name='per-07-cronogramas-id-publicar'),
+    path('cronogramas/<int:id>/publicar/', views.AccionCronograma.as_view(accion='publicar'), name='per-07-cronogramas-id-publicar'),
     # PER-06 · Aprobar o devolver una tarea: POST /api/v1/personal/tareas/{id}/devolver/
     path('tareas/<int:id>/devolver/', views.RevisarTarea.as_view(decision='devolver'), name='per-06-tareas-id-devolver'),
     # PER-06 · Aprobar una jornada: POST /api/v1/personal/jornadas/{id}/aprobar/

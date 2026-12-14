@@ -9355,6 +9355,11 @@ begin
         if det.tipo <> 'descanso' and exists (select 1 from personal.ausencia x where x.empleado_id = a.empleado_id and d between x.desde and x.hasta) then
           continue;
         end if;
+        -- PER-07: generar otra vez salta lo ya creado (validar_turno lo rechazaría como cruce antes del on conflict)
+        if exists (select 1 from personal.turno t where t.empleado_id = a.empleado_id and t.fecha = d
+                   and t.hora_inicio = coalesce(det.hora_inicio, '00:00')) then
+          continue;
+        end if;
         insert into personal.turno (empleado_id, fecha, hora_inicio, hora_fin, tipo, area_id, cronograma_id)
         values (a.empleado_id, d, coalesce(det.hora_inicio, '00:00'), coalesce(det.hora_fin, '00:00'), det.tipo, c.area_id, c.id)
         on conflict do nothing;

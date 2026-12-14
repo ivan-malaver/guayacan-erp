@@ -15,10 +15,11 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
-# transaction y publicar aún no se usan (las funciones están vacías); «noqa» evita el aviso del revisor
-from django.db import connection, transaction  # noqa: F401
+from django.db import connection, transaction
+from django.shortcuts import get_object_or_404
 
-from guayacan.eventos import publicar  # noqa: F401
+from guayacan.db import consultar
+from guayacan.eventos import publicar
 
 from . import models
 
@@ -143,8 +144,8 @@ def per_06_aprobar_devolver_tarea(*, usuario, tarea_id, decision, motivo=None):
     return tarea
 
 
-def per_07_armar_publicar_cronograma_turnos(*, usuario, **datos):
-    """PER-07 · Armar y publicar el cronograma de turnos
+def per_07_generar_turnos(*, cronograma_id):
+    """PER-07 paso 3 · Generar los turnos del cronograma desde los patrones asignados
 
     Actores: Encargado de finca; secundarios: Coordinador (IA)
     Fase 2
@@ -153,14 +154,43 @@ def per_07_armar_publicar_cronograma_turnos(*, usuario, **datos):
     Endpoints: POST /api/v1/personal/cronogramas/{id}/generar/; GET /api/v1/personal/cronogramas/{id}/huecos/; POST /api/v1/personal/cronogramas/{id}/publicar/
     Requerimientos: RQ-40
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Devuelve cuántos turnos creó. Solo en borrador (422); salta los días de ausencia y no repite turnos ya creados.
+    Cada turno pasa por personal.validar_turno(): 3a el de noche suma al día en que empieza; 4a cruces o menos de 10 h
+    de descanso: 422. Los ajustes a mano van por el CRUD de turnos.
     """
-    # Por construir. Pasos sugeridos para PER-07:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: personal.generar_turnos(), personal.huecos_cobertura(), personal.publicar_cronograma()
-    # 4. publicar('personal.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('PER-07: por construir')
+    get_object_or_404(models.Cronograma, pk=cronograma_id)
+    with transaction.atomic(), connection.cursor() as cur:
+        cur.execute('select personal.generar_turnos(%s)', [cronograma_id])
+        return cur.fetchone()[0]
+
+
+def per_07_huecos(*, cronograma_id):
+    """PER-07 paso 4 · Horas del cronograma con menos personas que las requeridas por el área."""
+    get_object_or_404(models.Cronograma, pk=cronograma_id)
+    return consultar('select fecha, hora, requeridas, programadas from personal.huecos_cobertura(%s)', [cronograma_id])
+
+
+def per_07_publicar_cronograma(*, cronograma_id, permitir_huecos=None):
+    """PER-07 paso 5 · Publicar el cronograma; los trabajadores ven sus turnos.
+
+    personal.publicar_cronograma() exige una persona y rechaza (422, con el detalle) 5a más de 42 + 12 horas en una
+    semana, siete días sin descanso o huecos de cobertura. 5b con permitir_huecos se publica igual y los huecos vuelven
+    en la respuesta como advertencia. Publicar otra vez no cambia nada; uno cerrado lo rechaza la base (422).
+    Devuelve (cronograma, huecos).
+    """
+    with transaction.atomic():
+        cronograma = get_object_or_404(models.Cronograma.objects.select_for_update(), pk=cronograma_id)
+        if cronograma.estado == 'publicado':
+            return cronograma, per_07_huecos(cronograma_id=cronograma_id)
+        if permitir_huecos is not None:
+            cronograma.permitir_huecos = permitir_huecos
+        cronograma.estado = 'publicado'
+        cronograma.save(update_fields=['permitir_huecos', 'estado'])
+        cronograma.refresh_from_db()
+        huecos = per_07_huecos(cronograma_id=cronograma_id)
+        publicar('personal.cronograma_publicado', 'personal.cronograma', cronograma.id,
+                 {'area_id': cronograma.area_id, 'desde': str(cronograma.desde), 'hasta': str(cronograma.hasta), 'huecos': len(huecos)})
+    return cronograma, huecos
 
 
 def per_08_registrar_disponibilidad_ausencias(*, usuario, **datos):

@@ -187,6 +187,86 @@ def test_per_03_dia_pasado_y_permisos(per_01):
     assert _cliente_de(ana).post(GENERAR_DIA, format='json').status_code == 403
 
 
+CRONOGRAMAS = '/api/v1/personal/cronogramas/'
+
+
+def _cronograma(cliente, empleados, dias_trabajo=6, fin='14:00'):
+    """Área de ordeño que necesita 1 persona de 6:00 a 18:00 y un cronograma de la semana que viene (lunes a domingo) con
+    los empleados en un patrón semanal de 6:00 a 14:00 (los demás días, descanso). Devuelve (id, lunes)."""
+    area = _sql("insert into personal.area_responsabilidad (codigo, nombre) values ('PRB-ORD', 'Ordeño') returning id")[0]
+    _sql("insert into personal.requerimiento_cobertura (area_id, hora_inicio, hora_fin, personas_min) values (%s, '06:00', '18:00', 1)", area)
+    patron = _sql("insert into personal.patron_turno (codigo, nombre, tipo) values ('PRB-SEM', 'Mañanas', 'semanal') returning id")[0]
+    _sql("insert into personal.patron_turno_detalle (patron_id, dia_ciclo, hora_inicio, hora_fin, tipo) "
+         "select %s, d, case when d <= %s then '06:00'::time end, case when d <= %s then %s::time end, "
+         "case when d <= %s then 'diurno' else 'descanso' end from generate_series(1, 7) d", patron, dias_trabajo, dias_trabajo, fin, dias_trabajo)
+    lunes = _sql("select (current_date + 8 - extract(isodow from current_date)::int)::text")[0]
+    r = cliente.post(CRONOGRAMAS, {'nombre': 'Ordeño de prueba', 'area': area, 'desde': lunes,
+                                   'hasta': _sql('select (%s::date + 6)::text', lunes)[0]}, format='json')
+    assert r.status_code == 201, r.data
+    cronograma = r.data['id']
+    for empleado in empleados:
+        r = cliente.post('/api/v1/personal/asignaciones-patron/', {'cronograma': cronograma, 'empleado': empleado, 'patron': patron},
+                         format='json')
+        assert r.status_code == 201, r.data
+    return cronograma, lunes
+
+
+def test_per_07_cronograma_flujo_principal(per_01):
+    """PER-07 de punta a punta: el encargado arma la semana de ordeño, genera los turnos, ve los huecos (14:00 a 18:00 y el
+    domingo); 5a con huecos no publica; 4 agrega una tarde y publica con permitir_huecos (5b): quedan las advertencias. Ya
+    publicado no se regenera (422) ni cambia el estado por el CRUD; publicar otra vez no cambia nada."""
+    _, encargado, ana, beto = per_01
+    cronograma, lunes = _cronograma(encargado, [ana, beto])
+    r = encargado.post(f'{CRONOGRAMAS}{cronograma}/generar/')
+    assert r.status_code == 200 and r.data['creados'] == 14, r.data  # 2 personas × 7 días (6 de trabajo y 1 de descanso)
+    assert _sql("select sum(horas) from personal.turno where cronograma_id = %s and empleado_id = %s", cronograma, ana)[0] == 48
+    r = encargado.post(f'{CRONOGRAMAS}{cronograma}/generar/')
+    assert r.status_code == 200 and r.data['creados'] == 0, r.data  # no repite turnos
+    huecos = encargado.get(f'{CRONOGRAMAS}{cronograma}/huecos/').data
+    assert len(huecos) == 6 * 4 + 12 and str(huecos[0]['hora']).startswith('14:00'), huecos[:2]
+    r = encargado.post(f'{CRONOGRAMAS}{cronograma}/publicar/', format='json')
+    assert r.status_code == 422 and 'Falta cobertura' in str(r.data), r.data
+    r = encargado.post('/api/v1/personal/turnos/', {'empleado': beto, 'fecha': lunes, 'hora_inicio': '14:00', 'hora_fin': '18:00',
+                                                   'area': _sql('select area_id from personal.cronograma where id = %s', cronograma)[0],
+                                                   'cronograma': cronograma}, format='json')
+    assert r.status_code == 422 and 'descanso' in str(r.data), 'pegado al turno de la mañana: menos de 10 h de descanso (4a)'
+    r = encargado.post('/api/v1/personal/turnos/', {'empleado': ana, 'fecha': lunes, 'hora_inicio': '10:00', 'hora_fin': '12:00',
+                                                   'tipo': 'nocturno', 'cronograma': cronograma}, format='json')
+    assert r.status_code == 422 and 'se cruza' in str(r.data), 'encima de su turno de la mañana (4a)'
+    r = encargado.post(f'{CRONOGRAMAS}{cronograma}/publicar/', {'permitir_huecos': True}, format='json')
+    assert r.status_code == 200 and r.data['estado'] == 'publicado' and r.data['publicado_por'], r.data
+    assert len(r.data['huecos']) == 36, 'los huecos aceptados quedan como advertencia (5b)'
+    assert _sql("select count(*) from nucleo.evento_salida where tipo_evento = 'personal.cronograma_publicado' and entidad_id = %s", cronograma)[0] == 1
+    r = encargado.post(f'{CRONOGRAMAS}{cronograma}/generar/')
+    assert r.status_code == 422 and 'borrador' in str(r.data), r.data
+    assert encargado.patch(f'{CRONOGRAMAS}{cronograma}/', {'estado': 'borrador'}, format='json').data['estado'] == 'publicado'
+    assert encargado.post(f'{CRONOGRAMAS}{cronograma}/publicar/', format='json').status_code == 200
+    assert _sql("select count(*) from nucleo.evento_salida where tipo_evento = 'personal.cronograma_publicado' and entidad_id = %s", cronograma)[0] == 1
+
+
+def test_per_07_turno_de_noche_y_sin_descanso(per_01):
+    """3a: el turno de 22:00 a 6:00 cuenta 8 horas el día en que empieza. 5a: quien trabaja los 7 días no deja publicar."""
+    _, encargado, ana, _ = per_01
+    cronograma, lunes = _cronograma(encargado, [ana], dias_trabajo=7, fin='12:00')
+    assert encargado.post(f'{CRONOGRAMAS}{cronograma}/generar/').data['creados'] == 7
+    r = encargado.post(f'{CRONOGRAMAS}{cronograma}/publicar/', {'permitir_huecos': True}, format='json')
+    assert r.status_code == 422 and 'descanso' in str(r.data), r.data
+    lunes_siguiente = _sql('select (%s::date + 7)::text', lunes)[0]
+    r = encargado.post('/api/v1/personal/turnos/', {'empleado': ana, 'fecha': lunes_siguiente, 'hora_inicio': '22:00', 'hora_fin': '06:00',
+                                                   'tipo': 'nocturno'}, format='json')
+    assert r.status_code == 201 and float(r.data['horas']) == 8, r.data
+
+
+def test_per_07_permisos(per_01):
+    """El operario ve los huecos pero no genera ni publica (403)."""
+    _, encargado, ana, _ = per_01
+    cronograma, _ = _cronograma(encargado, [ana])
+    operario = _cliente_de(ana)
+    assert operario.get(f'{CRONOGRAMAS}{cronograma}/huecos/').status_code == 200
+    assert operario.post(f'{CRONOGRAMAS}{cronograma}/generar/').status_code == 403
+    assert operario.post(f'{CRONOGRAMAS}{cronograma}/publicar/', format='json').status_code == 403
+
+
 def _sql(consulta, *params):
     with connection.cursor() as cur:
         cur.execute(consulta, params)
@@ -457,11 +537,6 @@ def test_per_06_solo_se_revisa_una_tarea_terminada(per):
     r = _revisar(encargado, tarea, 'aprobar')
     assert r.status_code == 422
     assert 'terminada' in r.data['detalle']
-
-
-@pytest.mark.skip(reason='PER-07: por construir')
-def test_per_07_armar_publicar_cronograma_turnos_flujo_principal():
-    """PER-07 · Armar y publicar el cronograma de turnos"""
 
 
 @pytest.mark.skip(reason='PER-08: por construir')

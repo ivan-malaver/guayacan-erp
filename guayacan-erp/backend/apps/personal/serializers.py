@@ -84,6 +84,11 @@ class GenerarDiaSerializer(serializers.Serializer):
         return fecha
 
 
+class PublicarCronogramaSerializer(serializers.Serializer):
+    """PER-07 5b: permitir_huecos=true publica aunque falte cobertura (los huecos vuelven como advertencia)."""
+    permitir_huecos = serializers.BooleanField(required=False, allow_null=True, default=None)
+
+
 class RevisionTareaSerializer(serializers.Serializer):
     """PER-06: lo que envía el aprobador en /aprobar/ (comentario opcional) o /devolver/ (motivo obligatorio)."""
     motivo = serializers.CharField(required=False)
@@ -177,7 +182,8 @@ class CronogramaSerializer(ModeloSerializer):
     class Meta:
         model = models.Cronograma  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # PER-07: se publica con /publicar/ (permiso personal.publicar_cronograma), no cambiando el estado por el CRUD
+        read_only_fields = SOLO_LECTURA + ('estado', 'publicado_por', 'publicado_en')
 
 
 # personal.asignacion_patron <-> JSON en /api/v1/personal/asignaciones-patron/
