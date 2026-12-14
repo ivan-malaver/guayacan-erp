@@ -51,9 +51,8 @@ urlpatterns = [
     path('cronogramas/<int:id>/cerrar/', views.AccionCronograma.as_view(accion='cerrar'), name='per-07-cronogramas-id-cerrar'),
     # PER-06 · Aprobar o devolver una tarea: POST /api/v1/personal/tareas/{id}/devolver/
     path('tareas/<int:id>/devolver/', views.RevisarTarea.as_view(decision='devolver'), name='per-06-tareas-id-devolver'),
-    # PER-06 · Aprobar una jornada: POST /api/v1/personal/jornadas/{id}/aprobar/
-    # TODO(Nómina): construir con NOM-02; la prenómina usa las jornadas aprobadas
-    path('jornadas/<int:id>/aprobar/', PorConstruir.as_view(caso_de_uso='PER-06', metodo='POST'), name='per-06-jornadas-id-aprobar'),
+    # PER-09 · Aprobar una jornada: POST /api/v1/personal/jornadas/{id}/aprobar/
+    path('jornadas/<int:id>/aprobar/', views.AprobarJornada.as_view(), name='per-09-jornadas-id-aprobar'),
     # --- Rutas anidadas: los hijos de un registro; el padre llega en la ruta y se fija al crear
     path('tareas/<int:padre>/pasos/', views.PasoTareaViewSet.as_view({'get': 'list', 'post': 'create'}, campo_padre='tarea'), name='personal-pasos-lista'),
     path('tareas/<int:padre>/pasos/<int:pk>/', views.PasoTareaViewSet.as_view({'get': 'retrieve', 'put': 'update', 'patch': 'partial_update'}, campo_padre='tarea'), name='personal-pasos-detalle'),

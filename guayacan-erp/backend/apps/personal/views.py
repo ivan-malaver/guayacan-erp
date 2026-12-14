@@ -146,14 +146,15 @@ class CredencialTrabajoViewSet(VistaModelo):
 
 
 # CRUD de personal.jornada en /api/v1/personal/jornadas/
-class JornadaViewSet(VistaModelo):
+class JornadaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'personal.aprobar_jornada'  # PER-09 2a: corregir a mano (con observación), encargado y administrador
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Jornada.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.JornadaSerializer
     # AGD-04: la jornada nace solo en portería (agenda.validar_acceso la abre y la cierra); sin POST aquí no hay dos
     # caminos que la dupliquen. Quien no tiene carné entra por portería con empleado y método manual.
-    # TODO(PER): revisar al construir los casos de Personal (la sincronización sin conexión tampoco la acepta: guayacan/captura.py)
+    # PER-09 lo confirma: la sincronización sin conexión tampoco la acepta (guayacan/captura.py)
     http_method_names = ['get', 'put', 'patch', 'head', 'options']
 
 
@@ -240,6 +241,16 @@ class GenerarTareasDia(APIView):
         datos = serializers.GenerarDiaSerializer(data=request.data)
         datos.is_valid(raise_exception=True)
         return Response({'creadas': services.per_03_generar_tareas_dia(**datos.validated_data)})
+
+
+class AprobarJornada(APIView):
+    """PER-09 · POST /api/v1/personal/jornadas/{id}/aprobar/: exige personal.aprobar_jornada y una persona."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('personal.aprobar_jornada')]
+
+    def post(self, request, id):
+        jornada = services.per_09_aprobar_jornada(usuario=request.user, jornada_id=id)
+        return Response(serializers.JornadaSerializer(jornada).data)
 
 
 class AccionCronograma(APIView):

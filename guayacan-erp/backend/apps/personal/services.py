@@ -247,24 +247,26 @@ def per_08_guardar_disponibilidad(*, usuario, serializer):
     return serializer.instance
 
 
-def per_09_registrar_jornada_carne(*, usuario, **datos):
-    """PER-09 · Registrar la jornada con el carné
+def per_09_aprobar_jornada(*, usuario, jornada_id):
+    """PER-09 paso 3 · El encargado aprueba la jornada; la prenómina (NOM-02) solo toma las aprobadas.
 
     Actores: Operario de campo; secundarios: Portería
     Fase 1
     Tablas: personal.jornada, personal.credencial_trabajo
     Reglas en la base: personal.calcular_jornada()
-    Endpoints: CRUD de sus tablas
+    Endpoints: CRUD de sus tablas; POST /api/v1/personal/jornadas/{id}/aprobar/
     Requerimientos: RQ-28, RQ-29
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Pasos 1 y 2 no pasan por aquí: el carné en portería o en la tableta del área (AGD-04, agenda.registro_acceso) abre y
+    cierra la jornada y la base calcula las horas. 2a: la salida olvidada se corrige con PATCH y observación (la base
+    la exige). personal.calcular_jornada() rechaza (422) aprobar una jornada abierta o ya aprobada y exige una persona.
     """
-    # Por construir. Pasos sugeridos para PER-09:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: personal.calcular_jornada()
-    # 4. publicar('personal.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('PER-09: por construir')
+    with transaction.atomic():
+        jornada = get_object_or_404(models.Jornada.objects.select_for_update(), pk=jornada_id)
+        jornada.aprobada_por = usuario
+        jornada.save(update_fields=['aprobada_por'])
+        jornada.refresh_from_db()
+    return jornada
 
 
 def per_10_organizar_cuadrillas(*, usuario, **datos):

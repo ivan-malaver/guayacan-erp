@@ -1361,6 +1361,7 @@ tabla('personal', 'jornada', 2, 'Registro de jornada (entrada, salida, horas y l
     ('metodo_registro', "enum:qr,nfc,manual", 'not null', 'Cómo se registró'),
     ('aprobada_por', USR, '', 'Quién la aprobó'),
     ('aprobada_en', 'timestamptz', '', 'Cuándo'),
+    ('observacion', 'text', '', 'Por qué se registró o corrigió a mano (obligatoria en la jornada manual)'),
 ], ['check (salida is null or salida > entrada)'])
 
 # ---- nómina

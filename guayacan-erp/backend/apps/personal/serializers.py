@@ -142,7 +142,8 @@ class JornadaSerializer(ModeloSerializer):
     class Meta:
         model = models.Jornada  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # PER-09: las horas las calcula la base; la aprobación va por /aprobar/
+        read_only_fields = SOLO_LECTURA + ('metodo_registro', 'horas', 'aprobada_por', 'aprobada_en')
 
 
 # personal.area_responsabilidad <-> JSON en /api/v1/personal/areas-responsabilidad/

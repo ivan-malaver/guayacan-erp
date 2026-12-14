@@ -576,9 +576,48 @@ def test_per_08_disponibilidad_y_ausencias(per_01):
 
 
 
-@pytest.mark.skip(reason='PER-09: por construir')
-def test_per_09_registrar_jornada_carne_flujo_principal():
-    """PER-09 · Registrar la jornada con el carné"""
+JORNADAS = '/api/v1/personal/jornadas/'
+
+
+def _porteria(empleado, sentido, horas_atras=0):
+    """El carné en portería (AGD-04): la entrada abre la jornada y la salida la cierra."""
+    _sql("insert into agenda.registro_acceso (sentido, tipo, metodo, empleado_id, ocurrido_en) "
+         "values (%s, 'persona', 'carne_qr', %s, now() - make_interval(hours => %s))", sentido, empleado, horas_atras)
+    return _sql('select id from personal.jornada where empleado_id = %s order by id desc limit 1', empleado)[0]
+
+
+def test_per_09_jornada_flujo_principal(per_01):
+    """PER-09 de punta a punta: Ana entra con el carné y sale; la base calcula las horas y el encargado aprueba. 2a: Beto
+    olvidó marcar la salida; abierta no se aprueba (422) y el encargado la cierra a mano solo con observación. Aprobada
+    ya no se edita ni se aprueba otra vez (422). No hay POST: la jornada nace en portería."""
+    _, encargado, ana, beto = per_01
+    _porteria(ana, 'entrada', 8)
+    jornada = _porteria(ana, 'salida')
+    r = encargado.post(f'{JORNADAS}{jornada}/aprobar/')
+    assert r.status_code == 200 and r.data['aprobada_por'] and r.data['metodo_registro'] == 'qr', r.data
+    assert float(r.data['horas']) == 8
+    assert encargado.post(f'{JORNADAS}{jornada}/aprobar/').status_code == 422
+    assert encargado.patch(f'{JORNADAS}{jornada}/', {'labor': 'Otra'}, format='json').status_code == 422
+    abierta = _porteria(beto, 'entrada', 9)
+    r = encargado.post(f'{JORNADAS}{abierta}/aprobar/')
+    assert r.status_code == 422 and 'sigue abierta' in str(r.data), r.data
+    salida = _sql("select (now() - interval '1 hour')::text")[0]
+    r = encargado.patch(f'{JORNADAS}{abierta}/', {'salida': salida}, format='json')
+    assert r.status_code == 422 and 'observaci' in str(r.data), r.data
+    r = encargado.patch(f'{JORNADAS}{abierta}/', {'salida': salida, 'observacion': 'Olvidó marcar la salida'}, format='json')
+    assert r.status_code == 200 and float(r.data['horas']) == 8, r.data
+    assert encargado.post(f'{JORNADAS}{abierta}/aprobar/').status_code == 200
+    assert encargado.post(JORNADAS, {'empleado': ana}, format='json').status_code == 405
+
+
+def test_per_09_sin_permiso_403(per_01):
+    """El operario ve sus jornadas pero no las corrige ni las aprueba (403)."""
+    _, _, ana, _ = per_01
+    jornada = _porteria(ana, 'entrada', 8)
+    operario = _cliente_de(ana)
+    assert operario.get(f'{JORNADAS}{jornada}/').status_code == 200
+    assert operario.patch(f'{JORNADAS}{jornada}/', {'observacion': 'x'}, format='json').status_code == 403
+    assert operario.post(f'{JORNADAS}{jornada}/aprobar/').status_code == 403
 
 
 @pytest.mark.skip(reason='PER-10: por construir')

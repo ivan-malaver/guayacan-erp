@@ -1359,9 +1359,20 @@ comment on function personal.generar_tareas_del_dia(date) is 'Tarea diaria (Cele
 create or replace function personal.calcular_jornada() returns trigger language plpgsql as $$
 begin
   if tg_op = 'UPDATE' and old.aprobada_en is not null then raise exception 'La jornada % ya fue aprobada: no se edita', old.id; end if;
-  if new.salida is not null and new.horas is null then new.horas := round(extract(epoch from new.salida - new.entrada) / 3600.0, 2); end if;
+  -- PER-09 2a: lo que no llega del carné en portería (pg_trigger_depth() = 1: escrito directo) es manual y dice por qué
+  if pg_trigger_depth() = 1 and (tg_op = 'INSERT' or (new.entrada, new.salida) is distinct from (old.entrada, old.salida)) then
+    if tg_op = 'INSERT' then new.metodo_registro := 'manual'; end if;
+    if nullif(btrim(new.observacion), '') is null or (tg_op = 'UPDATE' and new.observacion is not distinct from old.observacion) then
+      raise exception 'La jornada registrada o corregida a mano necesita una observación que diga por qué';
+    end if;
+  end if;
+  if new.salida is not null and (new.horas is null or tg_op = 'UPDATE' and (new.entrada, new.salida) is distinct from (old.entrada, old.salida)) then
+    new.horas := round(extract(epoch from new.salida - new.entrada) / 3600.0, 2);
+  end if;
   if new.aprobada_por is not null and new.aprobada_en is null then
-    perform nucleo.exigir_persona('aprobar jornadas'); new.aprobada_en := now();
+    perform nucleo.exigir_persona('aprobar jornadas');
+    if new.salida is null then raise exception 'La jornada % sigue abierta: se aprueba cuando tiene salida', new.id; end if;
+    new.aprobada_en := now();
   end if;
   return new;
 end $$;

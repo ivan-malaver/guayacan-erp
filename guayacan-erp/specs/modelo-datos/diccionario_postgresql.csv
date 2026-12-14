@@ -1566,6 +1566,7 @@ personal,jornada,Fase 2,zona_id,bigint,sí,,,nucleo.zona,Zona
 personal,jornada,Fase 2,metodo_registro,text (lista),no,,"valores: qr, nfc, manual",,Cómo se registró
 personal,jornada,Fase 2,aprobada_por,bigint,sí,,,nucleo.usuario,Quién la aprobó
 personal,jornada,Fase 2,aprobada_en,timestamptz,sí,,,,Cuándo
+personal,jornada,Fase 2,observacion,text,sí,,,,Por qué se registró o corrigió a mano (obligatoria en la jornada manual)
 personal,jornada,Fase 2,id_cliente,uuid,sí,,único,,"Identificador UUIDv7 que genera el celular al capturar sin conexión; si llega dos veces, la segunda se ignora (sincronización idempotente)"
 personal,jornada,Fase 2,capturado_en,timestamptz,sí,,,,Momento en que se registró en el celular (puede ser horas antes de llegar al servidor)
 personal,jornada,Fase 2,dispositivo_captura_id,bigint,sí,,,nucleo.dispositivo_captura,"Celular, lector o báscula con que se capturó"

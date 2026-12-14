@@ -2255,6 +2255,7 @@ create table personal.jornada (
     metodo_registro text not null constraint ck_jornada_metodo_registro check (metodo_registro in ('qr', 'nfc', 'manual')),
     aprobada_por bigint,
     aprobada_en timestamptz,
+    observacion text,
     id_cliente uuid unique,
     capturado_en timestamptz,
     dispositivo_captura_id bigint,
@@ -7934,9 +7935,20 @@ comment on function personal.generar_tareas_del_dia(date) is 'Tarea diaria (Cele
 create or replace function personal.calcular_jornada() returns trigger language plpgsql as $$
 begin
   if tg_op = 'UPDATE' and old.aprobada_en is not null then raise exception 'La jornada % ya fue aprobada: no se edita', old.id; end if;
-  if new.salida is not null and new.horas is null then new.horas := round(extract(epoch from new.salida - new.entrada) / 3600.0, 2); end if;
+  -- PER-09 2a: lo que no llega del carné en portería (pg_trigger_depth() = 1: escrito directo) es manual y dice por qué
+  if pg_trigger_depth() = 1 and (tg_op = 'INSERT' or (new.entrada, new.salida) is distinct from (old.entrada, old.salida)) then
+    if tg_op = 'INSERT' then new.metodo_registro := 'manual'; end if;
+    if nullif(btrim(new.observacion), '') is null or (tg_op = 'UPDATE' and new.observacion is not distinct from old.observacion) then
+      raise exception 'La jornada registrada o corregida a mano necesita una observación que diga por qué';
+    end if;
+  end if;
+  if new.salida is not null and (new.horas is null or tg_op = 'UPDATE' and (new.entrada, new.salida) is distinct from (old.entrada, old.salida)) then
+    new.horas := round(extract(epoch from new.salida - new.entrada) / 3600.0, 2);
+  end if;
   if new.aprobada_por is not null and new.aprobada_en is null then
-    perform nucleo.exigir_persona('aprobar jornadas'); new.aprobada_en := now();
+    perform nucleo.exigir_persona('aprobar jornadas');
+    if new.salida is null then raise exception 'La jornada % sigue abierta: se aprueba cuando tiene salida', new.id; end if;
+    new.aprobada_en := now();
   end if;
   return new;
 end $$;
@@ -12128,6 +12140,7 @@ comment on column personal.jornada.zona_id is 'Zona';
 comment on column personal.jornada.metodo_registro is 'Cómo se registró (valores: qr, nfc, manual)';
 comment on column personal.jornada.aprobada_por is 'Quién la aprobó';
 comment on column personal.jornada.aprobada_en is 'Cuándo';
+comment on column personal.jornada.observacion is 'Por qué se registró o corrigió a mano (obligatoria en la jornada manual)';
 comment on column personal.jornada.id_cliente is 'Identificador UUIDv7 que genera el celular al capturar sin conexión; si llega dos veces, la segunda se ignora (sincronización idempotente)';
 comment on column personal.jornada.capturado_en is 'Momento en que se registró en el celular (puede ser horas antes de llegar al servidor)';
 comment on column personal.jornada.dispositivo_captura_id is 'Celular, lector o báscula con que se capturó';

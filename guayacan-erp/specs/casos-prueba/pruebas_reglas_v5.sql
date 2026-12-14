@@ -129,9 +129,11 @@ select prueba.ok(personal.generar_tareas_del_dia(current_date + 7) = 0, 'Persona
 select prueba.ok((select count(*) = 4 from personal.paso_tarea p join personal.tarea t on t.id = p.tarea_id
                   where t.fecha = current_date + 7 and t.titulo = 'Recoger huevos (mañana)'), 'Personal: la tarea del plan trae su lista de chequeo');
 -- Jornada y destajo caen en octubre de 2026, el periodo fijo de la nómina (sección 3)
-insert into personal.jornada (empleado_id, fecha, entrada, salida, labor, metodo_registro)
-values (:e_jor, '2026-10-15', '2026-10-15 07:00', '2026-10-15 15:00', 'Deshierbe lote de plátano', 'qr');
-select prueba.ok((select horas = 8 from personal.jornada where empleado_id = :e_jor), 'Personal: la jornada calcula las horas desde el carné');
+insert into personal.jornada (empleado_id, fecha, entrada, salida, labor, metodo_registro, observacion)
+values (:e_jor, '2026-10-15', '2026-10-15 07:00', '2026-10-15 15:00', 'Deshierbe lote de plátano', 'qr', 'Olvidó marcar en portería');
+select prueba.ok((select horas = 8 from personal.jornada where empleado_id = :e_jor), 'Personal: la jornada calcula sus horas');
+select prueba.ok((select metodo_registro = 'manual' from personal.jornada where empleado_id = :e_jor), 'Personal: la jornada que no llega del carné queda manual');
+select prueba.esperar_error(format($$insert into personal.jornada (empleado_id, fecha, entrada, metodo_registro) values (%s, '2026-10-16', '2026-10-16 07:00', 'manual')$$, :e_jor), 'necesita una observaci', 'Personal: la jornada manual dice por qué');
 select set_config('app.usuario_id', :'u_enc', false);
 update personal.jornada set aprobada_por = :u_enc where empleado_id = :e_jor;
 select set_config('app.usuario_id', '1', false);

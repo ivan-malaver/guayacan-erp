@@ -2281,6 +2281,7 @@ Registro de jornada (entrada, salida, horas y labor) para jornaleros sin tarea a
 | `metodo_registro` | text (lista) | no |  | Cómo se registró · valores: qr, nfc, manual |
 | `aprobada_por` | bigint | sí | `nucleo.usuario` | Quién la aprobó |
 | `aprobada_en` | timestamptz | sí |  | Cuándo |
+| `observacion` | text | sí |  | Por qué se registró o corrigió a mano (obligatoria en la jornada manual) |
 
 ### `personal.area_responsabilidad` · Fase 2 · por finca
 

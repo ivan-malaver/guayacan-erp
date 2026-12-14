@@ -427,6 +427,7 @@ class Jornada(models.Model):
     metodo_registro = models.CharField(max_length=6, choices=[('qr', 'qr'), ('nfc', 'nfc'), ('manual', 'manual')], db_comment='Cómo se registró')
     aprobada_por = models.ForeignKey('nucleo.Usuario', models.DO_NOTHING, db_column='aprobada_por', related_name='+', db_constraint=False, null=True, blank=True, db_comment='Quién la aprobó')
     aprobada_en = models.DateTimeField(null=True, blank=True, db_comment='Cuándo')
+    observacion = models.TextField(null=True, blank=True, db_comment='Por qué se registró o corrigió a mano (obligatoria en la jornada manual)')
     # Captura sin conexión: el celular genera id_cliente (UUIDv7); si el mismo registro llega dos veces,
     # la base lo detecta por este campo único y no lo duplica (ver guayacan/sincronizacion.py)
     id_cliente = models.UUIDField(null=True, blank=True, unique=True, db_comment='UUIDv7 del celular (sincronización idempotente)')
