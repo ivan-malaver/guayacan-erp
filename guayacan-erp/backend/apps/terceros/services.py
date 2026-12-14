@@ -21,26 +21,6 @@ from django.db import transaction  # noqa: F401
 from guayacan.eventos import publicar  # noqa: F401
 
 
-def ter_01_registrar_tercero_persona_empresa(*, usuario, **datos):
-    """TER-01 · Registrar un tercero (persona o empresa)
-
-    Actores: Vendedor, Contador, Administrador
-    Fase 1
-    Tablas: terceros.tercero
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RF-10
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para TER-01:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('terceros.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('TER-01: por construir')
-
-
 def ter_02_registrar_revocar_autorizacion_datos(*, usuario, **datos):
     """TER-02 · Registrar y revocar una autorización de datos
 

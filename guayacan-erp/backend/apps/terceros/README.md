@@ -6,7 +6,7 @@ Personas y empresas con las que se relaciona la finca: clientes, proveedores, em
 
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
-| TER-01 | Registrar un tercero (persona o empresa) | 1 | Vendedor, Contador, Administrador | CRUD |
+| TER-01 | Registrar un tercero (persona o empresa) | 1 | Vendedor, Contador, Administrador | CRUD `/api/v1/terceros/terceros/` y `GET /terceros/?documento=` (1a: buscar antes de crear; el documento repetido en la finca da 409). Leer es abierto; escribir exige `terceros.gestionar` (administrador, contador y vendedor, migración 060; decisión del usuario). `terceros.validar_tercero()`: la persona natural necesita nombres y la empresa razón social; el NIT va sin guion y la base calcula el dígito de verificación o rechaza uno equivocado (422). 2a: la persona natural sin autorización de datos vigente se guarda sin teléfono, correo ni WhatsApp (el empleado queda exento); con la autorización, el contacto se guarda (decisión del usuario). Adopción guarda el contacto después de la autorización |
 | TER-02 | Registrar y revocar una autorización de datos | 1 | Cliente, Vendedor | CRUD |
 | TER-03 | Atender una solicitud del titular de datos | 1 | Titular de datos | `GET /api/v1/terceros/{id}/datos-personales/` |
 | TER-04 | Gestionar clientes, proveedores y empleados | 1 | Administrador, Contador, Vendedor | CRUD |
@@ -25,6 +25,7 @@ Personas y empresas con las que se relaciona la finca: clientes, proveedores, em
 
 - `crm.consentimiento_vigente()`
 - `redes.verificar_envio()`
+- `terceros.validar_tercero()`
 
 ## Archivos de esta carpeta
 

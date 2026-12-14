@@ -93,11 +93,15 @@ def _contratar(*, tipo, precio, modalidad, bien, cuota_mensual=None, cobrar=True
         raise ValidationError({'autoriza_datos': 'Sin la autorización de datos (Ley 1581) no se puede registrar al adoptante'})
     plan = bien.plan
     with transaction.atomic():
-        persona = datos['adoptante']
+        persona = dict(datos['adoptante'])
+        # TER-01 2a: la base no guarda el contacto de quien aún no autorizó; se guarda después de su autorización
+        contacto = {campo: persona.pop(campo) for campo in ('correo', 'telefono', 'whatsapp') if campo in persona}
         # Un adoptante que ya compró o es cliente se reconoce por su documento; sus datos no se sobrescriben
         tercero = Tercero.objects.filter(tipo_documento=persona['tipo_documento'],
-                                         numero_documento=persona['numero_documento']).first() \
-            or Tercero.objects.create(es_cliente=True, **persona)
+                                         numero_documento=persona['numero_documento']).first()
+        nuevo = tercero is None
+        if nuevo:
+            tercero = Tercero.objects.create(es_cliente=True, **persona)
         Tercero.objects.filter(pk=tercero.pk, es_cliente=False).update(es_cliente=True)
         Cliente.objects.get_or_create(tercero=tercero, defaults={'segmento': 'turista'})
         consentimiento = None
@@ -106,6 +110,8 @@ def _contratar(*, tipo, precio, modalidad, bien, cuota_mensual=None, cobrar=True
                 consentimiento = ConsentimientoDatos.objects.create(
                     tercero=tercero, finalidad=finalidad, version_politica=datos['version_politica'], otorgado=True,
                     medio=datos['medio_autorizacion'], evidencia_url=datos.get('evidencia_url'), otorgado_en=timezone.now())
+        if nuevo and contacto:
+            Tercero.objects.filter(pk=tercero.pk).update(**contacto)
         with connection.cursor() as cur:
             # shortcut: consecutivo por max+1; dos compras simultáneas chocan en el único (409) y se reintenta
             cur.execute("select coalesce(max(substring(numero from '^ADO-([0-9]+)$')::integer), 0) + 1 from adopcion.contrato")
