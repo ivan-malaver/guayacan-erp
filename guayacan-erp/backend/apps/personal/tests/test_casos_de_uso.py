@@ -546,9 +546,34 @@ def test_per_06_solo_se_revisa_una_tarea_terminada(per):
     assert 'terminada' in r.data['detalle']
 
 
-@pytest.mark.skip(reason='PER-08: por construir')
-def test_per_08_registrar_disponibilidad_ausencias_flujo_principal():
-    """PER-08 · Registrar disponibilidad y ausencias"""
+def test_per_08_disponibilidad_y_ausencias(per_01):
+    """PER-08 de punta a punta: Ana marca su disponibilidad (la de Beto no: 403; el encargado sí). El encargado registra
+    sus vacaciones sobre un turno ya programado: queda aprobada por él y se avisa para reasignar (2a); desde ahí la base
+    no deja programarle turnos ni asignarle tareas esos días. El operario no registra ausencias (403)."""
+    _, encargado, ana, beto = per_01
+    operario = _cliente_de(ana)
+    disponible = {'dia_semana': 1, 'hora_inicio': '06:00', 'hora_fin': '14:00', 'preferencia': 'preferido'}
+    r = operario.post('/api/v1/personal/disponibilidades/', {'empleado': ana, **disponible}, format='json')
+    assert r.status_code == 201, r.data
+    assert operario.patch(f"/api/v1/personal/disponibilidades/{r.data['id']}/", {'preferencia': 'disponible'}, format='json').status_code == 200
+    assert operario.post('/api/v1/personal/disponibilidades/', {'empleado': beto, **disponible}, format='json').status_code == 403
+    assert encargado.post('/api/v1/personal/disponibilidades/', {'empleado': beto, **disponible}, format='json').status_code == 201
+    dia = _sql('select (current_date + 20)::text')[0]
+    r = encargado.post('/api/v1/personal/turnos/', {'empleado': ana, 'fecha': dia, 'hora_inicio': '06:00', 'hora_fin': '14:00'}, format='json')
+    assert r.status_code == 201, r.data
+    turno = r.data['id']
+    vacaciones = {'empleado': ana, 'tipo': 'vacaciones', 'desde': dia, 'hasta': _sql('select (%s::date + 2)::text', dia)[0]}
+    assert operario.post('/api/v1/personal/ausencias/', vacaciones, format='json').status_code == 403
+    r = encargado.post('/api/v1/personal/ausencias/', {**vacaciones, 'aprobada_por': None}, format='json')
+    assert r.status_code == 201 and r.data['aprobada_por'], r.data
+    carga = _sql("select carga from nucleo.evento_salida where tipo_evento = 'personal.ausencia_con_turnos' and entidad_id = %s", r.data['id'])[0]
+    assert [t['id'] for t in (json.loads(carga) if isinstance(carga, str) else carga)['turnos']] == [turno]
+    r = encargado.post('/api/v1/personal/turnos/', {'empleado': ana, 'fecha': vacaciones['hasta'], 'hora_inicio': '06:00',
+                                                   'hora_fin': '14:00'}, format='json')
+    assert r.status_code == 422 and 'ausencia' in str(r.data), r.data
+    with pytest.raises(Exception, match='no está disponible'), transaction.atomic():
+        _sql("insert into personal.tarea (titulo, fecha, empleado_id) values ('Ronda', %s, %s)", dia, ana)
+
 
 
 @pytest.mark.skip(reason='PER-09: por construir')

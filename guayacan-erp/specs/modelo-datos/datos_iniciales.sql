@@ -343,6 +343,7 @@ insert into nucleo.permiso (codigo, nombre, modulo) values
  ('nomina.transmitir', 'Transmitir la nómina electrónica a la DIAN', 'nomina'),
  ('personal.configurar_areas', 'Configurar las áreas, sus miembros y la matriz RACI', 'personal'),
  ('personal.definir_plan', 'Definir el plan de labores (plantillas de tarea)', 'personal'),
+ ('personal.registrar_ausencia', 'Registrar ausencias (vacaciones, permisos, incapacidades)', 'personal'),
  ('finanzas.calcular_indicadores', 'Calcular los indicadores financieros', 'finanzas');
 insert into nucleo.rol_permiso (rol_id, permiso_id)
 select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo) in (
@@ -386,6 +387,7 @@ select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo
  ('encargado_finca', 'nomina.segunda_aprobacion'),
  ('contador', 'nomina.exportar'), ('contador', 'nomina.transmitir'),
  ('administrador', 'personal.configurar_areas'), ('administrador', 'personal.definir_plan'), ('encargado_finca', 'personal.definir_plan'),
+ ('administrador', 'personal.registrar_ausencia'), ('encargado_finca', 'personal.registrar_ausencia'),
  ('administrador', 'finanzas.calcular_indicadores'), ('contador', 'finanzas.calcular_indicadores'), ('familia', 'finanzas.calcular_indicadores'));
 
 -- Matriz de responsabilidades inicial (R responsable, A aprueba, C consultado, I informado)

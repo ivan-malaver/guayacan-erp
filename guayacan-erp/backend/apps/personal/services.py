@@ -17,9 +17,11 @@ Cada función está vacía (NotImplementedError) y su documentación resume la e
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
 from django.db import connection, transaction
 from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import PermissionDenied
 
 from guayacan.db import consultar
 from guayacan.eventos import publicar
+from guayacan.permisos import tiene_permiso
 
 from . import models
 
@@ -203,8 +205,8 @@ def per_07_cerrar_cronograma(*, cronograma_id):
     return cronograma
 
 
-def per_08_registrar_disponibilidad_ausencias(*, usuario, **datos):
-    """PER-08 · Registrar disponibilidad y ausencias
+def per_08_guardar_ausencia(*, usuario, serializer):
+    """PER-08 paso 2 · El encargado registra la ausencia (tipo, fechas, soporte; nunca el diagnóstico)
 
     Actores: Operario de campo, Encargado de finca
     Fase 2
@@ -213,14 +215,36 @@ def per_08_registrar_disponibilidad_ausencias(*, usuario, **datos):
     Endpoints: CRUD de sus tablas
     Requerimientos: RQ-40
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Parámetros: usuario (el encargado, con personal.registrar_ausencia) y serializer (AusenciaSerializer validado).
+    Quien la registra la aprueba. Desde ahí la base no deja programar turnos ni asignar tareas esos días. 2a: los turnos
+    ya programados quedan y se avisa con personal.ausencia_con_turnos para que el encargado reasigne (decisión del usuario).
     """
-    # Por construir. Pasos sugeridos para PER-08:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: personal.empleado_disponible()
-    # 4. publicar('personal.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('PER-08: por construir')
+    with transaction.atomic():
+        if serializer.instance is None:
+            serializer.save(aprobada_por=usuario)
+        else:
+            serializer.save()
+        ausencia = serializer.instance
+        turnos = consultar("select id, fecha, cronograma_id from personal.turno where empleado_id = %s and fecha between %s and %s "
+                           "and tipo <> 'descanso' order by fecha", [ausencia.empleado_id, ausencia.desde, ausencia.hasta])
+        if turnos:
+            publicar('personal.ausencia_con_turnos', 'personal.ausencia', ausencia.id,
+                     {'empleado_id': ausencia.empleado_id, 'turnos': [{**t, 'fecha': str(t['fecha'])} for t in turnos]})
+    return ausencia
+
+
+def per_08_guardar_disponibilidad(*, usuario, serializer):
+    """PER-08 paso 1 · El trabajador marca sus días y horas (disponible, preferido o no disponible).
+
+    Cada uno escribe la suya; quien asigna tareas (personal.asignar_tarea) la de cualquiera. Lo demás: 403.
+    """
+    empleado = serializer.validated_data.get('empleado') or serializer.instance.empleado
+    propio = consultar('select 1 from terceros.empleado where id = %s and tercero_id = nucleo.tercero_de_usuario(%s)',
+                       [empleado.pk, usuario.pk])
+    if not propio and not tiene_permiso(usuario.pk, 'personal.asignar_tarea'):
+        raise PermissionDenied('Cada trabajador registra su propia disponibilidad')
+    serializer.save()
+    return serializer.instance
 
 
 def per_09_registrar_jornada_carne(*, usuario, **datos):

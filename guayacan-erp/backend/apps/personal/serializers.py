@@ -47,7 +47,7 @@ class AusenciaSerializer(ModeloSerializer):
     class Meta:
         model = models.Ausencia  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        read_only_fields = SOLO_LECTURA + ('aprobada_por',)  # PER-08: la aprueba quien la registra
 
 
 # personal.plantilla_tarea <-> JSON en /api/v1/personal/plantillas-tarea/

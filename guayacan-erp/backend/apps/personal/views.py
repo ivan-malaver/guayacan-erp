@@ -51,11 +51,18 @@ class TurnoViewSet(VistaModelo):
 
 
 # CRUD de personal.ausencia en /api/v1/personal/ausencias/
-class AusenciaViewSet(VistaModelo):
+class AusenciaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'personal.registrar_ausencia'  # PER-08: encargado y administrador
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Ausencia.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.AusenciaSerializer
+
+    def perform_create(self, serializer):
+        services.per_08_guardar_ausencia(usuario=self.request.user, serializer=serializer)
+
+    def perform_update(self, serializer):
+        services.per_08_guardar_ausencia(usuario=self.request.user, serializer=serializer)
 
 
 # CRUD de personal.plantilla_tarea en /api/v1/personal/plantillas-tarea/
@@ -214,6 +221,13 @@ class DisponibilidadViewSet(VistaModelo):
     queryset = models.Disponibilidad.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.DisponibilidadSerializer
+
+    def perform_create(self, serializer):
+        # PER-08: cada trabajador la suya; quien asigna tareas, la de cualquiera
+        services.per_08_guardar_disponibilidad(usuario=self.request.user, serializer=serializer)
+
+    def perform_update(self, serializer):
+        services.per_08_guardar_disponibilidad(usuario=self.request.user, serializer=serializer)
 
 
 class GenerarTareasDia(APIView):
