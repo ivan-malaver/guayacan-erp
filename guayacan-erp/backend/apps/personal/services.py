@@ -23,7 +23,7 @@ from guayacan.eventos import publicar  # noqa: F401
 from . import models
 
 
-def per_03_generar_tareas_dia(*, usuario, **datos):
+def per_03_generar_tareas_dia(*, fecha=None):
     """PER-03 · Generar las tareas del día
 
     Actores: Tareas programadas; secundarios: Coordinador (IA)
@@ -33,14 +33,14 @@ def per_03_generar_tareas_dia(*, usuario, **datos):
     Endpoints: POST /api/v1/personal/tareas/generar-dia/
     Requerimientos: RQ-28
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Parámetros: fecha (por omisión hoy). Devuelve cuántas tareas creó.
+    La corre cada día la tarea 'tareas-del-dia' (config/celery.py, 4:30); el endpoint la dispara a mano. La base crea las
+    tareas pendientes y sin asignar con sus pasos, y generar dos veces el mismo día no duplica. 2a: si un agente intenta
+    asignar, personal.validar_tarea() lo rechaza.
     """
-    # Por construir. Pasos sugeridos para PER-03:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: personal.generar_tareas_del_dia()
-    # 4. publicar('personal.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('PER-03: por construir')
+    with transaction.atomic(), connection.cursor() as cur:
+        cur.execute('select personal.generar_tareas_del_dia(coalesce(%s, current_date))', [fecha])
+        return cur.fetchone()[0]
 
 
 def per_04_asignar_tarea(*, usuario, tarea, **datos):

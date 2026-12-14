@@ -20,7 +20,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from guayacan.permisos import EscribeConPermiso, SoloPersonas
+from guayacan.permisos import EscribeConPermiso, SoloPersonas, requiere
 from guayacan.vistas import VistaModelo
 
 from . import models, serializers, services
@@ -214,6 +214,18 @@ class DisponibilidadViewSet(VistaModelo):
     queryset = models.Disponibilidad.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.DisponibilidadSerializer
+
+
+class GenerarTareasDia(APIView):
+    """PER-03 · POST /api/v1/personal/tareas/generar-dia/ ({fecha}, por omisión hoy): crea a mano las tareas del día que la
+    tarea de las 4:30 genera sola. Exige personal.definir_plan (quien define el plan, decisión del usuario)."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('personal.definir_plan')]
+
+    def post(self, request):
+        datos = serializers.GenerarDiaSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        return Response({'creadas': services.per_03_generar_tareas_dia(**datos.validated_data)})
 
 
 class RevisarTarea(APIView):

@@ -152,9 +152,39 @@ def test_per_02_sin_permiso_403(per_01):
     assert operario.post(PLANTILLAS, {'codigo': 'PRB-X', 'nombre': 'X', 'proceso': 'x', 'recurrencia': 'diaria'}, format='json').status_code == 403
 
 
-@pytest.mark.skip(reason='PER-03: por construir')
-def test_per_03_generar_tareas_dia_flujo_principal():
-    """PER-03 · Generar las tareas del día"""
+GENERAR_DIA = '/api/v1/personal/tareas/generar-dia/'
+
+
+def test_per_03_generar_tareas_dia_flujo_principal(per_01, en_finca):
+    """PER-03 de punta a punta: el encargado genera a mano un día futuro; salen las tareas del plan pendientes, sin asignar y
+    con sus pasos; generar otra vez no duplica. 2a: un agente no las asigna."""
+    _, encargado, ana, _ = per_01
+    fecha = _sql("select (current_date + 30)::text")[0]
+    r = encargado.post(PLANTILLAS, {'codigo': 'PRB-ABONO', 'nombre': 'Abonar el huerto', 'proceso': 'cultivo', 'recurrencia': 'unica',
+                                    'fecha_unica': fecha, 'pasos': ['Preparar compost', 'Repartir']}, format='json')
+    assert r.status_code == 201, r.data
+    plantilla = r.data['id']
+    r = encargado.post(GENERAR_DIA, {'fecha': fecha}, format='json')
+    assert r.status_code == 200 and r.data['creadas'] >= 1, r.data
+    assert _tareas_de(plantilla, fecha) == (1, ['Preparar compost', 'Repartir'])
+    tarea, estado, empleado = _sql('select id, estado, empleado_id from personal.tarea where plantilla_tarea_id = %s', plantilla)
+    assert estado == 'pendiente' and empleado is None
+    r = encargado.post(GENERAR_DIA, {'fecha': fecha}, format='json')
+    assert r.status_code == 200 and r.data['creadas'] == 0, 'generar dos veces el mismo día no duplica'
+    assert encargado.post(GENERAR_DIA, format='json').status_code == 200  # sin fecha: hoy
+    usuario_id, predio_id = _sql('select u.id, f.predio_id from nucleo.usuario u cross join lateral nucleo.predios_del_usuario(u.id) f order by 2, 1 limit 1')
+    en_finca(predio=predio_id, usuario=usuario_id, agente=_sql('select min(id) from ia.agente')[0])
+    with pytest.raises(Exception, match='no las asigna'), transaction.atomic():
+        _sql('update personal.tarea set empleado_id = %s where id = %s', ana, tarea)
+
+
+def test_per_03_dia_pasado_y_permisos(per_01):
+    """Un día pasado no se genera (400). El administrador también genera; el operario no (403)."""
+    admin, encargado, ana, _ = per_01
+    r = encargado.post(GENERAR_DIA, {'fecha': _sql("select (current_date - 1)::text")[0]}, format='json')
+    assert r.status_code == 400 and 'de hoy en adelante' in str(r.data), r.data
+    assert admin.post(GENERAR_DIA, format='json').status_code == 200
+    assert _cliente_de(ana).post(GENERAR_DIA, format='json').status_code == 403
 
 
 def _sql(consulta, *params):

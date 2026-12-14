@@ -38,7 +38,7 @@ router.register('disponibilidades', views.DisponibilidadViewSet, basename='perso
 urlpatterns = [
     # --- Acciones de los casos de uso (responden 501 «por construir» hasta que se programen)
     # PER-03 · Generar las tareas del día: POST /api/v1/personal/tareas/generar-dia/
-    path('tareas/generar-dia/', PorConstruir.as_view(caso_de_uso='PER-03', metodo='POST'), name='per-03-tareas-generar-dia'),
+    path('tareas/generar-dia/', views.GenerarTareasDia.as_view(), name='per-03-tareas-generar-dia'),
     # PER-06 · Aprobar o devolver una tarea: POST /api/v1/personal/tareas/{id}/aprobar/
     path('tareas/<int:id>/aprobar/', views.RevisarTarea.as_view(decision='aprobar'), name='per-06-tareas-id-aprobar'),
     # PER-07 · Armar y publicar el cronograma de turnos: POST /api/v1/personal/cronogramas/{id}/generar/

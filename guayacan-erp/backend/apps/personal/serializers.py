@@ -7,6 +7,7 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
+from django.utils import timezone
 from rest_framework import serializers
 
 from guayacan.serializadores import ModeloSerializer
@@ -73,6 +74,16 @@ class TareaSerializer(ModeloSerializer):
 
 
 # personal.paso_tarea <-> JSON en /api/v1/personal/tareas/{id}/pasos/
+class GenerarDiaSerializer(serializers.Serializer):
+    """PER-03: el día que se genera (por omisión hoy); un día pasado no, serían tareas atrasadas que nadie hará."""
+    fecha = serializers.DateField(required=False)
+
+    def validate_fecha(self, fecha):
+        if fecha < timezone.localdate():
+            raise serializers.ValidationError('Solo se generan tareas de hoy en adelante')
+        return fecha
+
+
 class RevisionTareaSerializer(serializers.Serializer):
     """PER-06: lo que envía el aprobador en /aprobar/ (comentario opcional) o /devolver/ (motivo obligatorio)."""
     motivo = serializers.CharField(required=False)
