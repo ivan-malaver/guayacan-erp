@@ -14,13 +14,19 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from guayacan.permisos import EscribeConPermiso
 from guayacan.vistas import VistaModelo
 
-from . import models, serializers
+from . import models, serializers, services
 
 
 # CRUD de cumplimiento.norma en /api/v1/cumplimiento/normas/
-class NormaViewSet(VistaModelo):
+class NormaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'cumplimiento.gestionar_normas'  # CUM-01: administrador (catálogo compartido)
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Norma.objects.all()
     # Cómo se convierten y validan los datos
@@ -28,7 +34,8 @@ class NormaViewSet(VistaModelo):
 
 
 # CRUD de cumplimiento.requisito en /api/v1/cumplimiento/requisitos/
-class RequisitoViewSet(VistaModelo):
+class RequisitoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'cumplimiento.gestionar_normas'  # CUM-01
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Requisito.objects.all()
     # Cómo se convierten y validan los datos
@@ -36,7 +43,8 @@ class RequisitoViewSet(VistaModelo):
 
 
 # CRUD de cumplimiento.expediente en /api/v1/cumplimiento/expedientes/
-class ExpedienteViewSet(VistaModelo):
+class ExpedienteViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'cumplimiento.gestionar_expedientes'  # CUM-02: administrador
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Expediente.objects.all()
     # Cómo se convierten y validan los datos
@@ -44,7 +52,8 @@ class ExpedienteViewSet(VistaModelo):
 
 
 # CRUD de cumplimiento.evaluacion_requisito en /api/v1/cumplimiento/evaluaciones-requisito/
-class EvaluacionRequisitoViewSet(VistaModelo):
+class EvaluacionRequisitoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'cumplimiento.evidenciar'  # CUM-03 2a: marcar no aplica; administrador y encargado
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.EvaluacionRequisito.objects.all()
     # Cómo se convierten y validan los datos
@@ -52,7 +61,8 @@ class EvaluacionRequisitoViewSet(VistaModelo):
 
 
 # CRUD de cumplimiento.evidencia_requisito en /api/v1/cumplimiento/evidencias-requisito/
-class EvidenciaRequisitoViewSet(VistaModelo):
+class EvidenciaRequisitoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'cumplimiento.evidenciar'  # CUM-04: administrador y encargado
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.EvidenciaRequisito.objects.all()
     # Cómo se convierten y validan los datos
@@ -81,3 +91,22 @@ class AccionCorrectivaViewSet(VistaModelo):
     queryset = models.AccionCorrectiva.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.AccionCorrectivaSerializer
+
+
+class Evaluar(APIView):
+    """CUM-03 · POST /api/v1/cumplimiento/expedientes/{id}/evaluar/: cuántos requisitos faltan y cada evaluación."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, id):
+        faltan, evaluaciones = services.cum_03_evaluar_expediente(expediente_id=id)
+        return Response({'faltan': faltan, 'evaluaciones': serializers.EvaluacionRequisitoSerializer(evaluaciones, many=True).data})
+
+
+class GranjaBiosegura(APIView):
+    """CUM-07 · GET /api/v1/cumplimiento/granja-biosegura/: aves de postura o levante, umbral y situación."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(services.cum_07_granja_biosegura())

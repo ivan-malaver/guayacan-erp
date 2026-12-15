@@ -59,6 +59,9 @@ app.conf.beat_schedule = {
     # Cumplimiento: revisa cada expediente contra su evidencia (lo vencido pasa a «no cumple»)
     'expedientes': {'task': 'guayacan.tareas.por_finca', 'schedule': DIARIA,
                     'args': ('select cumplimiento.evaluar_expediente(id) from cumplimiento.expediente',)},
+    # Cumplimiento: alerta si hay 200 aves de postura o levante sin certificado de granja biosegura (CUM-07)
+    'granja-biosegura': {'task': 'guayacan.tareas.por_finca', 'schedule': DIARIA,
+                         'args': ('select cumplimiento.vigilar_granja_biosegura()',)},
     # Seguridad: alerta si no hubo copia de seguridad o prueba de restauración (no depende de una finca)
     'revisar-copias': {'task': 'guayacan.tareas.global_', 'schedule': DIARIA, 'args': ('select seguridad.revisar_copias()',)},
     # Seguros: vigila el índice de las pólizas paramétricas, solo si la función está encendida

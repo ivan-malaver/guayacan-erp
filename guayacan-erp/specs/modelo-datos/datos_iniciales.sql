@@ -355,6 +355,9 @@ insert into nucleo.permiso (codigo, nombre, modulo) values
  ('documental.aprobar', 'Enviar a revisión y aprobar versiones de documentos', 'documental'),
  ('riego.configurar', 'Configurar fuentes, tanques, sistemas y válvulas', 'riego'),
  ('riego.registrar_riego', 'Registrar riegos manuales', 'riego'),
+ ('cumplimiento.gestionar_normas', 'Cargar normas y requisitos', 'cumplimiento'),
+ ('cumplimiento.gestionar_expedientes', 'Abrir y actualizar expedientes de cumplimiento', 'cumplimiento'),
+ ('cumplimiento.evidenciar', 'Evaluar requisitos y adjuntar evidencias', 'cumplimiento'),
  ('finanzas.calcular_indicadores', 'Calcular los indicadores financieros', 'finanzas');
 insert into nucleo.rol_permiso (rol_id, permiso_id)
 select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo) in (
@@ -410,6 +413,9 @@ select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo
  ('administrador', 'documental.aprobar'), ('encargado_finca', 'documental.aprobar'),
  ('administrador', 'riego.configurar'), ('encargado_finca', 'riego.configurar'),
  ('administrador', 'riego.registrar_riego'), ('encargado_finca', 'riego.registrar_riego'), ('operario_granja', 'riego.registrar_riego'),
+ ('administrador', 'cumplimiento.gestionar_normas'),
+ ('administrador', 'cumplimiento.gestionar_expedientes'),
+ ('administrador', 'cumplimiento.evidenciar'), ('encargado_finca', 'cumplimiento.evidenciar'),
  ('administrador', 'finanzas.calcular_indicadores'), ('contador', 'finanzas.calcular_indicadores'), ('familia', 'finanzas.calcular_indicadores'));
 
 -- Matriz de responsabilidades inicial (R responsable, A aprueba, C consultado, I informado)

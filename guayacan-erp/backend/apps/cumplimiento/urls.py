@@ -29,11 +29,11 @@ router.register('acciones-correctivas', views.AccionCorrectivaViewSet, basename=
 urlpatterns = [
     # --- Acciones de los casos de uso (responden 501 «por construir» hasta que se programen)
     # CUM-03 · Evaluar el expediente contra su evidencia: POST /api/v1/cumplimiento/expedientes/{id}/evaluar/
-    path('expedientes/<int:id>/evaluar/', PorConstruir.as_view(caso_de_uso='CUM-03', metodo='POST'), name='cum-03-expedientes-id-evaluar'),
+    path('expedientes/<int:id>/evaluar/', views.Evaluar.as_view(), name='cum-03-expedientes-id-evaluar'),
     # CUM-05 · Registrar una auditoría externa y sus no conformidades: GET /api/v1/cumplimiento/expedientes/{id}/paquete-auditor/
     path('expedientes/<int:id>/paquete-auditor/', PorConstruir.as_view(caso_de_uso='CUM-05', metodo='GET'), name='cum-05-expedientes-id-paquete-auditor'),
     # CUM-07 · Vigilar la obligación de granja avícola biosegura: GET /api/v1/cumplimiento/granja-biosegura/
-    path('granja-biosegura/', PorConstruir.as_view(caso_de_uso='CUM-07', metodo='GET'), name='cum-07-granja-biosegura'),
+    path('granja-biosegura/', views.GranjaBiosegura.as_view(), name='cum-07-granja-biosegura'),
     # CUM-06 · Ejecutar y verificar acciones correctivas: POST /api/v1/cumplimiento/acciones-correctivas/{id}/verificar/
     path('acciones-correctivas/<int:id>/verificar/', PorConstruir.as_view(caso_de_uso='CUM-06', metodo='POST'), name='cum-06-acciones-correctivas-id-verificar'),
     # CUM-06 · Ejecutar y verificar acciones correctivas: POST /api/v1/cumplimiento/no-conformidades/{id}/cerrar/

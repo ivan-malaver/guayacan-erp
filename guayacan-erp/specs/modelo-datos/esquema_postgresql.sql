@@ -8612,6 +8612,47 @@ select (select coalesce(sum(l.cantidad_actual), 0) from produccion.lote_animal l
             then 'alerta: 200 aves o más sin certificado de granja avícola biosegura' else 'en regla' end as situacion;
 comment on view cumplimiento.v_granja_biosegura is 'Resolución ICA 3651 de 2014: postura o levante desde 200 aves exige certificado de granja avícola biosegura';
 
+-- CUM-01: la regla de evidencia es competencia:<código>, documento:<tipo> o registro:<esquema.tabla> existente. 2a: sin
+-- regla, el requisito se evalúa con las evidencias cargadas a mano.
+create or replace function cumplimiento.validar_requisito() returns trigger language plpgsql as $$
+begin
+  if new.regla_evidencia is not null and (new.regla_evidencia !~ '^(competencia|documento|registro):[a-z0-9_.]+$'
+     or (new.regla_evidencia like 'registro:%' and to_regclass(split_part(new.regla_evidencia, ':', 2)) is null)) then
+    raise exception 'La regla de evidencia % no es válida: use competencia:<código>, documento:<tipo> o registro:<esquema.tabla>',
+      new.regla_evidencia;
+  end if;
+  return new;
+end $$;
+create trigger tg_requisito_validar before insert or update on cumplimiento.requisito for each row execute function cumplimiento.validar_requisito();
+
+-- CUM-03 4a: cuando un requisito pasa a no cumple, aviso al administrador (sirve para la tarea diaria y para el botón).
+create or replace function cumplimiento.avisar_no_cumple() returns trigger language plpgsql as $$
+begin
+  if new.estado = 'no_cumple' and old.estado <> 'no_cumple' then
+    insert into nucleo.evento_salida (predio_id, tipo_evento, entidad, entidad_id, carga)
+    select new.predio_id, 'cumplimiento.requisito_no_cumple', 'cumplimiento.evaluacion_requisito', new.id,
+           jsonb_build_object('expediente_id', new.expediente_id, 'requisito', q.codigo, 'critico', q.critico)
+    from cumplimiento.requisito q where q.id = new.requisito_id;
+  end if;
+  return null;
+end $$;
+create trigger tg_evaluacion_requisito_aviso after update of estado on cumplimiento.evaluacion_requisito for each row execute function cumplimiento.avisar_no_cumple();
+
+-- CUM-07 paso 2: la tarea diaria alerta al administrador, una vez por día, si hay 200 aves o más sin certificado.
+create or replace function cumplimiento.vigilar_granja_biosegura() returns boolean language plpgsql as $$
+declare v record;
+begin
+  select * into v from cumplimiento.v_granja_biosegura;
+  if v.situacion not like 'alerta%' then return false; end if;
+  insert into nucleo.evento_salida (predio_id, tipo_evento, entidad, entidad_id, carga)
+  select nucleo.predio_actual(), 'cumplimiento.granja_biosegura_alerta', 'cumplimiento.norma', n.id,
+         jsonb_build_object('aves', v.aves_postura_levante, 'umbral', v.umbral_obligatorio, 'expediente', v.estado_expediente)
+  from cumplimiento.norma n where n.codigo = 'ICA_GAB'
+    and not exists (select 1 from nucleo.evento_salida e where e.tipo_evento = 'cumplimiento.granja_biosegura_alerta'
+                    and e.creado_en::date = current_date);
+  return true;
+end $$;
+
 -- ============================================================================
 -- 21. Seguros: subsidio, avisos de siniestro revisados por una persona e índice paramétrico
 -- ============================================================================

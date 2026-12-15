@@ -6,13 +6,13 @@ Normas (granja avícola biosegura, BPA, GLOBALG.A.P.), requisitos, expediente, e
 
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
-| CUM-01 | Cargar normas y requisitos | 1 | Administrador | CRUD |
-| CUM-02 | Abrir un expediente de cumplimiento | 1 | Administrador | CRUD |
-| CUM-03 | Evaluar el expediente contra su evidencia | 1 | Tareas programadas | `POST /api/v1/cumplimiento/expedientes/{id}/evaluar/` |
-| CUM-04 | Adjuntar evidencias a un requisito | 1 | Encargado de finca | CRUD |
+| CUM-01 | Cargar normas y requisitos | 1 | Administrador | CRUD `/api/v1/cumplimiento/normas/` y `/requisitos/` (catálogo compartido; escribir exige `cumplimiento.gestionar_normas`, solo administrador, migración 068). `cumplimiento.validar_requisito()`: la regla es `competencia:<código>`, `documento:<tipo>` o `registro:<esquema.tabla>` de una tabla que exista (422). 2a: sin regla se evalúa con las evidencias de CUM-04 |
+| CUM-02 | Abrir un expediente de cumplimiento | 1 | Administrador | CRUD `/api/v1/cumplimiento/expedientes/` (escribir exige `cumplimiento.gestionar_expedientes`, administrador). 1a: `cumplimiento.validar_expediente()` rechaza la norma cuya función está apagada (422 con el código de la función) |
+| CUM-03 | Evaluar el expediente contra su evidencia | 1 | Tareas programadas | `POST /api/v1/cumplimiento/expedientes/{id}/evaluar/` → `{faltan, evaluaciones}` (con sesión; la tarea diaria `expedientes` corre lo mismo). `cumplimiento.evaluar_expediente()`; 2a: marcar no aplica es `PATCH /evaluaciones-requisito/{id}/ {estado: no_aplica}` (`cumplimiento.evidenciar`). 4a: `cumplimiento.avisar_no_cumple()` publica `cumplimiento.requisito_no_cumple` al pasar a no cumple |
+| CUM-04 | Adjuntar evidencias a un requisito | 1 | Encargado de finca | CRUD `/api/v1/cumplimiento/evidencias-requisito/` (escribir exige `cumplimiento.evidenciar`: administrador y encargado). La evidencia apunta a un documento o a un registro y puede tener vencimiento; la evaluación siguiente la tiene en cuenta. 2a sin conexión: la cola de la PWA (NUC-05) |
 | CUM-05 | Registrar una auditoría externa y sus no conformidades | 2 | Administrador | `GET /api/v1/cumplimiento/expedientes/{id}/paquete-auditor/` |
 | CUM-06 | Ejecutar y verificar acciones correctivas | 2 | Encargado de finca, Administrador | CRUD |
-| CUM-07 | Vigilar la obligación de granja avícola biosegura | 1 | Tareas programadas, Administrador | `GET /api/v1/cumplimiento/granja-biosegura/` |
+| CUM-07 | Vigilar la obligación de granja avícola biosegura | 1 | Tareas programadas, Administrador | `GET /api/v1/cumplimiento/granja-biosegura/` (vista `cumplimiento.v_granja_biosegura`). La tarea diaria `granja-biosegura` corre `cumplimiento.vigilar_granja_biosegura()`: con 200 aves o más sin certificado publica `cumplimiento.granja_biosegura_alerta`, una vez por día |
 
 ## Tablas
 
@@ -29,11 +29,14 @@ Normas (granja avícola biosegura, BPA, GLOBALG.A.P.), requisitos, expediente, e
 
 ## Reglas de la base que protegen esta app
 
+- `cumplimiento.avisar_no_cumple()`
 - `cumplimiento.cerrar_no_conformidad()`
 - `cumplimiento.evaluar_expediente()`
 - `cumplimiento.v_granja_biosegura`
 - `cumplimiento.validar_expediente()`
+- `cumplimiento.validar_requisito()`
 - `cumplimiento.verificar_accion()`
+- `cumplimiento.vigilar_granja_biosegura()`
 
 ## Archivos de esta carpeta
 
