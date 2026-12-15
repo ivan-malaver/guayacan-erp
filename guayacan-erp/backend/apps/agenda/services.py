@@ -19,52 +19,27 @@ Especificación completa: documento técnico (pestaña de casos de uso) y docs/c
 import hashlib
 
 from django.db import connection, transaction  # noqa: F401
+from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
 
 from apps.personal.models import CredencialTrabajo
+from guayacan.db import consultar
 from guayacan.eventos import publicar  # noqa: F401
 
 from . import models
 
 
-def agd_01_configurar_recursos_agendables(*, usuario, **datos):
-    """AGD-01 · Configurar recursos agendables
+def agd_02_disponibilidad(*, recurso_id, desde, hasta):
+    """AGD-02 paso 1 · ¿Está libre el recurso entre desde y hasta? Devuelve también las citas que lo ocupan (con su
+    alistamiento) para que el usuario elija otra hora (3a). Las canceladas no ocupan (3b).
 
-    Actores: Administrador
-    Fase 3
-    Tablas: agenda.recurso
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-39
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para AGD-01:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('agenda.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('AGD-01: por construir')
-
-
-def agd_02_agendar_cita_recurso(*, usuario, **datos):
-    """AGD-02 · Agendar una cita en un recurso
-
-    Actores: Encargado de finca, Vendedor
-    Fase 3
-    Tablas: agenda.cita
-    Reglas en la base: agenda.preparar_cita(), exclusión GiST sin cruces, agenda.recurso_libre()
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-39
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para AGD-02:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: agenda.preparar_cita(), exclusión GiST sin cruces, agenda.recurso_libre()
-    # 4. publicar('agenda.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('AGD-02: por construir')
+    Crear, mover o cancelar la cita es el CRUD de /citas/ (permiso agenda.agendar): agenda.preparar_cita() suma el
+    alistamiento y rechaza recursos inactivos (AGD-01 1a); la restricción de exclusión responde 409 si se cruza."""
+    recurso = get_object_or_404(models.Recurso, pk=recurso_id)
+    ocupado = consultar("select id, titulo, tipo, inicio, fin_con_preparacion, estado from agenda.cita where recurso_id = %s "
+                        "and estado in ('tentativa', 'confirmada') and tstzrange(inicio, fin_con_preparacion) && tstzrange(%s, %s) "
+                        'order by inicio', [recurso.id, desde, hasta])
+    return {'recurso': recurso.id, 'activo': recurso.activo_ref, 'libre': recurso.activo_ref and not ocupado, 'ocupado': ocupado}
 
 
 def agd_03_programar_aprobar_visita(*, usuario, **datos):
@@ -166,41 +141,17 @@ def _huella(codigo):
     return hashlib.sha256(codigo.encode()).hexdigest()
 
 
-def agd_05_consultar_quien_esta_finca(*, usuario, **datos):
-    """AGD-05 · Consultar quién está en la finca
-
-    Actores: Portería, Administrador; secundarios: Pasarela IoT local
-    Fase 2
-    Tablas: agenda.registro_acceso
-    Reglas en la base: agenda.v_en_sitio
-    Endpoints: GET /api/v1/agenda/en-sitio/
-    Requerimientos: RQ-39
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para AGD-05:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: agenda.v_en_sitio
-    # 4. publicar('agenda.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('AGD-05: por construir')
+def agd_05_en_sitio():
+    """AGD-05 · Quién y qué vehículo está dentro ahora (agenda.v_en_sitio: último movimiento de las últimas 24 horas).
+    2a: la misma lista sirve para el conteo de evacuación."""
+    return consultar('select * from agenda.v_en_sitio order by entro_en')
 
 
-def agd_06_consultar_agenda_dia(*, usuario, **datos):
-    """AGD-06 · Consultar la agenda del día
-
-    Actores: Encargado de finca, Portería
-    Fase 2
-    Tablas: agenda.cita, agenda.visita, personal.turno
-    Reglas en la base: agenda.v_agenda_dia
-    Endpoints: GET /api/v1/agenda/dia/?fecha=
-    Requerimientos: RQ-39
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para AGD-06:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: agenda.v_agenda_dia
-    # 4. publicar('agenda.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('AGD-06: por construir')
+def agd_06_agenda_dia(*, fecha, recurso=None):
+    """AGD-06 · Citas, visitas y turnos que tocan el día (agenda.v_agenda_dia), en orden. 2a: recurso filtra por el
+    nombre del recurso, de la zona de la visita o del área del turno."""
+    filtro, parametros = '', [fecha, fecha]
+    if recurso:
+        filtro, parametros = ' and recurso = %s', parametros + [recurso]
+    return consultar('select * from agenda.v_agenda_dia where inicio < %s::date + 1 and fin > %s::date' + filtro +
+                     ' order by inicio, clase, id', parametros)

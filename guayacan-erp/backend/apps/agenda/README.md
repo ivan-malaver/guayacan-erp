@@ -6,12 +6,12 @@ Recursos agendables (cabañas, salón, vehículos, equipos), calendario sin cruc
 
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
-| AGD-01 | Configurar recursos agendables | 3 | Administrador | CRUD |
-| AGD-02 | Agendar una cita en un recurso | 3 | Encargado de finca, Vendedor | CRUD |
+| AGD-01 | Configurar recursos agendables | 3 | Administrador | CRUD `/api/v1/agenda/recursos/`. Leer es abierto; escribir exige `agenda.gestionar_recursos` (administrador, migración 064). Tipo, zona, capacidad y `minutos_preparacion`; se liga a la cabaña (`alojamiento`, una por cabaña) o al activo (`activo`). El booleano «en uso» es `activo_ref`. 1a: inactivo no acepta citas (`agenda.preparar_cita()`, 422) |
+| AGD-02 | Agendar una cita en un recurso | 3 | Encargado de finca, Vendedor | CRUD `/api/v1/agenda/citas/` (escribir exige `agenda.agendar`: administrador, encargado y vendedor) y `GET /recursos/{id}/disponible/?desde=&hasta=` → `{recurso, activo, libre, ocupado: [citas]}` (rango malo 400). La base calcula `fin_con_preparacion` (solo lectura) y la restricción de exclusión responde 409 si se cruza (3a). 3b: cancelar es `PATCH {estado: cancelada}` y libera el espacio de inmediato |
 | AGD-03 | Programar y aprobar una visita | 2 | Encargado de finca | `POST /api/v1/agenda/visitas/{id}/aprobar/`<br>`POST /api/v1/agenda/visitas/{id}/pase/` |
 | AGD-04 | Registrar entradas y salidas en portería | 2 | Portería | CRUD |
-| AGD-05 | Consultar quién está en la finca | 2 | Portería, Administrador | `GET /api/v1/agenda/en-sitio/` |
-| AGD-06 | Consultar la agenda del día | 2 | Encargado de finca, Portería | `GET /api/v1/agenda/dia/?fecha=` |
+| AGD-05 | Consultar quién está en la finca | 2 | Portería, Administrador | `GET /api/v1/agenda/en-sitio/`: lista de `agenda.v_en_sitio` (persona o vehículo, visita o empleado, nombre, placa, zona de destino, `entro_en`), por hora de entrada. Leer con sesión, sin permiso extra |
+| AGD-06 | Consultar la agenda del día | 2 | Encargado de finca, Portería | `GET /api/v1/agenda/dia/?fecha=&recurso=`: citas, visitas y turnos de `agenda.v_agenda_dia` que tocan el día (hoy si no llega fecha; fecha mala 400), en orden. 2a: `recurso` filtra por el nombre del recurso, la zona de la visita o el área del turno |
 
 ## Tablas
 

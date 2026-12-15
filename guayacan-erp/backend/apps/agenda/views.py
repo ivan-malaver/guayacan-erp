@@ -14,18 +14,20 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
+from django.utils import timezone
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from guayacan.permisos import SoloPersonas, requiere
+from guayacan.permisos import EscribeConPermiso, SoloPersonas, requiere
 from guayacan.vistas import VistaModelo
 
 from . import models, serializers, services
 
 
 # CRUD de agenda.recurso en /api/v1/agenda/recursos/
-class RecursoViewSet(VistaModelo):
+class RecursoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'agenda.gestionar_recursos'  # AGD-01: administrador
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Recurso.objects.all()
     # Cómo se convierten y validan los datos
@@ -33,7 +35,8 @@ class RecursoViewSet(VistaModelo):
 
 
 # CRUD de agenda.cita en /api/v1/agenda/citas/
-class CitaViewSet(VistaModelo):
+class CitaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'agenda.agendar'  # AGD-02: administrador, encargado y vendedor; cancelar = PATCH estado
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Cita.objects.all()
     # Cómo se convierten y validan los datos
@@ -86,3 +89,35 @@ class PaseVisita(APIView):
 
     def post(self, request, id):
         return Response({'visita': id, 'codigo_pase': services.agd_03_emitir_pase(usuario=request.user, visita_id=id)})
+
+
+class Disponible(APIView):
+    """AGD-02 · GET /api/v1/agenda/recursos/{id}/disponible/?desde=&hasta=: libre u ocupado y por qué citas."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, id):
+        datos = serializers.DisponibleParametros(data=request.query_params)
+        datos.is_valid(raise_exception=True)
+        return Response(services.agd_02_disponibilidad(recurso_id=id, **datos.validated_data))
+
+
+class EnSitio(APIView):
+    """AGD-05 · GET /api/v1/agenda/en-sitio/: personas y vehículos dentro de la finca ahora."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(services.agd_05_en_sitio())
+
+
+class AgendaDia(APIView):
+    """AGD-06 · GET /api/v1/agenda/dia/?fecha=&recurso=: citas, visitas y turnos del día."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        datos = serializers.AgendaDiaParametros(data=request.query_params)
+        datos.is_valid(raise_exception=True)
+        return Response(services.agd_06_agenda_dia(fecha=datos.validated_data.get('fecha', timezone.localdate()),
+                                                   recurso=datos.validated_data.get('recurso')))

@@ -17,16 +17,6 @@ from rest_framework.test import APIClient
 from guayacan.autenticacion import emitir_tokens
 
 
-@pytest.mark.skip(reason='AGD-01: por construir')
-def test_agd_01_configurar_recursos_agendables_flujo_principal():
-    """AGD-01 · Configurar recursos agendables"""
-
-
-@pytest.mark.skip(reason='AGD-02: por construir')
-def test_agd_02_agendar_cita_recurso_flujo_principal():
-    """AGD-02 · Agendar una cita en un recurso"""
-
-
 @pytest.fixture
 def agd(en_finca):
     """Cliente con token de un usuario de la finca (encargado o administrador) y una visita lista para enviar."""
@@ -217,11 +207,101 @@ def test_agd_04_jornada_no_se_crea_por_el_crud(agd):
     assert cliente.post('/api/v1/personal/jornadas/', {}, format='json').status_code == 405
 
 
-@pytest.mark.skip(reason='AGD-05: por construir')
-def test_agd_05_consultar_quien_esta_finca_flujo_principal():
-    """AGD-05 · Consultar quién está en la finca"""
+def test_agd_05_consultar_quien_esta_finca_flujo_principal(porteria):
+    """AGD-05 · La visita que entra aparece en «En la finca ahora» con su hora de entrada; al salir ya no está."""
+    cliente, aprobada, _ = porteria
+    visita_id, codigo = aprobada()
+    assert _acceso(cliente, sentido='entrada', codigo_pase=codigo).status_code == 201
+    dentro = cliente.get('/api/v1/agenda/en-sitio/').data
+    assert [(p['visita_id'], p['nombre']) for p in dentro if p['visita_id'] == visita_id] == [(visita_id, 'Anna Schmidt')], dentro
+    # En la prueba todo corre en una transacción (misma hora): la salida va un minuto después
+    salida = (timezone.now() + timedelta(minutes=1)).isoformat()
+    assert _acceso(cliente, sentido='salida', codigo_pase=codigo, ocurrido_en=salida).status_code == 201
+    assert all(p['visita_id'] != visita_id for p in cliente.get('/api/v1/agenda/en-sitio/').data)
 
 
-@pytest.mark.skip(reason='AGD-06: por construir')
-def test_agd_06_consultar_agenda_dia_flujo_principal():
-    """AGD-06 · Consultar la agenda del día"""
+RECURSOS, CITAS = '/api/v1/agenda/recursos/', '/api/v1/agenda/citas/'
+
+
+@pytest.fixture
+def roles(agd):
+    """Un cliente de la API por rol en la finca de agd."""
+    clientes = {}
+    with connection.cursor() as cur:
+        cur.execute('select nucleo.predio_actual()')
+        predio_id = cur.fetchone()[0]
+        for rol in ('administrador', 'encargado_finca', 'vendedor', 'operario_granja'):
+            cur.execute("insert into nucleo.usuario (nombre_completo, correo, contrasena_hash) values ('Prueba AGD', %s, 'x') returning id",
+                        [f'{rol}-agd@prueba.local'])
+            persona = cur.fetchone()[0]
+            cur.execute('insert into nucleo.usuario_rol (usuario_id, rol_id) select %s, id from nucleo.rol where codigo = %s', [persona, rol])
+            c = APIClient()
+            c.credentials(HTTP_AUTHORIZATION=f"Bearer {emitir_tokens(get_user_model().objects.get(pk=persona), predio_id)['acceso']}")
+            clientes[rol] = c
+    return clientes
+
+
+def _recurso(api, **cambios):
+    r = api.post(RECURSOS, {'codigo': 'TRAC-1', 'nombre': 'Tractor', 'tipo': 'equipo', 'minutos_preparacion': 30, **cambios}, format='json')
+    assert r.status_code == 201, r.data
+    return r.data['id']
+
+
+def _cita(api, recurso, inicio, fin, **cambios):
+    return api.post(CITAS, {'recurso': recurso, 'titulo': 'Arar el lote 3', 'tipo': 'mantenimiento', 'inicio': inicio, 'fin': fin,
+                            **cambios}, format='json')
+
+
+def test_agd_01_configurar_recursos_agendables_flujo_principal(roles):
+    """AGD-01 · El administrador crea el recurso con alistamiento; el encargado no (403). 1a: inactivo no acepta citas (422)."""
+    assert roles['encargado_finca'].post(RECURSOS, {'codigo': 'X', 'nombre': 'X', 'tipo': 'equipo'}, format='json').status_code == 403
+    recurso = _recurso(roles['administrador'])
+    assert roles['administrador'].patch(f'{RECURSOS}{recurso}/', {'activo_ref': False}, format='json').status_code == 200
+    r = _cita(roles['encargado_finca'], recurso, '2026-12-20T09:00:00-05:00', '2026-12-20T10:00:00-05:00')
+    assert r.status_code == 422 and 'no est' in str(r.data), r.data
+    assert roles['encargado_finca'].get(f'{RECURSOS}{recurso}/disponible/',
+                                        {'desde': '2026-12-20T09:00:00-05:00', 'hasta': '2026-12-20T10:00:00-05:00'}).data['libre'] is False
+
+
+def test_agd_02_agendar_cita_recurso_flujo_principal(roles):
+    """AGD-02 de punta a punta: el encargado ve el tractor libre y lo agenda de 9 a 10; la base suma 30 minutos de
+    alistamiento. El vendedor intenta 10:15 y se cruza (3a, 409); la disponibilidad muestra la cita que ocupa. El encargado
+    cancela y el espacio queda libre de inmediato (3b)."""
+    encargado, vendedor = roles['encargado_finca'], roles['vendedor']
+    recurso = _recurso(roles['administrador'])
+    rango = {'desde': '2026-12-20T09:00:00-05:00', 'hasta': '2026-12-20T11:00:00-05:00'}
+    assert encargado.get(f'{RECURSOS}{recurso}/disponible/', rango).data == {'recurso': recurso, 'activo': True, 'libre': True, 'ocupado': []}
+    r = _cita(encargado, recurso, '2026-12-20T09:00:00-05:00', '2026-12-20T10:00:00-05:00')
+    assert r.status_code == 201 and r.data['fin_con_preparacion'].startswith('2026-12-20T10:30'), r.data
+    cita = r.data['id']
+    assert _cita(vendedor, recurso, '2026-12-20T10:15:00-05:00', '2026-12-20T11:00:00-05:00').status_code == 409
+    d = vendedor.get(f'{RECURSOS}{recurso}/disponible/', rango).data
+    assert d['libre'] is False and [c['id'] for c in d['ocupado']] == [cita], d
+    assert encargado.patch(f'{CITAS}{cita}/', {'estado': 'cancelada'}, format='json').status_code == 200
+    assert _cita(vendedor, recurso, '2026-12-20T10:15:00-05:00', '2026-12-20T11:00:00-05:00').status_code == 201
+
+
+def test_agd_02_sin_permiso_y_parametros_400(roles):
+    """El operario consulta pero no agenda (403); la disponibilidad sin rango o con el rango al revés da 400."""
+    recurso = _recurso(roles['administrador'])
+    operario = roles['operario_granja']
+    assert _cita(operario, recurso, '2026-12-20T09:00:00-05:00', '2026-12-20T10:00:00-05:00').status_code == 403
+    assert operario.get(f'{RECURSOS}{recurso}/disponible/').status_code == 400
+    assert operario.get(f'{RECURSOS}{recurso}/disponible/',
+                        {'desde': '2026-12-20T11:00:00-05:00', 'hasta': '2026-12-20T10:00:00-05:00'}).status_code == 400
+
+
+def test_agd_06_consultar_agenda_dia_flujo_principal(roles, agd):
+    """AGD-06 · La agenda del 20 de diciembre junta la cita del tractor y la visita de ese día; 2a: filtrar por el
+    recurso deja solo la cita. Otro día no las trae; una fecha mala da 400."""
+    cliente, visita, _ = agd
+    recurso = _recurso(roles['administrador'])
+    cita = _cita(roles['encargado_finca'], recurso, '2026-12-20T09:00:00-05:00', '2026-12-20T10:00:00-05:00').data['id']
+    v = _visita(cliente, {**visita, 'ingreso_programado': '2026-12-20T14:00:00-05:00', 'salida_programada': '2026-12-20T16:00:00-05:00'})
+    dia = roles['encargado_finca'].get('/api/v1/agenda/dia/', {'fecha': '2026-12-20'}).data
+    assert {('cita', cita), ('visita', v['id'])} <= {(f['clase'], f['id']) for f in dia}, dia
+    solo = roles['encargado_finca'].get('/api/v1/agenda/dia/', {'fecha': '2026-12-20', 'recurso': 'Tractor'}).data
+    assert [(f['clase'], f['id']) for f in solo] == [('cita', cita)], solo
+    otro = roles['encargado_finca'].get('/api/v1/agenda/dia/', {'fecha': '2026-12-21'}).data
+    assert ('cita', cita) not in {(f['clase'], f['id']) for f in otro}
+    assert roles['encargado_finca'].get('/api/v1/agenda/dia/', {'fecha': 'mañana'}).status_code == 400

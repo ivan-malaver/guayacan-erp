@@ -24,16 +24,16 @@ router.register('registros-acceso', views.RegistroAccesoViewSet, basename='agend
 
 urlpatterns = [
     # --- Acciones de los casos de uso (responden 501 «por construir» hasta que se programen)
-    # TUR-02 · Reservar una cabaña o un plan: GET /api/v1/agenda/recursos/{id}/disponible/
-    path('recursos/<int:id>/disponible/', PorConstruir.as_view(caso_de_uso='TUR-02', metodo='GET'), name='tur-02-recursos-id-disponible'),
+    # AGD-02 (y TUR-02) · Disponibilidad de un recurso: GET /api/v1/agenda/recursos/{id}/disponible/?desde=&hasta=
+    path('recursos/<int:id>/disponible/', views.Disponible.as_view(), name='tur-02-recursos-id-disponible'),
     # AGD-03 · Programar y aprobar una visita: POST /api/v1/agenda/visitas/{id}/aprobar/
     path('visitas/<int:id>/aprobar/', views.AprobarVisita.as_view(), name='agd-03-visitas-id-aprobar'),
     # AGD-03 · Programar y aprobar una visita: POST /api/v1/agenda/visitas/{id}/pase/
     path('visitas/<int:id>/pase/', views.PaseVisita.as_view(), name='agd-03-visitas-id-pase'),
     # AGD-05 · Consultar quién está en la finca: GET /api/v1/agenda/en-sitio/
-    path('en-sitio/', PorConstruir.as_view(caso_de_uso='AGD-05', metodo='GET'), name='agd-05-sitio'),
+    path('en-sitio/', views.EnSitio.as_view(), name='agd-05-sitio'),
     # AGD-06 · Consultar la agenda del día: GET /api/v1/agenda/dia/
-    path('dia/', PorConstruir.as_view(caso_de_uso='AGD-06', metodo='GET'), name='agd-06-dia'),
+    path('dia/', views.AgendaDia.as_view(), name='agd-06-dia'),
     # --- CRUD de las tablas (al final, para que las acciones de arriba tengan prioridad)
     path('', include(router.urls)),
 ]

@@ -30,7 +30,24 @@ class CitaSerializer(ModeloSerializer):
     class Meta:
         model = models.Cita  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        read_only_fields = SOLO_LECTURA + ('fin_con_preparacion',)  # AGD-02: lo calcula agenda.preparar_cita()
+
+
+class DisponibleParametros(serializers.Serializer):
+    """AGD-02: ?desde=&hasta= de la consulta de disponibilidad."""
+    desde = serializers.DateTimeField()
+    hasta = serializers.DateTimeField()
+
+    def validate(self, datos):
+        if datos['desde'] >= datos['hasta']:
+            raise serializers.ValidationError({'desde': 'Debe ser anterior a hasta'})
+        return datos
+
+
+class AgendaDiaParametros(serializers.Serializer):
+    """AGD-06: ?fecha= (hoy si no llega) y ?recurso= (2a: nombre del recurso, zona o área)."""
+    fecha = serializers.DateField(required=False)
+    recurso = serializers.CharField(required=False)
 
 
 # agenda.visita <-> JSON en /api/v1/agenda/visitas/
