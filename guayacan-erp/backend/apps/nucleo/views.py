@@ -77,11 +77,25 @@ class UsuarioRolViewSet(EscribeConPermiso, VistaModelo):
 
 
 # CRUD de nucleo.parametro en /api/v1/nucleo/parametros/
-class ParametroViewSet(VistaModelo):
-    # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
+class ParametroViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'nucleo.gestionar_parametros'  # NUC-03: administrador y contador
+    # La base deja ver los nacionales y los de la finca; escribir, solo los de la finca
     queryset = models.Parametro.objects.all()
-    # Cómo se convierten y validan los datos
     serializer_class = serializers.ParametroSerializer
+    # Un valor no se edita: se registra el nuevo con la fecha desde la que rige
+    http_method_names = ['get', 'post', 'head', 'options']
+
+    def get_queryset(self):
+        # NUC-03 pasos 1 y 2: ?clave= trae el historial de ese parámetro, el más reciente primero
+        clave = self.request.query_params.get('clave')
+        qs = super().get_queryset()
+        return qs.filter(clave=clave).order_by('-vigente_desde', 'predio_id') if clave else qs
+
+    def create(self, request, *args, **kwargs):
+        datos = self.get_serializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        parametro, advertencia = services.nuc_03_registrar_parametro(**datos.validated_data)
+        return Response({**self.get_serializer(parametro).data, 'advertencia': advertencia}, status=status.HTTP_201_CREATED)
 
 
 # CRUD de nucleo.auditoria en /api/v1/nucleo/auditoria/

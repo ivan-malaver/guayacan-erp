@@ -17,8 +17,10 @@ Cada función está vacía (NotImplementedError) y su documentación resume la e
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
 from django.db import transaction  # noqa: F401
 
+from guayacan.db import consultar
 from guayacan.eventos import publicar  # noqa: F401
 
+from . import models
 from .usuario import Usuario
 
 
@@ -56,24 +58,21 @@ def nuc_02_crear_usuario(**datos):
         return Usuario.objects.create_user(password=None, **datos), True
 
 
-def nuc_03_administrar_parametros_vigencia(*, usuario, **datos):
-    """NUC-03 · Administrar parámetros con vigencia
+def nuc_03_registrar_parametro(**datos):
+    """NUC-03 pasos 3 y 4 · Registra el valor nuevo de un parámetro para esta finca (3a: el nacional sigue para las demás);
+    nucleo.cerrar_vigencia_parametro() cierra el anterior el día previo. Devuelve (parámetro, advertencia).
 
-    Actores: Administrador, Contador
-    Fase 1
-    Tablas: nucleo.parametro
-    Reglas en la base: nucleo.parametro_valor(), nucleo.parametro_texto()
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RNF-01
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    3b: si rige desde una fecha con periodos de nómina o contabilidad ya cerrados, se advierte que no se recalculan.
     """
-    # Por construir. Pasos sugeridos para NUC-03:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: nucleo.parametro_valor(), nucleo.parametro_texto()
-    # 4. publicar('nucleo.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NUC-03: por construir')
+    with transaction.atomic():
+        predio = consultar('select nucleo.predio_actual() as predio')[0]['predio']
+        parametro = models.Parametro.objects.create(predio_id=predio, **datos)
+        parametro.refresh_from_db()
+        cerrados = consultar("select exists (select 1 from nomina.periodo_nomina where estado = 'cerrado' and hasta >= %s) "
+                             "or exists (select 1 from finanzas.periodo_contable where estado = 'cerrado' "
+                             "and make_date(anio, mes, 1) + interval '1 month' > %s) as hay", [parametro.vigente_desde] * 2)[0]['hay']
+    advertencia = 'Hay periodos de nómina o contabilidad cerrados desde esa fecha: sus cierres no se recalculan' if cerrados else None
+    return parametro, advertencia
 
 
 def nuc_04_encender_apagar_funcion_finca(*, usuario, **datos):

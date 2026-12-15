@@ -7820,6 +7820,16 @@ create or replace function nucleo.parametro_valor(p_clave text, p_fecha date def
   order by par.predio_id nulls last, par.vigente_desde desc limit 1 $$;
 comment on function nucleo.parametro_valor(text, date) is 'Valor numérico vigente de un parámetro: primero el de la finca, si no el nacional';
 
+-- NUC-03 paso 4: el valor nuevo cierra la vigencia del anterior (misma finca o nacional, misma clave) el día previo.
+create or replace function nucleo.cerrar_vigencia_parametro() returns trigger language plpgsql as $$
+begin
+  update nucleo.parametro set vigente_hasta = new.vigente_desde - 1
+   where clave = new.clave and predio_id is not distinct from new.predio_id and vigente_desde < new.vigente_desde
+     and (vigente_hasta is null or vigente_hasta >= new.vigente_desde);
+  return new;
+end $$;
+create trigger tg_parametro_vigencia before insert on nucleo.parametro for each row execute function nucleo.cerrar_vigencia_parametro();
+
 create or replace function nucleo.tiene_permiso(p_usuario bigint, p_permiso text) returns boolean language sql stable as $$
   select coalesce((select es_superusuario from nucleo.usuario where id = p_usuario), false)
       or exists (select 1 from nucleo.usuario_rol ur join nucleo.rol_permiso rp on rp.rol_id = ur.rol_id

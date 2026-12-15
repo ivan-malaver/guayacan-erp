@@ -63,7 +63,7 @@ class ParametroSerializer(ModeloSerializer):
     class Meta:
         model = models.Parametro  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        read_only_fields = SOLO_LECTURA + ('vigente_hasta',)  # NUC-03: la cierra la base al llegar el valor nuevo
 
 
 # nucleo.auditoria <-> JSON en /api/v1/nucleo/auditoria/

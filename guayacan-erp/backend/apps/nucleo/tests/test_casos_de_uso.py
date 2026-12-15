@@ -84,9 +84,48 @@ def test_nuc_01_configurar_finca_zonas_mapa_flujo_principal():
     """NUC-01 · Configurar la finca, sus zonas y el mapa"""
 
 
-@pytest.mark.skip(reason='NUC-03: por construir')
-def test_nuc_03_administrar_parametros_vigencia_flujo_principal():
-    """NUC-03 · Administrar parámetros con vigencia"""
+PARAMETROS = NUC + 'parametros/'
+
+
+def _parametro(api, clave, valor, desde):
+    r = api.post(PARAMETROS, {'clave': clave, 'valor': valor, 'tipo_dato': 'entero', 'vigente_desde': desde}, format='json')
+    assert r.status_code == 201, r.data
+    return r.data
+
+
+def test_nuc_03_administrar_parametros_vigencia_flujo_principal(nuc):
+    """NUC-03 de punta a punta: el contador registra 10 desde enero y 12 desde julio; el de enero queda vigente hasta el
+    30 de junio, el historial muestra los dos y la base lee el que rige en cada fecha. 3a: el IVA propio de la finca no
+    toca el nacional. Un valor no se edita (405)."""
+    admin, _ = nuc['administrador']
+    enero = _parametro(admin, 'prb_nuc03', '10', '2026-01-01')
+    julio = _parametro(admin, 'prb_nuc03', '12', '2026-07-01')
+    assert julio['predio'] and julio['vigente_hasta'] is None
+    historial = admin.get(PARAMETROS, {'clave': 'prb_nuc03'}).data['results']
+    assert [(p['id'], p['vigente_hasta']) for p in historial] == [(julio['id'], None), (enero['id'], '2026-06-30')], historial
+    assert _sql("select nucleo.parametro_valor('prb_nuc03', '2026-03-01'), nucleo.parametro_valor('prb_nuc03', '2026-08-01')") == (10, 12)
+    nacional = _sql("select id from nucleo.parametro where clave = 'iva_general' and predio_id is null and vigente_hasta is null")[0]
+    _parametro(admin, 'iva_general', '5', '2026-01-01')
+    assert _sql("select nucleo.parametro_valor('iva_general', '2026-12-01')")[0] == 5
+    assert _sql('select vigente_hasta from nucleo.parametro where id = %s', nacional) == (None,)
+    assert admin.patch(f"{PARAMETROS}{julio['id']}/", {'valor': '13'}, format='json').status_code == 405
+
+
+def test_nuc_03_fecha_con_periodos_cerrados_advierte(nuc):
+    """3b: con un periodo contable cerrado después de la fecha, la respuesta advierte que los cierres no se recalculan."""
+    admin, _ = nuc['administrador']
+    assert _parametro(admin, 'prb_nuc03b', '1', '2099-01-01')['advertencia'] is None
+    _sql('insert into finanzas.periodo_contable (anio, mes) values (2020, 2) on conflict do nothing')
+    _sql("update finanzas.periodo_contable set estado = 'cerrado' where anio = 2020 and mes = 2 and estado = 'abierto'")
+    assert 'no se recalculan' in _parametro(admin, 'prb_nuc03b', '2', '2020-01-15')['advertencia']
+
+
+def test_nuc_03_sin_permiso_403(nuc):
+    """El operario consulta parámetros pero no los registra (403)."""
+    operario, _ = nuc['operario_granja']
+    assert operario.get(PARAMETROS).status_code == 200
+    assert operario.post(PARAMETROS, {'clave': 'x', 'valor': '1', 'tipo_dato': 'entero', 'vigente_desde': '2026-01-01'},
+                         format='json').status_code == 403
 
 
 @pytest.mark.skip(reason='NUC-04: por construir')
