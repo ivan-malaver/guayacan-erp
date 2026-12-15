@@ -119,26 +119,6 @@ def ia_05_evaluar_respuestas_agentes(*, usuario, **datos):
     raise NotImplementedError('IA-05: por construir')
 
 
-def ia_06_controlar_consumo_costo_ia(*, usuario, **datos):
-    """IA-06 · Controlar el consumo y el costo de la IA
-
-    Actores: Administrador; secundarios: Tareas programadas
-    Fase 1
-    Tablas: ia.consumo_ia, ia.agente
-    Reglas en la base: límite de costo diario por agente
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-23, RNF-12
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para IA-06:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: límite de costo diario por agente
-    # 4. publicar('ia.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('IA-06: por construir')
-
-
 def ia_07_pronosticar_demanda(*, usuario, **datos):
     """IA-07 · Pronosticar la demanda
 

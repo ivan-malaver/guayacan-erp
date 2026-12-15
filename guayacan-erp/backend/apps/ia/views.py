@@ -15,6 +15,7 @@ La seguridad no se programa aquí: el middleware fija la finca y el usuario, y P
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
 from rest_framework import mixins
+from rest_framework import serializers as drf
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -107,10 +108,21 @@ class EvaluacionRespuestaViewSet(VistaModelo):
 
 # CRUD de ia.consumo_ia en /api/v1/ia/consumos/
 class ConsumoIaViewSet(VistaModelo):
-    # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
-    queryset = models.ConsumoIa.objects.all()
-    # Cómo se convierten y validan los datos
+    # IA-06: lo escribe el orquestador con ia.registrar_consumo(); por la API solo se consulta
+    queryset = models.ConsumoIa.objects.order_by('-fecha', 'agente_id', 'modelo')
     serializer_class = serializers.ConsumoIaSerializer
+    http_method_names = ['get', 'head', 'options']
+
+    def get_queryset(self):
+        # Paso 3: ?desde=&hasta=&agente= para el panel de costo por agente y por mes
+        p, qs, fecha = self.request.query_params, super().get_queryset(), drf.DateField()
+        if p.get('desde'):
+            qs = qs.filter(fecha__gte=fecha.to_internal_value(p['desde']))
+        if p.get('hasta'):
+            qs = qs.filter(fecha__lte=fecha.to_internal_value(p['hasta']))
+        if p.get('agente'):
+            qs = qs.filter(agente_id=drf.IntegerField().to_internal_value(p['agente']))
+        return qs
 
 
 # CRUD de ia.regla_conversacion en /api/v1/ia/reglas-conversacion/

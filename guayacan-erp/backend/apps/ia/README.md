@@ -11,7 +11,7 @@ Agentes, herramientas, aprobaciones, base de conocimiento, recomendaciones, eval
 | IA-03 | Alimentar la base de conocimiento | 1 | Administrador | `POST /api/v1/ia/documentos-conocimiento/{id}/indexar/`<br>`POST /api/v1/ia/buscar/` |
 | IA-04 | Recibir y seguir recomendaciones de mejora | 1 | Administrador, Familia | CRUD |
 | IA-05 | Evaluar las respuestas de los agentes | 1 | Cliente, Administrador | CRUD |
-| IA-06 | Controlar el consumo y el costo de la IA | 1 | Administrador | CRUD |
+| IA-06 | Controlar el consumo y el costo de la IA | 1 | Administrador | `GET /api/v1/ia/consumos/?desde=&hasta=&agente=` (solo lectura). El orquestador registra cada llamada con `ia.registrar_consumo()` (una fila por agente, día y modelo) y antes de llamar consulta `ia.dentro_del_limite()` (migración 077). Pendiente: que el servicio de agentes llame ambas funciones y 2a (mensaje fijo y paso a una persona al llegar al límite) |
 | IA-07 | Pronosticar la demanda | 3 · `pronostico_demanda` | Tareas programadas | CRUD |
 | IA-08 | Diagnosticar una foto de campo | 2 · `diagnostico_imagen` | Operario de campo | CRUD |
 | IA-09 | Simular un escenario y registrar la decisión | 2 | Familia | CRUD |
@@ -40,7 +40,9 @@ Agentes, herramientas, aprobaciones, base de conocimiento, recomendaciones, eval
 ## Reglas de la base que protegen esta app
 
 - `ciclo PHVA semanal`
+- `ia.dentro_del_limite()`
 - `ia.proteger_solicitud()`
+- `ia.registrar_consumo()`
 - `ia.resolver_solicitud()`
 - `ia.validar_decision()`
 - `ia.validar_diagnostico()`

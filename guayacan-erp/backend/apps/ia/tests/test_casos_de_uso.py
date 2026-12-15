@@ -28,11 +28,6 @@ def test_ia_05_evaluar_respuestas_agentes_flujo_principal():
     """IA-05 · Evaluar las respuestas de los agentes"""
 
 
-@pytest.mark.skip(reason='IA-06: por construir')
-def test_ia_06_controlar_consumo_costo_ia_flujo_principal():
-    """IA-06 · Controlar el consumo y el costo de la IA"""
-
-
 @pytest.mark.skip(reason='IA-07: por construir')
 def test_ia_07_pronosticar_demanda_flujo_principal():
     """IA-07 · Pronosticar la demanda"""
@@ -144,3 +139,22 @@ def test_ia_01_configurar_agente_herramientas_flujo_principal(ia):
     assert operario.get(AGENTES).status_code == 200
     assert operario.patch(f'{AGENTES}{agente}/', {'activo': True}, format='json').status_code == 403
     assert operario.post(f'{AGENTES}{agente}/herramientas/', {'herramienta': escritura}, format='json').status_code == 403
+
+
+def test_ia_06_controlar_consumo_costo_ia_flujo_principal(ia):
+    """IA-06 de punta a punta: con un límite de 0.05 USD diarios, la primera llamada (0.03) deja al agente dentro del
+    límite y la segunda lo saca (2a: el orquestador deja de llamar al modelo). Las dos se acumulan en una fila del día y
+    del modelo, que el panel consulta por agente y fechas. El consumo no se escribe por la API (405)."""
+    admin, _ = ia['administrador']
+    agente = _sql('select min(id) from ia.agente')[0]
+    _sql('update ia.agente set limite_costo_diario_usd = 0.05 where id = %s', agente)
+    _sql("delete from ia.consumo_ia where agente_id = %s and fecha = current_date and modelo = 'prueba-ia06'", agente)
+    _sql("select ia.registrar_consumo(%s, 'anthropic', 'prueba-ia06', 1000, 200, 0.03)", agente)
+    assert _sql('select ia.dentro_del_limite(%s)', agente)[0] is True
+    _sql("select ia.registrar_consumo(%s, 'anthropic', 'prueba-ia06', 500, 100, 0.03)", agente)
+    assert _sql('select ia.dentro_del_limite(%s)', agente)[0] is False
+    hoy = str(_sql('select current_date')[0])
+    filas = [f for f in admin.get('/api/v1/ia/consumos/', {'agente': agente, 'desde': hoy, 'hasta': hoy}).data['results']
+             if f['modelo'] == 'prueba-ia06']
+    assert [(f['solicitudes'], f['tokens_entrada'], f['costo_usd']) for f in filas] == [(2, 1500, '0.0600')], filas
+    assert admin.post('/api/v1/ia/consumos/', {}, format='json').status_code == 405
