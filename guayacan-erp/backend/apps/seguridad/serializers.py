@@ -19,8 +19,8 @@ SOLO_LECTURA = ('id', 'predio', 'creado_en', 'actualizado_en')
 class FactorAutenticacionSerializer(ModeloSerializer):
     class Meta:
         model = models.FactorAutenticacion  # tabla que representa
-        fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        exclude = ('secreto_ref',)  # la referencia al secreto del segundo factor nunca sale por la API
+        read_only_fields = SOLO_LECTURA
 
 
 # seguridad.sesion_usuario <-> JSON en /api/v1/seguridad/sesiones-usuario/
