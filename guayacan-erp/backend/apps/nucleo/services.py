@@ -114,26 +114,6 @@ def nuc_08_practicar_finca_aprendizaje(*, usuario, **datos):
     raise NotImplementedError('NUC-08: por construir')
 
 
-def nuc_09_publicar_eventos_integracion(*, usuario, **datos):
-    """NUC-09 · Publicar los eventos de integración
-
-    Actores: Tareas programadas; secundarios: Correo y SMS
-    Fase 1
-    Tablas: nucleo.evento_salida
-    Reglas en la base: patrón outbox
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RF-20
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para NUC-09:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: patrón outbox
-    # 4. publicar('nucleo.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NUC-09: por construir')
-
-
 def nuc_10_administrar_llaves_api_b2b_webhooks(*, usuario, **datos):
     """NUC-10 · Administrar llaves de API B2B y webhooks
 

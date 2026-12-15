@@ -96,22 +96,46 @@ def publicar_eventos(limite=200):
     """Entrega los eventos pendientes del outbox (nucleo.evento_salida) a Redis Streams.
 
     De ahí los leen MongoDB, el servicio de agentes y las integraciones. Corre cada 10 segundos.
+    2a: si Redis no responde, los pendientes suman un intento y siguen pendientes; al quinto pasan a fallido y queda una
+    alerta para el administrador. 4a: los consumidores son idempotentes por el id del evento.
     """
     import redis  # se importa aquí porque solo esta tarea lo usa (viene con celery[redis])
 
     r = redis.Redis.from_url(settings.CELERY_BROKER_URL)
     for predio in _fincas():
-        # Una transacción por finca: bloquea los pendientes, los entrega y los marca; si Redis falla, nada cambia
-        with transaction.atomic(using=CONEXION), connections[CONEXION].cursor() as cur:
-            cur.execute("select set_config('app.predio_id', %s, true)", [str(predio)])
-            # FOR UPDATE SKIP LOCKED: si otro worker ya tomó un evento, este lo salta (no se publica dos veces)
-            cur.execute("select id, tipo_evento, entidad, entidad_id, carga from nucleo.evento_salida where estado = 'pendiente' "
-                        "order by creado_en limit %s for update skip locked", [int(limite)])
-            filas = cur.fetchall()
-            for id_, tipo, entidad, entidad_id, carga in filas:
-                # xadd agrega un mensaje al stream 'guayacan.eventos'
-                r.xadd('guayacan.eventos', {'predio_id': predio, 'id': id_, 'tipo': tipo, 'entidad': entidad,
-                                            'entidad_id': entidad_id, 'carga': json.dumps(carga)})
-            if filas:
-                cur.execute("update nucleo.evento_salida set estado = 'publicado', publicado_en = now(), intentos = intentos + 1 "
-                            "where id = any(%s)", [[f[0] for f in filas]])
+        try:
+            _publicar_finca(r, predio, limite)
+        except redis.RedisError:
+            log.exception('Redis no recibió los eventos de la finca %s', predio)
+            _contar_intento_fallido(predio, limite)
+
+
+def _publicar_finca(r, predio, limite):
+    """Una transacción por finca: bloquea los pendientes, los entrega y los marca; si Redis falla, nada cambia."""
+    with transaction.atomic(using=CONEXION), connections[CONEXION].cursor() as cur:
+        cur.execute("select set_config('app.predio_id', %s, true)", [str(predio)])
+        # FOR UPDATE SKIP LOCKED: si otro worker ya tomó un evento, este lo salta (no se publica dos veces)
+        cur.execute("select id, tipo_evento, entidad, entidad_id, carga from nucleo.evento_salida where estado = 'pendiente' "
+                    "order by creado_en limit %s for update skip locked", [int(limite)])
+        filas = cur.fetchall()
+        for id_, tipo, entidad, entidad_id, carga in filas:
+            # xadd agrega un mensaje al stream 'guayacan.eventos'
+            r.xadd('guayacan.eventos', {'predio_id': predio, 'id': id_, 'tipo': tipo, 'entidad': entidad,
+                                        'entidad_id': entidad_id, 'carga': json.dumps(carga)})
+        if filas:
+            cur.execute("update nucleo.evento_salida set estado = 'publicado', publicado_en = now(), intentos = intentos + 1 "
+                        "where id = any(%s)", [[f[0] for f in filas]])
+
+
+def _contar_intento_fallido(predio, limite):
+    """NUC-09 2a: suma un intento a los pendientes; con 5 pasan a fallido y se alerta una vez por evento."""
+    with transaction.atomic(using=CONEXION), connections[CONEXION].cursor() as cur:
+        cur.execute("select set_config('app.predio_id', %s, true)", [str(predio)])
+        cur.execute("update nucleo.evento_salida set intentos = intentos + 1, estado = case when intentos + 1 >= 5 then 'fallido' "
+                    "else estado end where id in (select id from nucleo.evento_salida where estado = 'pendiente' order by creado_en "
+                    "limit %s for update skip locked) returning id, estado", [int(limite)])
+        fallidos = [id_ for id_, estado in cur.fetchall() if estado == 'fallido']
+        if fallidos:
+            cur.execute("insert into seguridad.alerta_seguridad (tipo, severidad, fuente, predio_id, detalle) "
+                        "values ('otro', 'alta', 'monitoreo', %s, jsonb_build_object('motivo', 'eventos sin publicar tras 5 intentos', "
+                        "'eventos', %s::bigint[]))", [predio, fallidos])

@@ -14,7 +14,7 @@ Usuarios, roles, permisos, parámetros con vigencia, auditoría, predio y zonas,
 | NUC-06 | Consultar la auditoría de cambios | 1 | Administrador, Contador, Auditor externo | `GET /api/v1/nucleo/auditoria/?tabla=&registro=&usuario=&desde=&hasta=` (lo más reciente primero; fecha mala 400). Solo lectura (antes la API aceptaba POST) y exige `nucleo.ver_auditoria` (administrador y contador, migración 072). La llena `nucleo.auditar()`; la base no deja cambiarla ni borrarla. Pendiente: 3a alerta de exportación masiva (SEG-03) y rol de auditor externo de solo lectura |
 | NUC-07 | Registrar una nota de voz en campo y confirmarla | 2 · `notas_voz` | Operario de campo | `POST /api/v1/nucleo/notas-voz/{id}/confirmar/` |
 | NUC-08 | Practicar en la finca de aprendizaje | 1 · `modo_aprendiz` | Estudiante, Instructor | CRUD |
-| NUC-09 | Publicar los eventos de integración | 1 | Tareas programadas | CRUD |
+| NUC-09 | Publicar los eventos de integración | 1 | Tareas programadas | Sin endpoint: tarea `publicar-eventos` (cada 10 s, `guayacan.tareas.publicar_eventos`) entrega los pendientes de `nucleo.evento_salida` a Redis Streams (`guayacan.eventos`) con `FOR UPDATE SKIP LOCKED` y los marca publicados. 2a: si Redis no responde suman un intento y siguen pendientes; al quinto pasan a fallido con una alerta (`seguridad.alerta_seguridad`, tipo otro, alta). 4a: los consumidores son idempotentes por el id del evento. El outbox se lee en `/nucleo/eventos-salida/` (`nucleo.gestionar_integraciones`) |
 | NUC-10 | Administrar llaves de API B2B y webhooks | 3 · `api_b2b` | Administrador | `GET /api/b2b/v1/catalogo/`<br>`POST /api/b2b/v1/pedidos/` |
 
 ## Tablas

@@ -6,10 +6,12 @@ Cada función es la prueba del flujo principal de un caso de uso. Están marcada
 2. Escriba la prueba del flujo principal y agregue una por cada flujo alterno de la especificación.
 3. Corra pytest desde la carpeta backend (necesita la base cargada; ver INSTALAR.md)."""
 import pytest
+import redis
 from django.contrib.auth import get_user_model
 from django.db import connection, transaction
 from rest_framework.test import APIClient
 
+from guayacan import tareas
 from guayacan.autenticacion import emitir_tokens
 
 NUC = '/api/v1/nucleo/'
@@ -168,11 +170,6 @@ def test_nuc_08_practicar_finca_aprendizaje_flujo_principal():
     """NUC-08 · Practicar en la finca de aprendizaje"""
 
 
-@pytest.mark.skip(reason='NUC-09: por construir')
-def test_nuc_09_publicar_eventos_integracion_flujo_principal():
-    """NUC-09 · Publicar los eventos de integración"""
-
-
 @pytest.mark.skip(reason='NUC-10: por construir')
 def test_nuc_10_administrar_llaves_api_b2b_webhooks_flujo_principal():
     """NUC-10 · Administrar llaves de API B2B y webhooks"""
@@ -220,3 +217,43 @@ def test_nuc_01_configurar_finca_zonas_mapa_flujo_principal(nuc):
     operario, _ = nuc['operario_granja']
     assert operario.post(NUC + 'zonas/', {'codigo': 'PRB-O', 'nombre': 'O', 'tipo_zona': 'otra'}, format='json').status_code == 403
     assert operario.patch(f'{NUC}predios/{predio}/', {'vereda': 'X'}, format='json').status_code == 403
+
+
+class _RedisCaido:
+    """Redis que no responde (NUC-09 2a)."""
+
+    def xadd(self, *args, **kwargs):
+        raise redis.ConnectionError('Redis no responde')
+
+
+class _RedisSano:
+    def __init__(self):
+        self.mensajes = []
+
+    def xadd(self, stream, mensaje):
+        self.mensajes.append((stream, mensaje))
+
+
+def _evento(intentos=0):
+    return _sql("insert into nucleo.evento_salida (tipo_evento, entidad, entidad_id, carga, intentos) "
+                "values ('prueba.nuc09', 'nucleo.zona', 1, '{}', %s) returning id", intentos)[0]
+
+
+def test_nuc_09_publicar_eventos_integracion_flujo_principal(nuc, monkeypatch):
+    """NUC-09: la tarea entrega los pendientes a Redis Streams y los marca publicados. 2a: con Redis caído suman un
+    intento y siguen pendientes; al quinto pasan a fallido y queda una alerta para el administrador."""
+    predio = _sql('select nucleo.predio_actual()')[0]
+    monkeypatch.setattr(tareas, '_fincas', lambda: [predio])
+    caido, nuevo = _evento(intentos=4), _evento()
+    monkeypatch.setattr(redis.Redis, 'from_url', staticmethod(lambda url: _RedisCaido()))
+    tareas.publicar_eventos(limite=100000)
+    assert _sql('select estado, intentos from nucleo.evento_salida where id = %s', caido) == ('fallido', 5)
+    assert _sql('select estado, intentos from nucleo.evento_salida where id = %s', nuevo) == ('pendiente', 1)
+    assert _sql("select count(*) from seguridad.alerta_seguridad where tipo = 'otro' and detalle->'eventos' @> to_jsonb(%s::bigint)",
+                caido)[0] == 1
+    sano = _RedisSano()
+    monkeypatch.setattr(redis.Redis, 'from_url', staticmethod(lambda url: sano))
+    tareas.publicar_eventos(limite=100000)
+    assert _sql('select estado from nucleo.evento_salida where id = %s', nuevo) == ('publicado',)
+    assert any(m['id'] == nuevo and m['tipo'] == 'prueba.nuc09' for _, m in sano.mensajes)
+    assert _sql('select estado from nucleo.evento_salida where id = %s', caido) == ('fallido',)
