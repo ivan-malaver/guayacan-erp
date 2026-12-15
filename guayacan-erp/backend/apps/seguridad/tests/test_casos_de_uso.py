@@ -6,6 +6,11 @@ Cada función es la prueba del flujo principal de un caso de uso. Están marcada
 2. Escriba la prueba del flujo principal y agregue una por cada flujo alterno de la especificación.
 3. Corra pytest desde la carpeta backend (necesita la base cargada; ver INSTALAR.md)."""
 import pytest
+from django.contrib.auth import get_user_model
+from django.db import IntegrityError, connection, transaction
+from rest_framework.test import APIClient
+
+from guayacan.autenticacion import emitir_tokens
 
 
 @pytest.mark.skip(reason='SEG-01: por construir')
@@ -23,21 +28,81 @@ def test_seg_03_detectar_bloquear_ataques_acceso_flujo_principal():
     """SEG-03 · Detectar y bloquear ataques de acceso"""
 
 
-@pytest.mark.skip(reason='SEG-04: por construir')
-def test_seg_04_atender_alerta_incidente_seguridad_flujo_principal():
-    """SEG-04 · Atender una alerta o un incidente de seguridad"""
-
-
 @pytest.mark.skip(reason='SEG-05: por construir')
 def test_seg_05_revocar_sesiones_levantar_bloqueos_flujo_principal():
     """SEG-05 · Revocar sesiones y levantar bloqueos"""
 
 
-@pytest.mark.skip(reason='SEG-06: por construir')
-def test_seg_06_registrar_corrida_pruebas_flujo_principal():
-    """SEG-06 · Registrar una corrida de pruebas"""
+SEG = '/api/v1/seguridad/'
 
 
-@pytest.mark.skip(reason='SEG-07: por construir')
-def test_seg_07_verificar_copias_seguridad_restauraciones_flujo_principal():
-    """SEG-07 · Verificar copias de seguridad y restauraciones"""
+def _sql(consulta, *params):
+    with connection.cursor() as cur:
+        cur.execute(consulta, params)
+        return cur.fetchone() if cur.description else None
+
+
+@pytest.fixture
+def admin(en_finca):
+    """El administrador de la primera finca (tiene seguridad.atender_alerta) y su id."""
+    usuario_id, predio_id = _sql('select u.id, f.predio_id from nucleo.usuario u cross join lateral nucleo.predios_del_usuario(u.id) f order by 2, 1 limit 1')
+    en_finca(predio=predio_id, usuario=usuario_id)
+    persona = _sql("insert into nucleo.usuario (nombre_completo, correo, contrasena_hash) values ('Prueba SEG', 'adm-seg04@prueba.local', 'x') "
+                   'returning id')[0]
+    _sql("insert into nucleo.usuario_rol (usuario_id, rol_id) select %s, id from nucleo.rol where codigo = 'administrador'", persona)
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f"Bearer {emitir_tokens(get_user_model().objects.get(pk=persona), predio_id)['acceso']}")
+    return c, persona
+
+
+def test_seg_04_atender_alerta_incidente_seguridad_flujo_principal(admin):
+    """SEG-04 de punta a punta: el tablero muestra la alerta nueva; el administrador la toma (en análisis, a su nombre), no
+    puede rebajarle la severidad (3a), abre un incidente con datos personales y lo enlaza. Sin reporte a la SIC no se cierra
+    (4a), sin lecciones tampoco (5); con ambos queda cerrado y no se cierra otra vez."""
+    cliente, yo = admin
+    alerta = _sql("insert into seguridad.alerta_seguridad (tipo, severidad, fuente, detalle) values ('fuerza_bruta', 'alta', 'app', "
+                  "'{\"ip\": \"190.0.0.9\"}') returning id")[0]
+    tablero = cliente.get(SEG + 'tablero/').data
+    assert alerta in [a['id'] for a in tablero['alertas_nuevas']] and 'bloqueos_activos' in tablero, tablero
+    r = cliente.patch(f'{SEG}alertas-seguridad/{alerta}/', {'estado': 'en_analisis', 'severidad': 'baja'}, format='json')
+    assert r.status_code == 200 and (r.data['estado'], r.data['severidad'], r.data['atendida_por']) == ('en_analisis', 'alta', yo), r.data
+    r = cliente.post(SEG + 'incidentes/', {'titulo': 'Fuerza bruta contra el portal de clientes', 'severidad': 'alta', 'responsable': yo,
+                                           'datos_personales_afectados': True}, format='json')
+    assert r.status_code == 201, r.data
+    incidente = r.data['id']
+    assert cliente.patch(f'{SEG}alertas-seguridad/{alerta}/', {'incidente': incidente}, format='json').status_code == 200
+    r = cliente.patch(f'{SEG}incidentes/{incidente}/', {'estado': 'cerrado', 'lecciones': 'Doble factor para clientes'}, format='json')
+    assert r.status_code == 422 and 'SIC' in str(r.data), r.data
+    r = cliente.patch(f'{SEG}incidentes/{incidente}/', {'estado': 'cerrado', 'reportado_sic_en': '2026-12-15'}, format='json')
+    assert r.status_code == 422 and 'lecciones' in str(r.data), r.data
+    r = cliente.patch(f'{SEG}incidentes/{incidente}/', {'estado': 'cerrado', 'reportado_sic_en': '2026-12-15',
+                                                        'lecciones': 'Doble factor para clientes'}, format='json')
+    assert r.status_code == 200 and r.data['cerrado_en'], r.data
+    r = cliente.patch(f'{SEG}incidentes/{incidente}/', {'titulo': 'otro'}, format='json')
+    assert r.status_code == 422 and 'ya est' in str(r.data), r.data
+
+
+def test_seg_06_registrar_corrida_pruebas_flujo_principal(admin):
+    """SEG-06 · El CI registra la corrida; con fallas queda una alerta (1a) y el tablero muestra la última por tipo. Una
+    corrida no se cambia."""
+    cliente, _ = admin
+    r = cliente.post(SEG + 'ejecuciones-prueba/', {'tipo': 'integracion', 'suite': 'backend', 'version_sistema': '5.2.0', 'entorno': 'pruebas',
+                                                   'total': 400, 'aprobadas': 398, 'fallidas': 2, 'herramienta': 'pytest'}, format='json')
+    assert r.status_code == 201, r.data
+    assert _sql("select severidad from seguridad.alerta_seguridad where detalle->>'ejecucion_id' = %s", str(r.data['id'])) == ('media',)
+    ultima = {p['tipo']: p for p in cliente.get(SEG + 'tablero/').data['ultimas_pruebas']}
+    assert ultima['integracion']['fallidas'] == 2
+    assert cliente.patch(f"{SEG}ejecuciones-prueba/{r.data['id']}/", {'fallidas': 0}, format='json').status_code == 405
+
+
+def test_seg_07_verificar_copias_seguridad_restauraciones_flujo_principal(admin):
+    """SEG-07 · La copia sin cifrar la rechaza la base (1a); sin copia reciente revisar_copias alerta; la copia registrada
+    aparece en el tablero. Por la API las copias solo se leen."""
+    cliente, _ = admin
+    with pytest.raises(IntegrityError), connection.cursor() as cur, transaction.atomic():
+        cur.execute("insert into seguridad.copia_seguridad (alcance, destino, inicio, cifrada, exitosa) values ('postgresql', 'nube', now(), false, true)")
+    _sql("insert into seguridad.copia_seguridad (alcance, destino, inicio, fin, cifrada, exitosa, restauracion_probada_en) "
+         "values ('postgresql', 'nube', now() - interval '1 hour', now(), true, true, now())")
+    assert _sql('select seguridad.revisar_copias()')[0] == 0
+    assert cliente.get(SEG + 'tablero/').data['ultima_copia']['alcance'] == 'postgresql'
+    assert cliente.post(SEG + 'copias-seguridad/', {}, format='json').status_code == 405

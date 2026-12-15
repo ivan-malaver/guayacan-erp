@@ -31,7 +31,7 @@ router.register('copias-seguridad', views.CopiaSeguridadViewSet, basename='segur
 urlpatterns = [
     # --- Acciones de los casos de uso (responden 501 «por construir» hasta que se programen)
     # SEG-04 · Atender una alerta o un incidente de seguridad: GET /api/v1/seguridad/tablero/
-    path('tablero/', PorConstruir.as_view(caso_de_uso='SEG-04', metodo='GET'), name='seg-04-tablero'),
+    path('tablero/', views.Tablero.as_view(), name='seg-04-tablero'),
     # SEG-05 · Revocar sesiones y levantar bloqueos: POST /api/v1/seguridad/sesiones/{id}/revocar/
     path('sesiones/<int:id>/revocar/', PorConstruir.as_view(caso_de_uso='SEG-05', metodo='POST'), name='seg-05-sesiones-id-revocar'),
     # SEG-05 · Revocar sesiones y levantar bloqueos: POST /api/v1/seguridad/bloqueos/{id}/levantar/

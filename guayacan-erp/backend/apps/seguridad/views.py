@@ -15,11 +15,13 @@ La seguridad no se programa aquí: el middleware fija la finca y el usuario, y P
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from guayacan.permisos import requiere
 from guayacan.vistas import VistaModelo
 
-from . import models, serializers
+from . import models, serializers, services
 
 
 # CRUD de seguridad.factor_autenticacion en /api/v1/seguridad/factores-autenticacion/
@@ -93,6 +95,14 @@ class AlertaSeguridadViewSet(VistaModelo):
     queryset = models.AlertaSeguridad.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.AlertaSeguridadSerializer
+    http_method_names = ['get', 'patch', 'head', 'options']  # las alertas las crea la base
+
+    def perform_update(self, serializer):
+        # La base solo deja actualizar la atención (estado, incidente): se guardan solo los campos que llegaron
+        for campo, valor in serializer.validated_data.items():
+            setattr(serializer.instance, campo, valor)
+        serializer.instance.save(update_fields=list(serializer.validated_data))
+        serializer.instance.refresh_from_db()
 
 
 # CRUD de seguridad.incidente en /api/v1/seguridad/incidentes/
@@ -113,6 +123,7 @@ class EjecucionPruebaViewSet(VistaModelo):
     queryset = models.EjecucionPrueba.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.EjecucionPruebaSerializer
+    http_method_names = ['get', 'post', 'head', 'options']  # SEG-06: solo inserción
 
 
 # CRUD de seguridad.copia_seguridad en /api/v1/seguridad/copias-seguridad/
@@ -124,3 +135,13 @@ class CopiaSeguridadViewSet(VistaModelo):
     queryset = models.CopiaSeguridad.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.CopiaSeguridadSerializer
+
+
+class Tablero(APIView):
+    """SEG-04 paso 1 · GET /api/v1/seguridad/tablero/: alertas de 24 horas, bloqueos activos, fallos de acceso, última copia
+    y última corrida de pruebas por tipo (permiso seguridad.atender_alerta)."""
+
+    permission_classes = [IsAuthenticated, requiere('seguridad.atender_alerta')]
+
+    def get(self, request):
+        return Response(services.seg_04_tablero())

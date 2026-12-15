@@ -18,6 +18,7 @@ Especificación completa: documento técnico (pestaña de casos de uso) y docs/c
 # transaction y publicar aún no se usan (las funciones están vacías); «noqa» evita el aviso del revisor
 from django.db import transaction  # noqa: F401
 
+from guayacan.db import consultar
 from guayacan.eventos import publicar  # noqa: F401
 
 
@@ -81,26 +82,6 @@ def seg_03_detectar_bloquear_ataques_acceso(*, usuario, **datos):
     raise NotImplementedError('SEG-03: por construir')
 
 
-def seg_04_atender_alerta_incidente_seguridad(*, usuario, **datos):
-    """SEG-04 · Atender una alerta o un incidente de seguridad
-
-    Actores: Administrador; secundarios: Vigía de seguridad (IA)
-    Fase 1
-    Tablas: seguridad.alerta_seguridad, seguridad.incidente
-    Reglas en la base: seguridad.proteger_alerta()
-    Endpoints: GET /api/v1/seguridad/tablero/
-    Requerimientos: RQ-35, RNF-04
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para SEG-04:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: seguridad.proteger_alerta()
-    # 4. publicar('seguridad.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('SEG-04: por construir')
-
-
 def seg_05_revocar_sesiones_levantar_bloqueos(*, usuario, **datos):
     """SEG-05 · Revocar sesiones y levantar bloqueos
 
@@ -121,41 +102,23 @@ def seg_05_revocar_sesiones_levantar_bloqueos(*, usuario, **datos):
     raise NotImplementedError('SEG-05: por construir')
 
 
-def seg_06_registrar_corrida_pruebas(*, usuario, **datos):
-    """SEG-06 · Registrar una corrida de pruebas
-
-    Actores: Integración continua
-    Fase 1
-    Tablas: seguridad.ejecucion_prueba
-    Reglas en la base: solo inserción
-    Endpoints: POST /api/v1/seguridad/ejecuciones-prueba/
-    Requerimientos: RNF-11, RQ-35
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+def seg_04_tablero():
+    """SEG-04 paso 1 · Lo que el administrador revisa primero. Atender es el CRUD: PATCH /alertas-seguridad/{id}/ {estado,
+    incidente} (seguridad.proteger_alerta(): solo su atención; 3a la severidad no cambia) y /incidentes/
+    (seguridad.proteger_incidente(): persona, lecciones y, con datos personales, reporte a la SIC antes de cerrar, 4a).
+    SEG-06: la corrida con fallas alerta (seguridad.avisar_prueba_fallida()); SEG-07: seguridad.revisar_copias() cada noche.
     """
-    # Por construir. Pasos sugeridos para SEG-06:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: solo inserción
-    # 4. publicar('seguridad.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('SEG-06: por construir')
-
-
-def seg_07_verificar_copias_seguridad_restauraciones(*, usuario, **datos):
-    """SEG-07 · Verificar copias de seguridad y restauraciones
-
-    Actores: Tareas programadas, Administrador
-    Fase 1
-    Tablas: seguridad.copia_seguridad
-    Reglas en la base: seguridad.revisar_copias()
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RNF-06, RNF-05
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para SEG-07:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: seguridad.revisar_copias()
-    # 4. publicar('seguridad.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('SEG-07: por construir')
+    return {
+        'alertas_24h': consultar("select severidad, estado, count(*) as cantidad from seguridad.alerta_seguridad "
+                                 "where ocurrido_en > now() - interval '24 hours' group by 1, 2 order by 1, 2"),
+        'alertas_nuevas': consultar("select id, tipo, severidad, ocurrido_en, detalle from seguridad.alerta_seguridad "
+                                    "where estado = 'nueva' order by ocurrido_en desc limit 50"),
+        'bloqueos_activos': consultar('select id, tipo, usuario_id, host(ip) as ip, motivo, desde, hasta from seguridad.bloqueo '
+                                      'where levantado_por is null and (hasta is null or hasta > now()) order by desde desc'),
+        'accesos_fallidos_24h': consultar("select count(*) as cantidad from seguridad.intento_acceso "
+                                          "where not exito and ocurrido_en > now() - interval '24 hours'")[0]['cantidad'],
+        'ultima_copia': (consultar('select alcance, destino, fin, restauracion_probada_en from seguridad.copia_seguridad '
+                                   'where exitosa order by fin desc nulls last limit 1') or [None])[0],
+        'ultimas_pruebas': consultar('select distinct on (tipo) tipo, suite, version_sistema, entorno, total, aprobadas, fallidas, '
+                                     'ejecutada_en from seguridad.ejecucion_prueba order by tipo, ejecutada_en desc'),
+    }
