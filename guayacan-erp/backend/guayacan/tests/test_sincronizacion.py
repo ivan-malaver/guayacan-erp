@@ -103,3 +103,17 @@ def test_hora_del_celular_en_el_futuro_se_rechaza(campo):
     cliente, tarea, _ = campo
     r = _sincronizar(cliente, [_registro('personal.tarea', timezone.now() + timedelta(hours=2), {'estado': 'en_curso'}, id=tarea)])[0]
     assert (r['estado'], r['detalle']) == ('rechazado', 'La hora del celular está en el futuro')
+
+
+def test_sin_conexion_valen_los_permisos_de_la_vista(campo):
+    """Un vendedor no registra riegos sin conexión: la tabla exige riego.registrar_riego, como en la API."""
+    with connection.cursor() as cur:
+        cur.execute("insert into nucleo.usuario (nombre_completo, correo, contrasena_hash) values ('V', 'v-sinc@prueba.local', 'x') returning id")
+        vendedor = cur.fetchone()[0]
+        cur.execute("insert into nucleo.usuario_rol (usuario_id, rol_id) select %s, id from nucleo.rol where codigo = 'vendedor'", [vendedor])
+        cur.execute('select nucleo.predio_actual()')
+        predio = cur.fetchone()[0]
+    cliente = APIClient()
+    cliente.credentials(HTTP_AUTHORIZATION=f"Bearer {emitir_tokens(get_user_model().objects.get(pk=vendedor), predio)['acceso']}")
+    [r] = _sincronizar(cliente, [_registro('riego.evento_riego', timezone.now(), {})])
+    assert (r['estado'], r['detalle']) == ('rechazado', 'Necesita el permiso riego.registrar_riego'), r

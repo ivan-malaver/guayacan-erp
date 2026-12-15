@@ -29,6 +29,7 @@ ON CONFLICT (id_cliente) DO NOTHING: si ya existe, no hace nada. Reenviar el mis
 OTRAS PROTECCIONES
 - Cada registro va en su propio punto de guardado (transaction.atomic interno): uno rechazado no tumba a los demás.
 - Solo se aceptan las tablas de guayacan/captura.py, así esta ruta no sirve para escribir en cualquier tabla.
+- Crear exige el mismo permiso que la vista de la tabla (permiso_escritura de EscribeConPermiso) y una persona.
 - Máximo 200 registros por lote.
 """
 import importlib
@@ -45,6 +46,7 @@ from rest_framework.views import APIView
 
 from .captura import TABLAS_CAPTURA
 from .errores import datos_del_error
+from .permisos import tiene_permiso
 
 # Cambios que el celular puede hacer sin conexión sobre registros que ya existen: solo lo que hace el trabajador en el
 # campo (iniciar y terminar su tarea, la cantidad, marcar pasos). Nunca quién aprobó ni las fechas de control.
@@ -75,6 +77,15 @@ def _modelo_y_serializer(tabla):
     modelo = apps.get_model(esquema, _camel(nombre))
     modulo = importlib.import_module(f'apps.{esquema}.serializers')
     return modelo, getattr(modulo, f'{_camel(nombre)}Serializer')
+
+
+def _permiso_escritura(modelo):
+    """El permiso que exige la vista CRUD de la tabla para escribir, o None si no exige ninguno."""
+    vistas = importlib.import_module(f'apps.{modelo._meta.app_label}.views')
+    for vista in vars(vistas).values():
+        if isinstance(vista, type) and getattr(getattr(vista, 'queryset', None), 'model', None) is modelo:
+            return getattr(vista, 'permiso_escritura', None)
+    return None
 
 
 def insertar_idempotente(modelo, datos_validos, id_cliente, capturado_en):
@@ -156,6 +167,12 @@ class SincronizarLote(APIView):
                 continue
             if r['operacion'] == 'actualizar':
                 resultados.append({**base, **self.actualizar(r, modelo, clase_serializer)})
+                continue
+            permiso = _permiso_escritura(modelo)
+            if permiso and (getattr(request, 'contexto_finca', None) and request.contexto_finca.agente_id
+                            or not tiene_permiso(request.user.pk, permiso)):
+                # Sin conexión valen los mismos permisos que con conexión
+                resultados.append({**base, 'estado': 'rechazado', 'detalle': f'Necesita el permiso {permiso}'})
                 continue
             ser = clase_serializer(data=r['datos'])
             if not ser.is_valid():

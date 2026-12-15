@@ -72,26 +72,6 @@ def nuc_03_registrar_parametro(**datos):
     return parametro, advertencia
 
 
-def nuc_05_sincronizar_registros_capturados_sin_conexion(*, usuario, **datos):
-    """NUC-05 · Sincronizar registros capturados sin conexión
-
-    Actores: Operario de campo, Vendedor
-    Fase 1
-    Tablas: nucleo.sincronizacion, nucleo.dispositivo_captura
-    Reglas en la base: ON CONFLICT (predio_id, id_cliente) DO NOTHING
-    Endpoints: POST /api/v1/sincronizacion/lote/
-    Requerimientos: RNF-03, RF-12
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para NUC-05:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: ON CONFLICT (predio_id, id_cliente) DO NOTHING
-    # 4. publicar('nucleo.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NUC-05: por construir')
-
-
 def nuc_07_registrar_nota_voz_campo_confirmarla(*, usuario, **datos):
     """NUC-07 · Registrar una nota de voz en campo y confirmarla
 

@@ -141,11 +141,6 @@ def test_nuc_04_encender_apagar_funcion_finca_flujo_principal(nuc):
     assert admin.post(NUC + 'funcionalidades/', {}, format='json').status_code == 405
 
 
-@pytest.mark.skip(reason='NUC-05: por construir')
-def test_nuc_05_sincronizar_registros_capturados_sin_conexion_flujo_principal():
-    """NUC-05 · Sincronizar registros capturados sin conexión"""
-
-
 def test_nuc_06_consultar_auditoria_cambios_flujo_principal(nuc):
     """NUC-06 de punta a punta: el administrador cambia un parámetro y la auditoría de esa tabla y ese registro muestra quién
     lo hizo, con los datos antes y después. Nadie escribe la auditoría por la API (405) y el operario no la lee (403)."""
