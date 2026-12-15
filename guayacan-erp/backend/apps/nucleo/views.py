@@ -137,19 +137,26 @@ class EventoSalidaViewSet(VistaModelo):
 
 
 # CRUD de nucleo.predio en /api/v1/nucleo/predios/
-class PredioViewSet(VistaModelo):
-    # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
+class PredioViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'nucleo.configurar_finca'  # NUC-01: administrador
+    # La base solo deja ver y cambiar la finca de la sesión; una finca nueva no se crea por aquí
     queryset = models.Predio.objects.all()
-    # Cómo se convierten y validan los datos
     serializer_class = serializers.PredioSerializer
+    http_method_names = ['get', 'patch', 'head', 'options']
 
 
 # CRUD de nucleo.zona en /api/v1/nucleo/zonas/
-class ZonaViewSet(VistaModelo):
-    # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
+class ZonaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'nucleo.configurar_finca'  # NUC-01: administrador; 5a: en desuso se desactiva (activa)
     queryset = models.Zona.objects.all()
-    # Cómo se convierten y validan los datos
+    # La geometría se envía en EWKT, p. ej. 'SRID=9377;POLYGON((...))'; nucleo.validar_zona() la revisa
     serializer_class = serializers.ZonaSerializer
+
+    def list(self, request, *args, **kwargs):
+        # NUC-01 paso 5: ?formato=geojson entrega las zonas como FeatureCollection (WGS84) para el mapa
+        if request.query_params.get('formato') == 'geojson':
+            return Response(services.nuc_01_zonas_geojson())
+        return super().list(request, *args, **kwargs)
 
 
 # CRUD de nucleo.dispositivo_captura en /api/v1/nucleo/dispositivos-captura/

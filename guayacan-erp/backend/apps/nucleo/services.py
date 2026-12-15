@@ -15,6 +15,8 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
+import json
+
 from django.db import transaction  # noqa: F401
 
 from guayacan.db import consultar
@@ -24,24 +26,19 @@ from . import models
 from .usuario import Usuario
 
 
-def nuc_01_configurar_finca_zonas_mapa(*, usuario, **datos):
-    """NUC-01 · Configurar la finca, sus zonas y el mapa
+def nuc_01_zonas_geojson():
+    """NUC-01 paso 5 · Las zonas de la finca como GeoJSON en WGS84 (EPSG 4326), que es lo que pinta el mapa.
 
-    Actores: Administrador
-    Fase 1
-    Tablas: nucleo.predio, nucleo.zona
-    Reglas en la base: nucleo.predio_actual()
-    Endpoints: GET /api/v1/nucleo/zonas/?formato=geojson
-    Requerimientos: RF-04, RF-22, RNF-01
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Configurar la finca y sus zonas es el CRUD (nucleo.configurar_finca). La base guarda en CTM12 (EPSG 9377) y
+    nucleo.validar_zona() rechaza polígonos inválidos (4); 4a código repetido 409; 4b otra finca, RLS. 2a: la zona sin
+    polígono sale con geometry null y sin_geometria = true para dibujarla después.
     """
-    # Por construir. Pasos sugeridos para NUC-01:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: nucleo.predio_actual()
-    # 4. publicar('nucleo.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NUC-01: por construir')
+    filas = consultar('select id, codigo, nombre, tipo_zona, activa, st_asgeojson(st_transform(geometria, 4326)) as geometria '
+                      'from nucleo.zona order by codigo')
+    return {'type': 'FeatureCollection', 'features': [
+        {'type': 'Feature', 'id': f['id'], 'geometry': json.loads(f['geometria']) if f['geometria'] else None,
+         'properties': {'codigo': f['codigo'], 'nombre': f['nombre'], 'tipo_zona': f['tipo_zona'], 'activa': f['activa'],
+                        'sin_geometria': f['geometria'] is None}} for f in filas]}
 
 
 def nuc_02_crear_usuario(**datos):

@@ -6,7 +6,7 @@ Usuarios, roles, permisos, parámetros con vigencia, auditoría, predio y zonas,
 
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
-| NUC-01 | Configurar la finca, sus zonas y el mapa | 1 | Administrador | `GET /api/v1/nucleo/zonas/?formato=geojson` |
+| NUC-01 | Configurar la finca, sus zonas y el mapa | 1 | Administrador | CRUD `/api/v1/nucleo/predios/` (solo GET y PATCH de la finca de la sesión) y `/zonas/`; escribir exige `nucleo.configurar_finca` (administrador, migración 074). La geometría va en EWKT CTM12 (`SRID=9377;POLYGON((...))`) y `nucleo.validar_zona()` rechaza polígonos inválidos (422). `GET /zonas/?formato=geojson`: FeatureCollection en WGS84 para el mapa; 2a: la zona sin polígono trae `sin_geometria`. 4a código repetido 409; 4b otra finca, RLS; 5a: se desactiva con `activa`. La migración siembra EPSG 9377 en `spatial_ref_sys` si falta. Pendiente: importar KML (el frontend convierte) |
 | NUC-02 | Gestionar usuarios, roles y permisos | 1 | Administrador | CRUD `/api/v1/nucleo/usuarios/`, `/usuarios/{id}/roles/`, `/roles/`, `/permisos/` y `/roles/{id}/permisos/`. Escribir exige `nucleo.gestionar_usuarios` (solo administrador, migración 069); antes cualquier usuario con sesión podía darse un rol. Cada finca ve solo a los usuarios con un rol en ella; `es_superusuario` es de solo lectura. El usuario nace sin contraseña usable. 1a: el correo repetido devuelve el mismo usuario (200) y se le asigna el rol en esta finca. 3a y 3b: `seguridad.vigilar_privilegios()` alerta. Pendiente: enviar el enlace para fijar la contraseña (SEG-02) y revocar sesiones al desactivar (SEG-05); roles y permisos son catálogo compartido entre fincas |
 | NUC-03 | Administrar parámetros con vigencia | 1 | Administrador, Contador | CRUD `/api/v1/nucleo/parametros/` sin PATCH (`?clave=` trae el historial). Leer: los nacionales y los de la finca; registrar exige `nucleo.gestionar_parametros` (administrador y contador, migración 070) y siempre guarda el valor de esta finca (3a: el nacional sigue para las demás). `nucleo.cerrar_vigencia_parametro()` cierra la vigencia anterior el día previo. 3b: la respuesta trae `advertencia` si hay periodos de nómina o contabilidad cerrados desde esa fecha |
 | NUC-04 | Encender o apagar una función de la finca | 1 | Administrador | `GET /api/v1/nucleo/funcionalidades/` (por fase) y `PATCH /funcionalidades/{codigo}/ {activa}`: solo cambia `activa`; exige `nucleo.gestionar_funciones` (administrador, migración 071) y nunca un agente. `nucleo.registrar_activacion()` guarda quién y cuándo. 2a: apagar conserva los datos; 3a: `nucleo.exigir_funcion()` responde «La función X no está activa en esta finca» (422) |
@@ -55,6 +55,7 @@ Usuarios, roles, permisos, parámetros con vigencia, auditoría, predio y zonas,
 - `nucleo.tiene_permiso()`
 - `nucleo.validar_llave_api()`
 - `nucleo.validar_webhook()`
+- `nucleo.validar_zona()`
 - `patrón outbox`
 - `seguridad.vigilar_privilegios()`
 

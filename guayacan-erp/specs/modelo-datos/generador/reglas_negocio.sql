@@ -3975,6 +3975,24 @@ begin
 end $$;
 create trigger tg_evento_riego_preparar before insert or update on riego.evento_riego for each row execute function riego.preparar_evento();
 
+-- NUC-01 paso 4: el polígono de la zona debe ser válido (sin autointersecciones). 2a: sin polígono se guarda igual y
+-- queda pendiente de dibujar.
+create or replace function nucleo.validar_zona() returns trigger language plpgsql as $$
+begin
+  if new.geometria is not null and not st_isvalid(new.geometria) then
+    raise exception 'El polígono de la zona % no es válido: %', new.codigo, st_isvalidreason(new.geometria);
+  end if;
+  return new;
+end $$;
+create trigger tg_zona_validar before insert or update of geometria on nucleo.zona for each row execute function nucleo.validar_zona();
+
+-- NUC-01: CTM12 (EPSG 9377), el sistema oficial de Colombia en que se guardan predios y zonas. PostGIS no siempre lo trae
+-- en spatial_ref_sys y sin él no se puede pasar a grados (EPSG 4326) para el mapa.
+insert into spatial_ref_sys (srid, auth_name, auth_srid, srtext, proj4text) values (9377, 'EPSG', 9377,
+  'PROJCS["MAGNA-SIRGAS / Origen-Nacional",GEOGCS["MAGNA-SIRGAS",DATUM["Marco_Geocentrico_Nacional_de_Referencia",SPHEROID["GRS 1980",6378137,298.257222101],TOWGS84[0,0,0,0,0,0,0]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["latitude_of_origin",4],PARAMETER["central_meridian",-73],PARAMETER["scale_factor",0.9992],PARAMETER["false_easting",5000000],PARAMETER["false_northing",2000000],UNIT["metre",1],AUTHORITY["EPSG","9377"]]',
+  '+proj=tmerc +lat_0=4 +lon_0=-73 +k=0.9992 +x_0=5000000 +y_0=2000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs')
+on conflict (srid) do nothing;
+
 -- ============================================================================
 -- 6. Índice semántico y rol de la aplicación
 -- ============================================================================

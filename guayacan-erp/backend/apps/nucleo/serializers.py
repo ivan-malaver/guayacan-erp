@@ -87,7 +87,7 @@ class PredioSerializer(ModeloSerializer):
     class Meta:
         model = models.Predio  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        read_only_fields = SOLO_LECTURA + ('es_practica',)  # la finca de aprendizaje (NUC-08) no se marca por la API
 
 
 # nucleo.zona <-> JSON en /api/v1/nucleo/zonas/

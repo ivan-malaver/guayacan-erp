@@ -79,11 +79,6 @@ def test_nuc_02_sin_permiso_no_escala_privilegios(nuc):
 
 
 
-@pytest.mark.skip(reason='NUC-01: por construir')
-def test_nuc_01_configurar_finca_zonas_mapa_flujo_principal():
-    """NUC-01 · Configurar la finca, sus zonas y el mapa"""
-
-
 PARAMETROS = NUC + 'parametros/'
 
 
@@ -199,3 +194,34 @@ def test_integraciones_y_outbox_cerrados(nuc):
     assert admin.get(NUC + 'eventos-salida/').status_code == 200
     assert admin.post(NUC + 'eventos-salida/', {}, format='json').status_code == 405
     assert operario.post(NUC + 'sincronizaciones/', {}, format='json').status_code == 405
+
+
+CUADRADO = 'SRID=9377;POLYGON((4700000 1900000, 4700100 1900000, 4700100 1900100, 4700000 1900100, 4700000 1900000))'
+
+
+def test_nuc_01_configurar_finca_zonas_mapa_flujo_principal(nuc):
+    """NUC-01 de punta a punta: el administrador ajusta la vereda de la finca, crea el galpón con su polígono y un potrero
+    sin polígono (2a); el mapa los recibe en GeoJSON. Un polígono que se cruza a sí mismo da 422 (4), el código repetido
+    409 (4a) y la zona en desuso se desactiva (5a). El operario no configura (403)."""
+    admin, _ = nuc['administrador']
+    predio = admin.get(NUC + 'predios/').data['results'][0]['id']
+    assert admin.patch(f'{NUC}predios/{predio}/', {'vereda': 'La Ceiba'}, format='json').data['vereda'] == 'La Ceiba'
+    galpon = admin.post(NUC + 'zonas/', {'codigo': 'PRB-G1', 'nombre': 'Galpón 1', 'tipo_zona': 'galpon', 'geometria': CUADRADO},
+                        format='json')
+    assert galpon.status_code == 201, galpon.data
+    potrero = admin.post(NUC + 'zonas/', {'codigo': 'PRB-P1', 'nombre': 'Potrero 1', 'tipo_zona': 'potrero'}, format='json').data['id']
+    mapa = admin.get(NUC + 'zonas/', {'formato': 'geojson'}).data
+    assert 'features' in mapa, mapa
+    features = {f['properties']['codigo']: f for f in mapa['features']}
+    assert mapa['type'] == 'FeatureCollection' and features['PRB-G1']['geometry']['type'] == 'Polygon'
+    lon, lat = features['PRB-G1']['geometry']['coordinates'][0][0]
+    assert -80 < lon < -66 and -5 < lat < 13, (lon, lat)  # quedó en grados, dentro de Colombia
+    assert features['PRB-P1']['properties']['sin_geometria'] is True
+    torcido = 'SRID=9377;POLYGON((4700000 1900000, 4700100 1900100, 4700100 1900000, 4700000 1900100, 4700000 1900000))'
+    r = admin.post(NUC + 'zonas/', {'codigo': 'PRB-X', 'nombre': 'X', 'tipo_zona': 'otra', 'geometria': torcido}, format='json')
+    assert r.status_code == 422 and 'no es v' in str(r.data), r.data
+    assert admin.post(NUC + 'zonas/', {'codigo': 'PRB-G1', 'nombre': 'Otro', 'tipo_zona': 'galpon'}, format='json').status_code == 409
+    assert admin.patch(f'{NUC}zonas/{potrero}/', {'activa': False}, format='json').data['activa'] is False
+    operario, _ = nuc['operario_granja']
+    assert operario.post(NUC + 'zonas/', {'codigo': 'PRB-O', 'nombre': 'O', 'tipo_zona': 'otra'}, format='json').status_code == 403
+    assert operario.patch(f'{NUC}predios/{predio}/', {'vereda': 'X'}, format='json').status_code == 403
