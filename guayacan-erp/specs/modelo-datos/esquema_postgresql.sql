@@ -10438,6 +10438,17 @@ begin
   return 'Se borraron sus datos personales y se revocaron sus autorizaciones; no hay registros que la ley obligue a conservar.';
 end $$;
 
+-- TER-04 paso 3: dar un rol al tercero lo habilita en pedidos, compras o tareas (es_cliente, es_proveedor, es_empleado).
+create or replace function terceros.marcar_rol() returns trigger language plpgsql as $$
+begin
+  execute format('update terceros.tercero set %I = true where id = $1 and not %I', 'es_' || tg_table_name, 'es_' || tg_table_name)
+    using new.tercero_id;
+  return null;
+end $$;
+create trigger tg_cliente_marcar_rol after insert on terceros.cliente for each row execute function terceros.marcar_rol();
+create trigger tg_proveedor_marcar_rol after insert on terceros.proveedor for each row execute function terceros.marcar_rol();
+create trigger tg_empleado_marcar_rol after insert on terceros.empleado for each row execute function terceros.marcar_rol();
+
 -- ============================================================================
 -- 6. Índice semántico y rol de la aplicación
 -- ============================================================================

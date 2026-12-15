@@ -108,7 +108,8 @@ class Anonimizar(APIView):
 
 
 # CRUD de terceros.cliente en /api/v1/terceros/clientes/
-class ClienteViewSet(VistaModelo):
+class ClienteViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'terceros.gestionar'  # TER-04: administrador, contador y vendedor
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Cliente.objects.all()
     # Cómo se convierten y validan los datos
@@ -116,7 +117,8 @@ class ClienteViewSet(VistaModelo):
 
 
 # CRUD de terceros.proveedor en /api/v1/terceros/proveedores/
-class ProveedorViewSet(VistaModelo):
+class ProveedorViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'terceros.gestionar'  # TER-04: administrador, contador y vendedor
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Proveedor.objects.all()
     # Cómo se convierten y validan los datos
@@ -124,7 +126,8 @@ class ProveedorViewSet(VistaModelo):
 
 
 # CRUD de terceros.empleado en /api/v1/terceros/empleados/
-class EmpleadoViewSet(VistaModelo):
+class EmpleadoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'terceros.gestionar_empleados'  # TER-04: administrador y contador (cargo y salario)
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Empleado.objects.all()
     # Cómo se convierten y validan los datos

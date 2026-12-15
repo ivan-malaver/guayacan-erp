@@ -203,6 +203,32 @@ def test_ter_03_sin_permiso_403(ter):
     assert vendedor.post(f'{TERCEROS}{tercero}/anonimizar/').status_code == 403
 
 
-@pytest.mark.skip(reason='TER-04: por construir')
-def test_ter_04_gestionar_clientes_proveedores_empleados_flujo_principal():
-    """TER-04 · Gestionar clientes, proveedores y empleados"""
+def test_ter_04_gestionar_clientes_proveedores_empleados_flujo_principal(ter):
+    """TER-04 de punta a punta: la misma persona queda como cliente (vendedor), proveedor (contador) y empleada a jornal
+    (contador); cada rol la marca en su ficha. 3a: con fecha de retiro deja de estar disponible desde el día siguiente."""
+    vendedor, contador = ter['vendedor'], ter['contador']
+    marta = vendedor.post(TERCEROS, {'tipo_persona': 'natural', 'tipo_documento': 'CC', 'numero_documento': '1085000777',
+                                     'nombres': 'Marta'}, format='json').data['id']
+    r = vendedor.post('/api/v1/terceros/clientes/', {'tercero': marta, 'segmento': 'hogar'}, format='json')
+    assert r.status_code == 201, r.data
+    r = contador.post('/api/v1/terceros/proveedores/', {'tercero': marta, 'categoria': 'semillas'}, format='json')
+    assert r.status_code == 201, r.data
+    r = contador.post('/api/v1/terceros/empleados/', {'tercero': marta, 'cargo': 'Operaria', 'tipo_vinculacion': 'jornal',
+                                                      'forma_pago': 'jornal', 'valor_jornal': '60000', 'fecha_ingreso': '2026-11-01'},
+                      format='json')
+    assert r.status_code == 201, r.data
+    empleado = r.data['id']
+    assert _sql('select es_cliente, es_proveedor, es_empleado from terceros.tercero where id = %s', marta) == (True, True, True)
+    assert contador.patch(f'/api/v1/terceros/empleados/{empleado}/', {'fecha_retiro': '2026-12-10'}, format='json').status_code == 200
+    assert _sql("select personal.empleado_disponible(%s, '2026-12-10'), personal.empleado_disponible(%s, '2026-12-11')",
+                empleado, empleado) == (True, False)
+
+
+def test_ter_04_sin_permiso_403(ter):
+    """El vendedor registra clientes pero no empleados (salario); el operario no registra ninguno (403)."""
+    tercero = _sql("insert into terceros.tercero (tipo_persona, nombres) values ('natural', 'Juan') returning id")[0]
+    empleado = {'tercero': tercero, 'cargo': 'Operario', 'tipo_vinculacion': 'jornal', 'fecha_ingreso': '2026-11-01'}
+    assert ter['vendedor'].post('/api/v1/terceros/empleados/', empleado, format='json').status_code == 403
+    assert ter['operario_granja'].post('/api/v1/terceros/clientes/', {'tercero': tercero, 'segmento': 'hogar'},
+                                       format='json').status_code == 403
+    assert ter['operario_granja'].get('/api/v1/terceros/empleados/').status_code == 200

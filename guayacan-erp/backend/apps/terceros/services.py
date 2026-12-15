@@ -94,22 +94,3 @@ def ter_03_cerrar_solicitud(*, solicitud_id, respuesta):
         solicitud.refresh_from_db()
     return solicitud
 
-
-def ter_04_gestionar_clientes_proveedores_empleados(*, usuario, **datos):
-    """TER-04 · Gestionar clientes, proveedores y empleados
-
-    Actores: Administrador, Contador, Vendedor
-    Fase 1
-    Tablas: terceros.cliente, terceros.proveedor, terceros.empleado
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RF-10
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para TER-04:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('terceros.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('TER-04: por construir')
