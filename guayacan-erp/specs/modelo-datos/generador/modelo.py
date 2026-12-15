@@ -154,6 +154,16 @@ tabla('terceros', 'consentimiento_datos', 1, 'Autorización de tratamiento de da
     ('otorgado_en', 'timestamptz', 'not null', 'Cuándo se dio la respuesta'),
     ('revocado_en', 'timestamptz', '', 'Cuándo la retiró; vacío = vigente'),
 ])
+tabla('terceros', 'solicitud_titular', 1, 'Consulta, rectificación o supresión que pide el titular de los datos (Ley 1581, TER-03), con su plazo legal y la respuesta.', [
+    ('tercero_id', 'fk:terceros.tercero', 'not null', 'Titular que hace la solicitud'),
+    ('tipo', 'enum:consulta,rectificacion,supresion', 'not null', 'Qué pide: la consulta tiene 10 días hábiles; la rectificación y la supresión (reclamos), 15'),
+    ('detalle', 'text', 'not null', 'Lo que pide el titular, en sus palabras'),
+    ('recibida_en', 'date', 'not null default current_date', 'Día en que llegó la solicitud'),
+    ('vence_en', 'date', '', 'Último día para responder (lo calcula la base)'),
+    ('respuesta', 'text', '', 'Lo que se le respondió; en la supresión dice qué se conserva y por qué'),
+    ('cerrada_en', 'timestamptz', '', 'Cuándo se respondió y cerró; vacío = abierta'),
+    ('atendida_por', USR, '', 'Persona que la cerró'),
+])
 tabla('terceros', 'cliente', 1, 'Datos comerciales del tercero que compra.', [
     ('tercero_id', 'fk:terceros.tercero', 'not null unique', 'Tercero'),
     ('segmento', 'enum:hogar,tienda,restaurante,hotel,asadero,carniceria,mayorista,turista,otro', 'not null', 'Tipo de cliente (restaurante y hotel forman el canal HORECA)'),
@@ -2587,7 +2597,7 @@ CAPTURA = {'produccion.registro_postura', 'produccion.registro_alimentacion', 'p
            'formacion.asistencia', 'agenda.registro_acceso', 'formacion.encuesta'}
 # Tablas sensibles con auditoría automática por disparador
 AUDITADAS = {'nucleo.usuario', 'nucleo.usuario_rol', 'nucleo.rol_permiso', 'nucleo.parametro', 'nucleo.predio', 'terceros.tercero',
-             'terceros.consentimiento_datos', 'terceros.cliente', 'terceros.proveedor', 'terceros.empleado', 'inventario.producto',
+             'terceros.consentimiento_datos', 'terceros.solicitud_titular', 'terceros.cliente', 'terceros.proveedor', 'terceros.empleado', 'inventario.producto',
              'inventario.lote_inventario', 'comercial.lista_precios', 'comercial.precio_producto', 'comercial.propuesta_precio',
              'comercial.pedido', 'comercial.pedido_detalle', 'comercial.factura', 'comercial.pago', 'compras.orden_compra',
              'finanzas.comprobante', 'finanzas.movimiento_contable', 'finanzas.periodo_contable', 'ia.agente', 'ia.herramienta',

@@ -59,6 +59,54 @@ class RevocarConsentimiento(APIView):
         return Response(serializers.ConsentimientoDatosSerializer(consentimiento).data)
 
 
+# CRUD de terceros.solicitud_titular en /api/v1/terceros/solicitudes-titular/
+class SolicitudTitularViewSet(VistaModelo):
+    # TER-03: los datos personales solo los ve y los trata quien atiende al titular (administrador)
+    permission_classes = [IsAuthenticated, requiere('terceros.atender_titular')]
+    queryset = models.SolicitudTitular.objects.all()
+    serializer_class = serializers.SolicitudTitularSerializer
+    # La solicitud no se edita ni se borra (la base tampoco lo deja): se cierra con /cerrar/
+    http_method_names = ['get', 'post', 'head', 'options']
+
+
+class CerrarSolicitudTitular(APIView):
+    """TER-03 paso 4 · POST /api/v1/terceros/solicitudes-titular/{id}/cerrar/ {respuesta} (permiso terceros.atender_titular)."""
+
+    permission_classes = [IsAuthenticated, requiere('terceros.atender_titular')]
+
+    def post(self, request, id):
+        solicitud = services.ter_03_cerrar_solicitud(solicitud_id=id, respuesta=request.data.get('respuesta'))
+        return Response(serializers.SolicitudTitularSerializer(solicitud).data)
+
+
+class DatosPersonales(APIView):
+    """TER-03 paso 2 · GET /api/v1/terceros/terceros/{id}/datos-personales/: informe para el titular."""
+
+    permission_classes = [IsAuthenticated, requiere('terceros.atender_titular')]
+
+    def get(self, request, id):
+        informe = services.ter_03_informe_titular(tercero_id=id)
+        ficha = lambda serializer, fila: serializer(fila).data if fila else None  # noqa: E731
+        return Response({
+            'tercero': serializers.TerceroSerializer(informe['tercero']).data,
+            'autorizaciones': serializers.ConsentimientoDatosSerializer(informe['autorizaciones'], many=True).data,
+            'solicitudes': serializers.SolicitudTitularSerializer(informe['solicitudes'], many=True).data,
+            'cliente': ficha(serializers.ClienteSerializer, informe['cliente']),
+            'proveedor': ficha(serializers.ProveedorSerializer, informe['proveedor']),
+            'empleado': ficha(serializers.EmpleadoSerializer, informe['empleado']),
+            'registros': informe['registros'],
+        })
+
+
+class Anonimizar(APIView):
+    """TER-03 paso 3 · POST /api/v1/terceros/terceros/{id}/anonimizar/: responde qué se borró y qué se conserva (3a)."""
+
+    permission_classes = [IsAuthenticated, requiere('terceros.atender_titular')]
+
+    def post(self, request, id):
+        return Response({'explicacion': services.ter_03_anonimizar(tercero_id=id)})
+
+
 # CRUD de terceros.cliente en /api/v1/terceros/clientes/
 class ClienteViewSet(VistaModelo):
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)

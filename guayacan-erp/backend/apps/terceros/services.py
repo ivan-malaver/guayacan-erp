@@ -15,7 +15,9 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
-from django.db import transaction
+import json
+
+from django.db import connection, transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -48,24 +50,49 @@ def ter_02_revocar_autorizacion(*, consentimiento_id):
     return consentimiento
 
 
-def ter_03_atender_solicitud_titular_datos(*, usuario, **datos):
-    """TER-03 · Atender una solicitud del titular de datos
+def ter_03_informe_titular(*, tercero_id):
+    """TER-03 paso 2 · Informe de los datos del titular: ficha, autorizaciones, solicitudes, sus fichas de cliente, proveedor
+    o empleado y cuántos registros de cada tabla lo nombran (conversaciones, visitas, mensajes...)."""
+    tercero = get_object_or_404(models.Tercero, pk=tercero_id)
+    with connection.cursor() as cur:
+        cur.execute('select terceros.registros_del_titular(%s)', [tercero.id])
+        registros = json.loads(cur.fetchone()[0])
+    return {
+        'tercero': tercero,
+        'autorizaciones': models.ConsentimientoDatos.objects.filter(tercero=tercero).order_by('id'),
+        'solicitudes': models.SolicitudTitular.objects.filter(tercero=tercero).order_by('id'),
+        'cliente': models.Cliente.objects.filter(tercero=tercero).first(),
+        'proveedor': models.Proveedor.objects.filter(tercero=tercero).first(),
+        'empleado': models.Empleado.objects.filter(tercero=tercero).first(),
+        'registros': registros,
+    }
 
-    Actores: Titular de datos; secundarios: Administrador
-    Fase 1
-    Tablas: terceros.consentimiento_datos, terceros.tercero
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: GET /api/v1/terceros/{id}/datos-personales/
-    Requerimientos: RNF-04
 
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para TER-03:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('terceros.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('TER-03: por construir')
+def ter_03_anonimizar(*, tercero_id):
+    """TER-03 paso 3 · Suprime los datos del titular con su solicitud de supresión abierta (terceros.anonimizar()).
+
+    3a: si hay facturas, nómina o contabilidad se conservan nombre y documento; la base devuelve la explicación para el
+    titular. 3b: terceros.tercero_anonimizado avisa al servicio de agentes para que borre en MongoDB sus conversaciones y
+    perfiles por el id del tercero."""
+    with transaction.atomic():
+        tercero = get_object_or_404(models.Tercero.objects.select_for_update(), pk=tercero_id)
+        with connection.cursor() as cur:
+            cur.execute('select terceros.anonimizar(%s)', [tercero.id])
+            explicacion = cur.fetchone()[0]
+        publicar('terceros.tercero_anonimizado', 'terceros.tercero', tercero.id, {'tercero_id': tercero.id})
+    return explicacion
+
+
+def ter_03_cerrar_solicitud(*, solicitud_id, respuesta):
+    """TER-03 paso 4 · Responde al titular y cierra la solicitud. La base exige persona y respuesta, guarda quién la cerró
+    y no deja cerrarla dos veces (422)."""
+    with transaction.atomic():
+        solicitud = get_object_or_404(models.SolicitudTitular.objects.select_for_update(), pk=solicitud_id)
+        solicitud.respuesta = respuesta
+        solicitud.cerrada_en = timezone.now()
+        solicitud.save(update_fields=['respuesta', 'cerrada_en'])
+        solicitud.refresh_from_db()
+    return solicitud
 
 
 def ter_04_gestionar_clientes_proveedores_empleados(*, usuario, **datos):

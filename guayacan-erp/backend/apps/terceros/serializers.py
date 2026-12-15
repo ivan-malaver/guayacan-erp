@@ -31,6 +31,15 @@ class ConsentimientoDatosSerializer(ModeloSerializer):
         read_only_fields = SOLO_LECTURA + ('revocado_en',)  # TER-02: se revoca con /revocar/
 
 
+# terceros.solicitud_titular <-> JSON en /api/v1/terceros/solicitudes-titular/
+class SolicitudTitularSerializer(ModeloSerializer):
+    class Meta:
+        model = models.SolicitudTitular  # tabla que representa
+        fields = '__all__'  # expone todas sus columnas
+        # TER-03: el plazo lo calcula la base; la respuesta y el cierre van por /cerrar/
+        read_only_fields = SOLO_LECTURA + ('vence_en', 'respuesta', 'cerrada_en', 'atendida_por')
+
+
 # terceros.cliente <-> JSON en /api/v1/terceros/clientes/
 class ClienteSerializer(ModeloSerializer):
     class Meta:

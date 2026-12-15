@@ -127,9 +127,80 @@ def test_ter_02_sin_permiso_403(ter):
     assert operario.post(f'{CONSENTIMIENTOS}{consentimiento}/revocar/').status_code == 403
 
 
-@pytest.mark.skip(reason='TER-03: por construir')
-def test_ter_03_atender_solicitud_titular_datos_flujo_principal():
-    """TER-03 · Atender una solicitud del titular de datos"""
+SOLICITUDES = '/api/v1/terceros/solicitudes-titular/'
+
+
+def _titular(nombre, documento):
+    """Persona natural con autorización de publicidad vigente y contacto."""
+    tercero = _sql("insert into terceros.tercero (tipo_persona, tipo_documento, numero_documento, nombres) "
+                   "values ('natural', 'CC', %s, %s) returning id", documento, nombre)[0]
+    _sql("insert into terceros.consentimiento_datos (tercero_id, finalidad, version_politica, otorgado, medio, otorgado_en) "
+         "values (%s, 'publicidad', 'v1', true, 'web', now())", tercero)
+    _sql("update terceros.tercero set correo = 'titular@prueba.test', telefono = '3001112233' where id = %s", tercero)
+    return tercero
+
+
+def test_ter_03_atender_solicitud_titular_datos_flujo_principal(ter):
+    """TER-03 de punta a punta: Rosa pide suprimir sus datos. El administrador registra la solicitud (15 días hábiles),
+    genera el informe, la anonimiza (sin facturas, nómina ni contabilidad no se conserva nada), avisa a los agentes para
+    MongoDB (3b) y cierra con la respuesta. Cerrada no se cierra otra vez."""
+    admin = ter['administrador']
+    rosa = _titular('Rosa', '1085000333')
+    r = admin.post(SOLICITUDES, {'tercero': rosa, 'tipo': 'supresion', 'detalle': 'Borren mis datos', 'recibida_en': '2026-12-04'},
+                   format='json')
+    assert r.status_code == 201 and r.data['vence_en'] == '2026-12-25', r.data  # 15 días hábiles desde el viernes 4
+    solicitud = r.data['id']
+    informe = admin.get(f'{TERCEROS}{rosa}/datos-personales/').data
+    assert informe['tercero']['correo'] == 'titular@prueba.test' and len(informe['autorizaciones']) == 1, informe
+    assert informe['registros'] == {'terceros.consentimiento_datos.tercero_id': 1,
+                                    'terceros.solicitud_titular.tercero_id': 1}, informe['registros']
+    r = admin.post(f'{TERCEROS}{rosa}/anonimizar/')
+    assert r.status_code == 200 and 'no hay registros' in r.data['explicacion'], r.data
+    assert _sql('select nombres, numero_documento, correo, telefono from terceros.tercero where id = %s', rosa) == \
+        ('Titular anonimizado', None, None, None)
+    assert _sql('select count(*) from terceros.consentimiento_datos where tercero_id = %s and revocado_en is null', rosa)[0] == 0
+    assert _sql("select count(*) from nucleo.evento_salida where tipo_evento = 'terceros.tercero_anonimizado' and entidad_id = %s",
+                rosa)[0] == 1
+    r = admin.post(f'{SOLICITUDES}{solicitud}/cerrar/', {'respuesta': r.data['explicacion']}, format='json')
+    assert r.status_code == 200 and r.data['cerrada_en'] and r.data['atendida_por'], r.data
+    r = admin.post(f'{SOLICITUDES}{solicitud}/cerrar/', {'respuesta': 'otra'}, format='json')
+    assert r.status_code == 422 and 'ya est' in str(r.data), r.data
+
+
+def test_ter_03_con_registros_legales_conserva_nombre_y_documento(ter):
+    """3a: Luis aparece en un asiento contable; se borra su contacto y se revocan sus autorizaciones, pero su nombre y
+    documento se conservan y la respuesta explica por qué."""
+    admin = ter['administrador']
+    luis = _titular('Luis', '1085000444')
+    comprobante = _sql("insert into finanzas.comprobante (tipo, numero, fecha, descripcion) "
+                       "values ('nota_contable', 'TER03-1', current_date, 'Prueba') returning id")[0]
+    _sql('insert into finanzas.movimiento_contable (comprobante_id, cuenta_id, tercero_id, debito) '
+         'select %s, id, %s, 1000 from finanzas.cuenta_contable where acepta_movimiento limit 1', comprobante, luis)
+    admin.post(SOLICITUDES, {'tercero': luis, 'tipo': 'supresion', 'detalle': 'Borren mis datos'}, format='json')
+    r = admin.post(f'{TERCEROS}{luis}/anonimizar/')
+    assert r.status_code == 200 and 'obliga a guardar' in r.data['explicacion'], r.data
+    assert _sql('select nombres, numero_documento, correo from terceros.tercero where id = %s', luis) == ('Luis', '1085000444', None)
+
+
+def test_ter_03_estados_invalidos_422(ter):
+    """Sin solicitud de supresión abierta no se anonimiza; cerrar sin respuesta da 422; la solicitud no se edita (405)."""
+    admin = ter['administrador']
+    ana = _titular('Ana', '1085000555')
+    r = admin.post(f'{TERCEROS}{ana}/anonimizar/')
+    assert r.status_code == 422 and 'supresi' in str(r.data), r.data
+    solicitud = admin.post(SOLICITUDES, {'tercero': ana, 'tipo': 'consulta', 'detalle': 'Qué datos tienen'}, format='json').data['id']
+    r = admin.post(f'{SOLICITUDES}{solicitud}/cerrar/', {}, format='json')
+    assert r.status_code == 422 and 'respuesta' in str(r.data), r.data
+    assert admin.patch(f'{SOLICITUDES}{solicitud}/', {'detalle': 'x'}, format='json').status_code == 405
+
+
+def test_ter_03_sin_permiso_403(ter):
+    """Solo el administrador atiende al titular: el vendedor no ve el informe, no registra solicitudes ni anonimiza."""
+    vendedor = ter['vendedor']
+    tercero = _titular('Pedro', '1085000666')
+    assert vendedor.get(f'{TERCEROS}{tercero}/datos-personales/').status_code == 403
+    assert vendedor.get(SOLICITUDES).status_code == 403
+    assert vendedor.post(f'{TERCEROS}{tercero}/anonimizar/').status_code == 403
 
 
 @pytest.mark.skip(reason='TER-04: por construir')

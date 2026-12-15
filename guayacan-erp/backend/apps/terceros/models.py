@@ -110,6 +110,31 @@ class ConsentimientoDatos(models.Model):
 
 
 # ==============================================================================================================
+# Tabla terceros.solicitud_titular  ·  por finca (seguridad por filas)  ·  API: /api/v1/terceros/solicitudes-titular/
+# ==============================================================================================================
+class SolicitudTitular(models.Model):
+    """Consulta, rectificación o supresión que pide el titular de los datos (Ley 1581, TER-03), con su plazo legal y la respuesta."""
+
+    id = models.BigAutoField(primary_key=True, db_comment='Identificador interno')
+    predio = models.ForeignKey('nucleo.Predio', models.DO_NOTHING, db_column='predio_id', related_name='+', db_constraint=False, editable=False, db_default=sql('nucleo.predio_actual()'), db_comment='Finca dueña del registro; la pone la base según la sesión (RLS)')
+    tercero = models.ForeignKey('terceros.Tercero', models.DO_NOTHING, db_column='tercero_id', related_name='+', db_constraint=False, db_comment='Titular que hace la solicitud')
+    tipo = models.CharField(max_length=13, choices=[('consulta', 'consulta'), ('rectificacion', 'rectificacion'), ('supresion', 'supresion')], db_comment='Qué pide: la consulta tiene 10 días hábiles; la rectificación y la supresión (reclamos), 15')
+    detalle = models.TextField(db_comment='Lo que pide el titular, en sus palabras')
+    recibida_en = models.DateField(db_default=sql('current_date'), db_comment='Día en que llegó la solicitud')
+    vence_en = models.DateField(null=True, blank=True, db_comment='Último día para responder (lo calcula la base)')
+    respuesta = models.TextField(null=True, blank=True, db_comment='Lo que se le respondió; en la supresión dice qué se conserva y por qué')
+    cerrada_en = models.DateTimeField(null=True, blank=True, db_comment='Cuándo se respondió y cerró; vacío = abierta')
+    atendida_por = models.ForeignKey('nucleo.Usuario', models.DO_NOTHING, db_column='atendida_por', related_name='+', db_constraint=False, null=True, blank=True, db_comment='Persona que la cerró')
+    creado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Creación del registro')
+    actualizado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Última modificación (la pone la base)')
+
+    class Meta:
+        managed = False
+        db_table = 'terceros"."solicitud_titular'
+        db_table_comment = 'Consulta, rectificación o supresión que pide el titular de los datos (Ley 1581, TER-03), con su plazo legal y la respuesta.'
+
+
+# ==============================================================================================================
 # Tabla terceros.cliente  ·  por finca (seguridad por filas)  ·  API: /api/v1/terceros/clientes/
 # ==============================================================================================================
 class Cliente(models.Model):

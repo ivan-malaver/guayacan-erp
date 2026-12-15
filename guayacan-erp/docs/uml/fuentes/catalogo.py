@@ -150,7 +150,7 @@ cu('TER-01', 'Registrar un tercero (persona o empresa)', ['VEN', 'CON', 'ADM'], 
 cu('TER-02', 'Registrar y revocar una autorización de datos', ['CLI', 'VEN'], [], 1, ['RNF-04'],
    ['terceros.consentimiento_datos'], ['crm.consentimiento_vigente()', 'redes.verificar_envio()'], [], ['v4:WhatsApp', 'v5:CRM'])
 cu('TER-03', 'Atender una solicitud del titular de datos', ['TIT'], ['ADM'], 1, ['RNF-04'],
-   ['terceros.consentimiento_datos', 'terceros.tercero'], [], ['GET /api/v1/terceros/{id}/datos-personales/'], [])
+   ['terceros.consentimiento_datos', 'terceros.tercero', 'terceros.solicitud_titular'], ['terceros.anonimizar()', 'terceros.proteger_solicitud_titular()'], ['GET /api/v1/terceros/terceros/{id}/datos-personales/', 'POST /api/v1/terceros/terceros/{id}/anonimizar/', 'POST /api/v1/terceros/solicitudes-titular/{id}/cerrar/'], [])
 cu('TER-04', 'Gestionar clientes, proveedores y empleados', ['ADM', 'CON', 'VEN'], [], 1, ['RF-10'],
    ['terceros.cliente', 'terceros.proveedor', 'terceros.empleado'], [], [], ['v4:Crédito', 'v5:Nómina'])
 

@@ -30,6 +30,18 @@ erDiagram
         timestamptz otorgado_en
         timestamptz revocado_en
     }
+    solicitud_titular {
+        bigint id PK
+        bigint predio_id FK
+        bigint tercero_id FK
+        lista tipo
+        text detalle
+        date recibida_en
+        date vence_en
+        text respuesta
+        timestamptz cerrada_en
+        bigint atendida_por FK
+    }
     cliente {
         bigint id PK
         bigint predio_id FK
@@ -68,8 +80,13 @@ erDiagram
     comercial_lista_precios {
         bigint id PK
     }
+    nucleo_usuario {
+        bigint id PK
+    }
     comercial_lista_precios ||--o{ cliente : "lista_precios_id"
+    nucleo_usuario ||--o{ solicitud_titular : "atendida_por"
     tercero ||--o{ consentimiento_datos : "tercero_id"
+    tercero ||--o{ solicitud_titular : "tercero_id"
     tercero ||--o| cliente : "tercero_id"
     tercero ||--o| empleado : "tercero_id"
     tercero ||--o| proveedor : "tercero_id"

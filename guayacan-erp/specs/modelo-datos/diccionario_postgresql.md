@@ -296,6 +296,21 @@ Autorización de tratamiento de datos personales (Ley 1581 de 2012) por finalida
 | `otorgado_en` | timestamptz | no |  | Cuándo se dio la respuesta |
 | `revocado_en` | timestamptz | sí |  | Cuándo la retiró; vacío = vigente |
 
+### `terceros.solicitud_titular` · Fase 1 · por finca · auditada
+
+Consulta, rectificación o supresión que pide el titular de los datos (Ley 1581, TER-03), con su plazo legal y la respuesta.
+
+| Campo | Tipo | Vacío | Referencia | Significado |
+| --- | --- | --- | --- | --- |
+| `tercero_id` | bigint | no | `terceros.tercero` | Titular que hace la solicitud |
+| `tipo` | text (lista) | no |  | Qué pide: la consulta tiene 10 días hábiles; la rectificación y la supresión (reclamos), 15 · valores: consulta, rectificacion, supresion |
+| `detalle` | text | no |  | Lo que pide el titular, en sus palabras |
+| `recibida_en` | date | no |  | Día en que llegó la solicitud |
+| `vence_en` | date | sí |  | Último día para responder (lo calcula la base) |
+| `respuesta` | text | sí |  | Lo que se le respondió; en la supresión dice qué se conserva y por qué |
+| `cerrada_en` | timestamptz | sí |  | Cuándo se respondió y cerró; vacío = abierta |
+| `atendida_por` | bigint | sí | `nucleo.usuario` | Persona que la cerró |
+
 ### `terceros.cliente` · Fase 1 · por finca · auditada
 
 Datos comerciales del tercero que compra.

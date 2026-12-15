@@ -346,6 +346,7 @@ insert into nucleo.permiso (codigo, nombre, modulo) values
  ('personal.registrar_ausencia', 'Registrar ausencias (vacaciones, permisos, incapacidades)', 'personal'),
  ('personal.aprobar_jornada', 'Aprobar jornadas y registrarlas o corregirlas a mano', 'personal'),
  ('terceros.gestionar', 'Registrar terceros, clientes y proveedores', 'terceros'),
+ ('terceros.atender_titular', 'Atender solicitudes del titular de datos y anonimizar', 'terceros'),
  ('finanzas.calcular_indicadores', 'Calcular los indicadores financieros', 'finanzas');
 insert into nucleo.rol_permiso (rol_id, permiso_id)
 select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo) in (
@@ -392,6 +393,7 @@ select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo
  ('administrador', 'personal.registrar_ausencia'), ('encargado_finca', 'personal.registrar_ausencia'),
  ('administrador', 'personal.aprobar_jornada'), ('encargado_finca', 'personal.aprobar_jornada'),
  ('administrador', 'terceros.gestionar'), ('contador', 'terceros.gestionar'), ('vendedor', 'terceros.gestionar'),
+ ('administrador', 'terceros.atender_titular'),
  ('administrador', 'finanzas.calcular_indicadores'), ('contador', 'finanzas.calcular_indicadores'), ('familia', 'finanzas.calcular_indicadores'));
 
 -- Matriz de responsabilidades inicial (R responsable, A aprueba, C consultado, I informado)
