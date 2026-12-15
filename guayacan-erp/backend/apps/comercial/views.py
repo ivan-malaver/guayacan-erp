@@ -344,6 +344,8 @@ class PermutaViewSet(EscribeConPermiso, VistaModelo):
 
 # CRUD de comercial.huella_trazabilidad en /api/v1/comercial/huellas-trazabilidad/
 class HuellaTrazabilidadViewSet(VistaModelo):
+    # Solo lectura: la escribe la base; una huella no se cambia (VTA-11)
+    http_method_names = ['get', 'head', 'options']
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.HuellaTrazabilidad.objects.all()
     # Cómo se convierten y validan los datos

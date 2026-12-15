@@ -178,6 +178,8 @@ class PresupuestoDetalleViewSet(VistaModelo):
 
 # CRUD de finanzas.estado_financiero en /api/v1/finanzas/estados-financiero/
 class EstadoFinancieroViewSet(VistaModelo):
+    # Solo lectura: la congela el cierre del periodo (FIN-04)
+    http_method_names = ['get', 'head', 'options']
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.EstadoFinanciero.objects.all()
     # Cómo se convierten y validan los datos
@@ -194,6 +196,8 @@ class IndicadorViewSet(VistaModelo):
 
 # CRUD de finanzas.valor_indicador en /api/v1/finanzas/valores-indicador/
 class ValorIndicadorViewSet(VistaModelo):
+    # Solo lectura: la calcula /indicadores/calcular/ (FIN-08)
+    http_method_names = ['get', 'head', 'options']
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.ValorIndicador.objects.all()
     # Cómo se convierten y validan los datos

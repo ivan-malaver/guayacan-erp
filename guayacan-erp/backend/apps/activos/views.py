@@ -72,6 +72,8 @@ class UsoActivoViewSet(EscribeConPermiso, VistaModelo):
 
 # CRUD de activos.depreciacion en /api/v1/activos/depreciaciones/
 class DepreciacionViewSet(VistaModelo):
+    # Solo lectura: la calcula activos.depreciar_y_registrar (ACT-04)
+    http_method_names = ['get', 'head', 'options']
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Depreciacion.objects.all()
     # Cómo se convierten y validan los datos

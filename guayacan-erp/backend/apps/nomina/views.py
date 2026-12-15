@@ -60,6 +60,8 @@ class NovedadViewSet(EscribeConPermiso, VistaModelo):
 
 # CRUD de nomina.liquidacion en /api/v1/nomina/liquidaciones/
 class LiquidacionViewSet(VistaModelo):
+    # Solo lectura: la calcula nomina.liquidar (NOM-04)
+    http_method_names = ['get', 'head', 'options']
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Liquidacion.objects.all()
     # Cómo se convierten y validan los datos
@@ -68,6 +70,8 @@ class LiquidacionViewSet(VistaModelo):
 
 # CRUD de nomina.liquidacion_detalle en /api/v1/nomina/liquidaciones/{id}/detalles/
 class LiquidacionDetalleViewSet(VistaModelo):
+    # Solo lectura: la calcula nomina.liquidar (NOM-04)
+    http_method_names = ['get', 'head', 'options']
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.LiquidacionDetalle.objects.all()
     # Cómo se convierten y validan los datos
@@ -76,6 +80,8 @@ class LiquidacionDetalleViewSet(VistaModelo):
 
 # CRUD de nomina.provision_prestacion en /api/v1/nomina/provisiones-prestacion/
 class ProvisionPrestacionViewSet(VistaModelo):
+    # Solo lectura: la calcula nomina.liquidar (NOM-04)
+    http_method_names = ['get', 'head', 'options']
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.ProvisionPrestacion.objects.all()
     # Cómo se convierten y validan los datos
