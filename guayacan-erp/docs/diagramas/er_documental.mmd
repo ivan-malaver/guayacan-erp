@@ -23,6 +23,7 @@ erDiagram
         varchar archivo_url
         char hash_sha256
         lista estado
+        bigint enviada_por FK
         bigint aprobada_por FK
         timestamptz aprobada_en
         date vigente_desde
@@ -48,3 +49,4 @@ erDiagram
     nucleo_rol ||--o{ documento : "rol_id"
     nucleo_usuario ||--o{ documento : "responsable_id"
     nucleo_usuario ||--o{ version_documento : "aprobada_por"
+    nucleo_usuario ||--o{ version_documento : "enviada_por"

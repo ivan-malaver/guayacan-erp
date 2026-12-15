@@ -2757,6 +2757,7 @@ create table documental.version_documento (
     archivo_url varchar(300) not null,
     hash_sha256 char(64) not null,
     estado text not null default 'borrador' constraint ck_version_documento_estado check (estado in ('borrador', 'en_revision', 'aprobada', 'obsoleta')),
+    enviada_por bigint,
     aprobada_por bigint,
     aprobada_en timestamptz,
     vigente_desde date,
@@ -4722,6 +4723,7 @@ alter table documental.documento add constraint fk_documento_responsable_id fore
 alter table documental.documento add constraint fk_documento_rol_id foreign key (rol_id) references nucleo.rol(id);
 alter table documental.version_documento add constraint fk_version_documento_predio foreign key (predio_id) references nucleo.predio(id);
 alter table documental.version_documento add constraint fk_version_documento_documento_id foreign key (predio_id, documento_id) references documental.documento(predio_id, id);
+alter table documental.version_documento add constraint fk_version_documento_enviada_por foreign key (enviada_por) references nucleo.usuario(id);
 alter table documental.version_documento add constraint fk_version_documento_aprobada_por foreign key (aprobada_por) references nucleo.usuario(id);
 alter table documental.vinculo_documento add constraint fk_vinculo_documento_predio foreign key (predio_id) references nucleo.predio(id);
 alter table documental.vinculo_documento add constraint fk_vinculo_documento_documento_id foreign key (predio_id, documento_id) references documental.documento(predio_id, id);
@@ -5308,6 +5310,7 @@ create index ix_depreciacion_comprobante_id on activos.depreciacion (comprobante
 create index ix_documento_responsable_id on documental.documento (responsable_id);
 create index ix_documento_rol_id on documental.documento (rol_id);
 create index ix_version_documento_documento_id on documental.version_documento (documento_id);
+create index ix_version_documento_enviada_por on documental.version_documento (enviada_por);
 create index ix_version_documento_aprobada_por on documental.version_documento (aprobada_por);
 create index ix_vinculo_documento_documento_id on documental.vinculo_documento (documento_id);
 create index ix_requisito_norma_id on cumplimiento.requisito (norma_id);
@@ -8459,6 +8462,17 @@ begin
     raise exception 'Una versión aprobada no cambia su archivo: cree una versión nueva';
   end if;
   if tg_op = 'UPDATE' and old.estado = 'obsoleta' and new.estado <> 'obsoleta' then raise exception 'Una versión obsoleta no vuelve a estar vigente'; end if;
+  -- DOC-01 pasos 3 y 4: borrador -> en revisión -> aprobada, y la aprueba otra persona
+  if tg_op = 'UPDATE' and new.estado = 'en_revision' and old.estado <> 'en_revision' then
+    if old.estado <> 'borrador' then raise exception 'Solo un borrador se envía a revisión'; end if;
+    new.enviada_por := nucleo.usuario_actual();
+  end if;
+  if tg_op = 'UPDATE' and new.estado = 'aprobada' and old.estado <> 'aprobada' then
+    if old.estado <> 'en_revision' then raise exception 'Solo se aprueba una versión en revisión'; end if;
+    if old.enviada_por = nucleo.usuario_actual() then
+      raise exception 'La aprueba una persona distinta de quien la envió a revisión';
+    end if;
+  end if;
   if new.estado = 'aprobada' and (tg_op = 'INSERT' or old.estado <> 'aprobada') then
     perform nucleo.exigir_persona('aprobar documentos');
     new.aprobada_por := coalesce(new.aprobada_por, nucleo.usuario_actual());
@@ -8494,6 +8508,23 @@ begin
   return v.archivo_url;
 end $$;
 comment on function documental.documento_para_agente(bigint) is 'Los agentes (Instructor, Agrónomo) solo leen la versión aprobada y vigente de documentos autorizados';
+
+-- DOC-02 pasos 2 y 3: cada noche avisa al responsable a 30, 15 y 1 día del vencimiento, una vez por versión y momento.
+create or replace function documental.avisar_vencimientos() returns integer language plpgsql as $$
+declare n integer;
+begin
+  insert into nucleo.evento_salida (predio_id, tipo_evento, entidad, entidad_id, carga)
+  select d.predio_id, 'documental.documento_por_vencer', 'documental.version_documento', v.id,
+         jsonb_build_object('dias', v.vence_en - current_date, 'documento_id', d.id, 'codigo', d.codigo, 'titulo', d.titulo,
+                            'responsable_id', d.responsable_id, 'vence', v.vence_en)
+  from documental.documento d join documental.version_documento v on v.documento_id = d.id and v.estado = 'aprobada'
+  where v.vence_en - current_date in (30, 15, 1)
+    and not exists (select 1 from nucleo.evento_salida e where e.tipo_evento = 'documental.documento_por_vencer'
+                    and e.entidad_id = v.id and (e.carga->>'dias')::int = v.vence_en - current_date);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+comment on function documental.avisar_vencimientos() is 'DOC-02: aviso al responsable a 30, 15 y 1 día del vencimiento de la versión vigente';
 
 -- ============================================================================
 -- 20. Cumplimiento: evidencia automática, vencimientos y cierre de no conformidades
@@ -12697,6 +12728,7 @@ comment on column documental.version_documento.version is 'Número de versión';
 comment on column documental.version_documento.archivo_url is 'Archivo en el almacén de objetos';
 comment on column documental.version_documento.hash_sha256 is 'Huella del archivo';
 comment on column documental.version_documento.estado is 'Estado (valores: borrador, en_revision, aprobada, obsoleta)';
+comment on column documental.version_documento.enviada_por is 'Quién la envió a revisión; la aprueba otra persona (DOC-01)';
 comment on column documental.version_documento.aprobada_por is 'Quién la aprobó';
 comment on column documental.version_documento.aprobada_en is 'Cuándo';
 comment on column documental.version_documento.vigente_desde is 'Desde';

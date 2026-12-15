@@ -1653,6 +1653,7 @@ tabla('documental', 'version_documento', 1, 'Versión de un documento con su arc
     ('archivo_url', 'varchar(300)', 'not null', 'Archivo en el almacén de objetos'),
     ('hash_sha256', 'char(64)', 'not null', 'Huella del archivo'),
     ('estado', "enum:borrador,en_revision,aprobada,obsoleta", "not null default 'borrador'", 'Estado'),
+    ('enviada_por', USR, '', 'Quién la envió a revisión; la aprueba otra persona (DOC-01)'),
     ('aprobada_por', USR, '', 'Quién la aprobó'),
     ('aprobada_en', 'timestamptz', '', 'Cuándo'),
     ('vigente_desde', 'date', '', 'Desde'),

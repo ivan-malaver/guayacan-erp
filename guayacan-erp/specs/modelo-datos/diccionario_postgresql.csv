@@ -1922,6 +1922,7 @@ documental,version_documento,Fase 1,version,smallint,no,,,,Número de versión
 documental,version_documento,Fase 1,archivo_url,varchar(300),no,,,,Archivo en el almacén de objetos
 documental,version_documento,Fase 1,hash_sha256,char(64),no,,,,Huella del archivo
 documental,version_documento,Fase 1,estado,text (lista),no,borrador,"valores: borrador, en_revision, aprobada, obsoleta",,Estado
+documental,version_documento,Fase 1,enviada_por,bigint,sí,,,nucleo.usuario,Quién la envió a revisión; la aprueba otra persona (DOC-01)
 documental,version_documento,Fase 1,aprobada_por,bigint,sí,,,nucleo.usuario,Quién la aprobó
 documental,version_documento,Fase 1,aprobada_en,timestamptz,sí,,,,Cuándo
 documental,version_documento,Fase 1,vigente_desde,date,sí,,,,Desde

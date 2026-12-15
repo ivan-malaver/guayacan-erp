@@ -2874,6 +2874,7 @@ Versión de un documento con su archivo, huella, aprobación y vigencia; solo un
 | `archivo_url` | varchar(300) | no |  | Archivo en el almacén de objetos |
 | `hash_sha256` | char(64) | no |  | Huella del archivo |
 | `estado` | text (lista) | no |  | Estado · valores: borrador, en_revision, aprobada, obsoleta |
+| `enviada_por` | bigint | sí | `nucleo.usuario` | Quién la envió a revisión; la aprueba otra persona (DOC-01) |
 | `aprobada_por` | bigint | sí | `nucleo.usuario` | Quién la aprobó |
 | `aprobada_en` | timestamptz | sí |  | Cuándo |
 | `vigente_desde` | date | sí |  | Desde |

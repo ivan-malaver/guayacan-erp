@@ -1856,6 +1856,17 @@ begin
     raise exception 'Una versión aprobada no cambia su archivo: cree una versión nueva';
   end if;
   if tg_op = 'UPDATE' and old.estado = 'obsoleta' and new.estado <> 'obsoleta' then raise exception 'Una versión obsoleta no vuelve a estar vigente'; end if;
+  -- DOC-01 pasos 3 y 4: borrador -> en revisión -> aprobada, y la aprueba otra persona
+  if tg_op = 'UPDATE' and new.estado = 'en_revision' and old.estado <> 'en_revision' then
+    if old.estado <> 'borrador' then raise exception 'Solo un borrador se envía a revisión'; end if;
+    new.enviada_por := nucleo.usuario_actual();
+  end if;
+  if tg_op = 'UPDATE' and new.estado = 'aprobada' and old.estado <> 'aprobada' then
+    if old.estado <> 'en_revision' then raise exception 'Solo se aprueba una versión en revisión'; end if;
+    if old.enviada_por = nucleo.usuario_actual() then
+      raise exception 'La aprueba una persona distinta de quien la envió a revisión';
+    end if;
+  end if;
   if new.estado = 'aprobada' and (tg_op = 'INSERT' or old.estado <> 'aprobada') then
     perform nucleo.exigir_persona('aprobar documentos');
     new.aprobada_por := coalesce(new.aprobada_por, nucleo.usuario_actual());
@@ -1891,6 +1902,23 @@ begin
   return v.archivo_url;
 end $$;
 comment on function documental.documento_para_agente(bigint) is 'Los agentes (Instructor, Agrónomo) solo leen la versión aprobada y vigente de documentos autorizados';
+
+-- DOC-02 pasos 2 y 3: cada noche avisa al responsable a 30, 15 y 1 día del vencimiento, una vez por versión y momento.
+create or replace function documental.avisar_vencimientos() returns integer language plpgsql as $$
+declare n integer;
+begin
+  insert into nucleo.evento_salida (predio_id, tipo_evento, entidad, entidad_id, carga)
+  select d.predio_id, 'documental.documento_por_vencer', 'documental.version_documento', v.id,
+         jsonb_build_object('dias', v.vence_en - current_date, 'documento_id', d.id, 'codigo', d.codigo, 'titulo', d.titulo,
+                            'responsable_id', d.responsable_id, 'vence', v.vence_en)
+  from documental.documento d join documental.version_documento v on v.documento_id = d.id and v.estado = 'aprobada'
+  where v.vence_en - current_date in (30, 15, 1)
+    and not exists (select 1 from nucleo.evento_salida e where e.tipo_evento = 'documental.documento_por_vencer'
+                    and e.entidad_id = v.id and (e.carga->>'dias')::int = v.vence_en - current_date);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+comment on function documental.avisar_vencimientos() is 'DOC-02: aviso al responsable a 30, 15 y 1 día del vencimiento de la versión vigente';
 
 -- ============================================================================
 -- 20. Cumplimiento: evidencia automática, vencimientos y cierre de no conformidades

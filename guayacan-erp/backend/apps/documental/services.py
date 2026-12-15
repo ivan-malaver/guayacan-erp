@@ -15,67 +15,56 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
-# transaction y publicar aún no se usan (las funciones están vacías); «noqa» evita el aviso del revisor
-from django.db import transaction  # noqa: F401
+from django.db import transaction
+from django.shortcuts import get_object_or_404
 
-from guayacan.eventos import publicar  # noqa: F401
+from guayacan.db import consultar
+from guayacan.eventos import publicar
+
+from . import models
 
 
-def doc_01_publicar_documento_version_aprobada(*, usuario, **datos):
-    """DOC-01 · Publicar un documento con versión aprobada
+def doc_01_cambiar_estado(*, documento_id, version_id, estado):
+    """DOC-01 pasos 3 y 4 · Envía la versión a revisión o la aprueba.
 
-    Actores: Encargado de finca, Administrador
-    Fase 1
-    Tablas: documental.documento, documental.version_documento
-    Reglas en la base: documental.validar_version(), documental.obsoletar_anteriores()
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-32
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Actores: Encargado de finca, Administrador · Fase 1 · Tablas: documental.documento, documental.version_documento
+    Reglas en la base: documental.validar_version() (borrador -> en revisión -> aprobada; la aprueba una persona distinta de
+    quien la envió; una aprobada no cambia su archivo, 3a) y documental.obsoletar_anteriores() (paso 4).
+    Crear el documento y subir la versión es el CRUD (documental.gestionar); 1a: con datos personales la base exige
+    finalidad y conservar_hasta. Al aprobar avisa con documental.version_aprobada (la base de conocimiento la reindexa).
     """
-    # Por construir. Pasos sugeridos para DOC-01:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: documental.validar_version(), documental.obsoletar_anteriores()
-    # 4. publicar('documental.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('DOC-01: por construir')
+    with transaction.atomic():
+        version = get_object_or_404(models.VersionDocumento.objects.select_for_update(), pk=version_id, documento_id=documento_id)
+        version.estado = estado
+        version.save(update_fields=['estado'])
+        version.refresh_from_db()
+        if estado == 'aprobada':
+            publicar('documental.version_aprobada', 'documental.version_documento', version.id,
+                     {'documento_id': documento_id, 'version': version.version})
+    return version
 
 
-def doc_02_vincular_documentos_vigilar_vencimientos(*, usuario, **datos):
-    """DOC-02 · Vincular documentos y vigilar vencimientos
+def doc_02_vigentes(*, agente=False, q=None, situacion=None, uso_agentes=None):
+    """DOC-02 y DOC-03 · La versión aprobada de cada documento (documental.v_vigentes) con los días para vencer.
 
-    Actores: Tareas programadas, Encargado de finca
-    Fase 1
-    Tablas: documental.vinculo_documento, documental.documento
-    Reglas en la base: documental.v_vigentes
-    Endpoints: GET /api/v1/documental/vigentes/
-    Requerimientos: RQ-32, RQ-33
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    q busca en código, título o tipo; situacion filtra vigente, por_vencer o vencido. Los avisos a 30, 15 y 1 día los
+    publica cada noche documental.avisar_vencimientos() (config/celery.py). DOC-03 1a: un agente solo ve lo autorizado para
+    agentes y no vencido, como documental.documento_para_agente().
+    shortcut: archivo_url es la ruta en MinIO, no un enlace temporal firmado; firmarlo cuando el backend hable con MinIO.
     """
-    # Por construir. Pasos sugeridos para DOC-02:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: documental.v_vigentes
-    # 4. publicar('documental.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('DOC-02: por construir')
-
-
-def doc_03_consultar_documentos_vigentes(*, usuario, **datos):
-    """DOC-03 · Consultar documentos vigentes
-
-    Actores: Usuario autenticado; secundarios: Instructor (IA), Agrónomo (IA)
-    Fase 1
-    Tablas: documental.version_documento
-    Reglas en la base: documental.documento_para_agente()
-    Endpoints: GET /api/v1/documental/vigentes/
-    Requerimientos: RQ-32, RQ-23
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para DOC-03:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: documental.documento_para_agente()
-    # 4. publicar('documental.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('DOC-03: por construir')
+    filtros, parametros = [], []
+    if agente:
+        uso_agentes = True
+        filtros.append("situacion <> 'vencido'")
+    if uso_agentes is not None:
+        filtros.append('uso_agentes = %s')
+        parametros.append(uso_agentes)
+    if situacion:
+        filtros.append('situacion = %s')
+        parametros.append(situacion)
+    if q:
+        filtros.append('(codigo ilike %s or titulo ilike %s or tipo ilike %s)')
+        parametros += [f'%{q}%'] * 3
+    donde = ' where ' + ' and '.join(filtros) if filtros else ''
+    return consultar('select *, vence_en - current_date as dias_para_vencer from documental.v_vigentes' + donde +
+                     ' order by codigo', parametros)

@@ -44,6 +44,9 @@ app.conf.beat_schedule = {
     # Ventas: crea en borrador los pedidos recurrentes del día (tiendas, hoteles)
     'pedidos-recurrentes': {'task': 'guayacan.tareas.por_finca', 'schedule': crontab(hour=4, minute=0),
                             'args': ('select comercial.generar_pedidos_recurrentes()',)},
+    # Documental: avisa al responsable a 30, 15 y 1 día del vencimiento de cada documento (DOC-02)
+    'vencimientos-documentos': {'task': 'guayacan.tareas.por_finca', 'schedule': DIARIA,
+                                'args': ('select documental.avisar_vencimientos()',)},
     # IoT: borra los clips de cámara vencidos
     'depurar-clips': {'task': 'guayacan.tareas.por_finca', 'schedule': DIARIA, 'args': ('select iot.depurar_clips()',)},
     # Personal: crea las tareas del día a partir del plan de labores

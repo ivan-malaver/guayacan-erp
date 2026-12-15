@@ -90,6 +90,7 @@ class VersionDocumento(models.Model):
     archivo_url = models.CharField(max_length=300, db_comment='Archivo en el almacén de objetos')
     hash_sha256 = models.CharField(max_length=64, db_comment='Huella del archivo')
     estado = models.CharField(max_length=11, choices=[('borrador', 'borrador'), ('en_revision', 'en_revision'), ('aprobada', 'aprobada'), ('obsoleta', 'obsoleta')], db_default='borrador', db_comment='Estado')
+    enviada_por = models.ForeignKey('nucleo.Usuario', models.DO_NOTHING, db_column='enviada_por', related_name='+', db_constraint=False, null=True, blank=True, db_comment='Quién la envió a revisión; la aprueba otra persona (DOC-01)')
     aprobada_por = models.ForeignKey('nucleo.Usuario', models.DO_NOTHING, db_column='aprobada_por', related_name='+', db_constraint=False, null=True, blank=True, db_comment='Quién la aprobó')
     aprobada_en = models.DateTimeField(null=True, blank=True, db_comment='Cuándo')
     vigente_desde = models.DateField(null=True, blank=True, db_comment='Desde')
