@@ -28,26 +28,6 @@ from guayacan.permisos import tiene_permiso
 from . import models
 
 
-def ia_01_configurar_agente_herramientas(*, usuario, **datos):
-    """IA-01 · Configurar un agente y sus herramientas
-
-    Actores: Administrador
-    Fase 1
-    Tablas: ia.agente, ia.herramienta, ia.agente_herramienta
-    Reglas en la base: mínimo privilegio
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-23
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para IA-01:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: mínimo privilegio
-    # 4. publicar('ia.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('IA-01: por construir')
-
-
 def ia_02_resolver_solicitud(*, usuario, solicitud_id, aprobar, motivo=None, carga=None):
     """IA-02 · Una persona aprueba (tal cual o con la carga editada) o rechaza lo que propuso un agente.
 

@@ -14,18 +14,20 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
+from rest_framework import mixins
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from guayacan.permisos import SoloPersonas, requiere
+from guayacan.permisos import EscribeConPermiso, SoloPersonas, requiere
 from guayacan.vistas import VistaModelo
 
 from . import models, serializers, services
 
 
 # CRUD de ia.agente en /api/v1/ia/agentes/
-class AgenteViewSet(VistaModelo):
+class AgenteViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'ia.configurar_agentes'  # IA-01: administrador; paso 3: pausar = PATCH {activo: false}
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Agente.objects.all()
     # Cómo se convierten y validan los datos
@@ -34,6 +36,8 @@ class AgenteViewSet(VistaModelo):
 
 # CRUD de ia.herramienta en /api/v1/ia/herramientas/
 class HerramientaViewSet(VistaModelo):
+    # Catálogo que define el servidor MCP (código): por la API solo se consulta
+    http_method_names = ['get', 'head', 'options']
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Herramienta.objects.all()
     # Cómo se convierten y validan los datos
@@ -41,11 +45,19 @@ class HerramientaViewSet(VistaModelo):
 
 
 # CRUD de ia.agente_herramienta en /api/v1/ia/agentes/{id}/herramientas/
-class AgenteHerramientaViewSet(VistaModelo):
-    # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
+class AgenteHerramientaViewSet(EscribeConPermiso, mixins.DestroyModelMixin, VistaModelo):
+    permiso_escritura = 'ia.configurar_agentes'  # IA-01: ligar o quitar herramientas (mínimo privilegio)
     queryset = models.AgenteHerramienta.objects.all()
-    # Cómo se convierten y validan los datos
     serializer_class = serializers.AgenteHerramientaSerializer
+
+    def create(self, request, *args, **kwargs):
+        respuesta = super().create(request, *args, **kwargs)
+        herramienta = models.Herramienta.objects.get(pk=respuesta.data['herramienta'])
+        if herramienta.tipo == 'escritura' or herramienta.requiere_aprobacion:
+            # 2a: lo que escribe sobre dinero o personas siempre pasa por la bandeja (IA-02)
+            respuesta.data['advertencia'] = (f'{herramienta.codigo} escribe datos: la acción final siempre irá a la bandeja '
+                                             'de aprobaciones para que una persona la decida')
+        return respuesta
 
 
 # CRUD de ia.solicitud_aprobacion en /api/v1/ia/solicitudes-aprobacion/

@@ -49,7 +49,7 @@ urlpatterns = [
     path('diagnosticos-imagen/<int:id>/revisar/', PorConstruir.as_view(caso_de_uso='IA-08', metodo='POST'), name='ia-08-diagnosticos-imagen-id-revisar'),
     # --- Rutas anidadas: los hijos de un registro; el padre llega en la ruta y se fija al crear
     path('agentes/<int:padre>/herramientas/', views.AgenteHerramientaViewSet.as_view({'get': 'list', 'post': 'create'}, campo_padre='agente'), name='ia-herramientas-lista'),
-    path('agentes/<int:padre>/herramientas/<int:pk>/', views.AgenteHerramientaViewSet.as_view({'get': 'retrieve', 'put': 'update', 'patch': 'partial_update'}, campo_padre='agente'), name='ia-herramientas-detalle'),
+    path('agentes/<int:padre>/herramientas/<int:pk>/', views.AgenteHerramientaViewSet.as_view({'get': 'retrieve', 'put': 'update', 'patch': 'partial_update', 'delete': 'destroy'}, campo_padre='agente'), name='ia-herramientas-detalle'),
     # --- CRUD de las tablas (al final, para que las acciones de arriba tengan prioridad)
     path('', include(router.urls)),
 ]

@@ -13,11 +13,6 @@ from rest_framework.test import APIClient
 from guayacan.autenticacion import emitir_tokens
 
 
-@pytest.mark.skip(reason='IA-01: por construir')
-def test_ia_01_configurar_agente_herramientas_flujo_principal():
-    """IA-01 · Configurar un agente y sus herramientas"""
-
-
 @pytest.mark.skip(reason='IA-03: por construir')
 def test_ia_03_alimentar_base_conocimiento_flujo_principal():
     """IA-03 · Alimentar la base de conocimiento"""
@@ -124,3 +119,28 @@ def test_ia_02_vencida_y_agente_no_aprueba(ia):
         _sql('select ia.resolver_solicitud(%s, true, null)', otra)
     operario, _ = ia['operario_granja']
     assert operario.post(f'{BANDEJA}{otra}/aprobar/', {}, format='json').status_code == 403
+
+
+AGENTES = '/api/v1/ia/agentes/'
+
+
+def test_ia_01_configurar_agente_herramientas_flujo_principal(ia):
+    """IA-01 de punta a punta: el administrador baja el límite diario de un agente, le liga una herramienta de escritura
+    (2a: advierte que irá a la bandeja), se la quita y pausa el agente. El catálogo de herramientas no se edita por la
+    API y el operario no configura agentes (403)."""
+    admin, _ = ia['administrador']
+    agente = _sql('select min(id) from ia.agente')[0]
+    r = admin.patch(f'{AGENTES}{agente}/', {'limite_costo_diario_usd': '2.50'}, format='json')
+    assert r.status_code == 200 and r.data['limite_costo_diario_usd'] == '2.50', r.data
+    escritura = _sql("select id from ia.herramienta h where (tipo = 'escritura' or requiere_aprobacion) and not exists "
+                     "(select 1 from ia.agente_herramienta x where x.agente_id = %s and x.herramienta_id = h.id) order by id limit 1", agente)[0]
+    r = admin.post(f'{AGENTES}{agente}/herramientas/', {'herramienta': escritura}, format='json')
+    assert r.status_code == 201 and 'bandeja' in r.data['advertencia'], r.data
+    assert admin.delete(f"{AGENTES}{agente}/herramientas/{r.data['id']}/").status_code == 204
+    assert _sql('select count(*) from ia.agente_herramienta where agente_id = %s and herramienta_id = %s', agente, escritura)[0] == 0
+    assert admin.patch(f'{AGENTES}{agente}/', {'activo': False}, format='json').data['activo'] is False
+    assert admin.post('/api/v1/ia/herramientas/', {}, format='json').status_code == 405
+    operario, _ = ia['operario_granja']
+    assert operario.get(AGENTES).status_code == 200
+    assert operario.patch(f'{AGENTES}{agente}/', {'activo': True}, format='json').status_code == 403
+    assert operario.post(f'{AGENTES}{agente}/herramientas/', {'herramienta': escritura}, format='json').status_code == 403

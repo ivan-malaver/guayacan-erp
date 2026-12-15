@@ -38,7 +38,7 @@ class AgenteHerramientaSerializer(ModeloSerializer):
     class Meta:
         model = models.AgenteHerramienta  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        read_only_fields = SOLO_LECTURA + ('agente',)  # el agente llega en la ruta /agentes/{id}/herramientas/
 
 
 # ia.solicitud_aprobacion <-> JSON en /api/v1/ia/solicitudes-aprobacion/
