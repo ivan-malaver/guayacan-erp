@@ -21,46 +21,6 @@ from django.db import transaction  # noqa: F401
 from guayacan.eventos import publicar  # noqa: F401
 
 
-def rie_01_configurar_fuentes_tanques_sistemas_valvulas(*, usuario, **datos):
-    """RIE-01 · Configurar fuentes, tanques, sistemas y válvulas
-
-    Actores: Encargado de finca
-    Fase 1
-    Tablas: riego.fuente_agua, riego.tanque, riego.sistema_riego, riego.valvula
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-25
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para RIE-01:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('riego.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('RIE-01: por construir')
-
-
-def rie_02_registrar_riego_manual(*, usuario, **datos):
-    """RIE-02 · Registrar un riego manual
-
-    Actores: Operario de campo
-    Fase 1
-    Tablas: riego.evento_riego
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-25, RF-19
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para RIE-02:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('riego.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('RIE-02: por construir')
-
-
 def rie_03_regar_automaticamente_reglas(*, usuario, **datos):
     """RIE-03 · Regar automáticamente por reglas
 

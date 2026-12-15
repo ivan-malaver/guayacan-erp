@@ -52,4 +52,4 @@ class EventoRiegoSerializer(ModeloSerializer):
     class Meta:
         model = models.EventoRiego  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        read_only_fields = SOLO_LECTURA + ('registrado_por',)  # RIE-02: lo pone la base con la sesión

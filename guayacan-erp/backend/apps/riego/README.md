@@ -6,8 +6,8 @@ Fuentes de agua, tanques, sistemas de riego, válvulas y eventos de riego (manua
 
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
-| RIE-01 | Configurar fuentes, tanques, sistemas y válvulas | 1 | Encargado de finca | CRUD |
-| RIE-02 | Registrar un riego manual | 1 | Operario de campo | CRUD |
+| RIE-01 | Configurar fuentes, tanques, sistemas y válvulas | 1 | Encargado de finca | CRUD `/api/v1/riego/fuentes-agua/`, `/tanques/`, `/sistemas-riego/` y `/valvulas/`. Leer es abierto; escribir exige `riego.configurar` (administrador y encargado, migración 067). 3a: `riego.validar_valvula()` deja manual la electroválvula mientras no tenga su actuador de IoT |
+| RIE-02 | Registrar un riego manual | 1 | Operario de campo | CRUD `/api/v1/riego/eventos-riego/` (escribir exige `riego.registrar_riego`: administrador, encargado y operario de granja). `riego.preparar_evento()`: el fin va después del inicio (422); si no llegan los litros los estima con el caudal del sistema × minutos; `registrado_por` lo pone la base. Pendiente 2a: crear el evento al terminar la tarea de riego del plan de labores |
 | RIE-03 | Regar automáticamente por reglas | 4 · `riego_automatico` | Pasarela IoT local | CRUD |
 
 ## Tablas
@@ -23,6 +23,8 @@ Fuentes de agua, tanques, sistemas de riego, válvulas y eventos de riego (manua
 ## Reglas de la base que protegen esta app
 
 - `regla determinista en la pasarela`
+- `riego.preparar_evento()`
+- `riego.validar_valvula()`
 
 ## Archivos de esta carpeta
 

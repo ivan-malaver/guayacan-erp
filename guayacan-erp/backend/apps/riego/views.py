@@ -14,13 +14,15 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
+from guayacan.permisos import EscribeConPermiso
 from guayacan.vistas import VistaModelo
 
 from . import models, serializers
 
 
 # CRUD de riego.fuente_agua en /api/v1/riego/fuentes-agua/
-class FuenteAguaViewSet(VistaModelo):
+class FuenteAguaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'riego.configurar'  # RIE-01: administrador y encargado
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.FuenteAgua.objects.all()
     # Cómo se convierten y validan los datos
@@ -28,7 +30,8 @@ class FuenteAguaViewSet(VistaModelo):
 
 
 # CRUD de riego.tanque en /api/v1/riego/tanques/
-class TanqueViewSet(VistaModelo):
+class TanqueViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'riego.configurar'  # RIE-01: administrador y encargado
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Tanque.objects.all()
     # Cómo se convierten y validan los datos
@@ -36,7 +39,8 @@ class TanqueViewSet(VistaModelo):
 
 
 # CRUD de riego.sistema_riego en /api/v1/riego/sistemas-riego/
-class SistemaRiegoViewSet(VistaModelo):
+class SistemaRiegoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'riego.configurar'  # RIE-01: administrador y encargado
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.SistemaRiego.objects.all()
     # Cómo se convierten y validan los datos
@@ -44,7 +48,8 @@ class SistemaRiegoViewSet(VistaModelo):
 
 
 # CRUD de riego.valvula en /api/v1/riego/valvulas/
-class ValvulaViewSet(VistaModelo):
+class ValvulaViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'riego.configurar'  # RIE-01: administrador y encargado
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Valvula.objects.all()
     # Cómo se convierten y validan los datos
@@ -52,7 +57,8 @@ class ValvulaViewSet(VistaModelo):
 
 
 # CRUD de riego.evento_riego en /api/v1/riego/eventos-riego/
-class EventoRiegoViewSet(VistaModelo):
+class EventoRiegoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'riego.registrar_riego'  # RIE-02: administrador, encargado y operario
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.EventoRiego.objects.all()
     # Cómo se convierten y validan los datos

@@ -10508,6 +10508,28 @@ begin
 end $$;
 create trigger tg_movimiento_contable_cuenta before insert or update of cuenta_id on finanzas.movimiento_contable for each row execute function finanzas.validar_movimiento_cuenta();
 
+-- RIE-01 3a: la electroválvula funciona por su actuador de IoT; mientras no lo tenga queda como manual.
+create or replace function riego.validar_valvula() returns trigger language plpgsql as $$
+begin
+  if new.tipo = 'electrovalvula' and new.actuador_id is null then new.tipo := 'manual'; end if;
+  return new;
+end $$;
+create trigger tg_valvula_validar before insert or update on riego.valvula for each row execute function riego.validar_valvula();
+
+-- RIE-02: el fin va después del inicio; si no se midieron, litros = caudal del sistema × minutos. Lo registra quien
+-- tiene la sesión.
+create or replace function riego.preparar_evento() returns trigger language plpgsql as $$
+begin
+  if new.fin is not null and new.fin <= new.inicio then raise exception 'El riego debe terminar después de empezar'; end if;
+  if new.litros_estimados is null and new.fin is not null then
+    select round(s.caudal_l_min * extract(epoch from new.fin - new.inicio) / 60, 1) into new.litros_estimados
+    from riego.valvula v join riego.sistema_riego s on s.id = v.sistema_riego_id where v.id = new.valvula_id;
+  end if;
+  if tg_op = 'INSERT' then new.registrado_por := coalesce(new.registrado_por, nucleo.usuario_actual()); end if;
+  return new;
+end $$;
+create trigger tg_evento_riego_preparar before insert or update on riego.evento_riego for each row execute function riego.preparar_evento();
+
 -- ============================================================================
 -- 6. Índice semántico y rol de la aplicación
 -- ============================================================================

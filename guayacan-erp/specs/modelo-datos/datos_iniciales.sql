@@ -353,6 +353,8 @@ insert into nucleo.permiso (codigo, nombre, modulo) values
  ('finanzas.configurar_plan', 'Configurar el plan de cuentas y los centros de costo', 'finanzas'),
  ('documental.gestionar', 'Crear documentos, subir versiones y vincularlos', 'documental'),
  ('documental.aprobar', 'Enviar a revisión y aprobar versiones de documentos', 'documental'),
+ ('riego.configurar', 'Configurar fuentes, tanques, sistemas y válvulas', 'riego'),
+ ('riego.registrar_riego', 'Registrar riegos manuales', 'riego'),
  ('finanzas.calcular_indicadores', 'Calcular los indicadores financieros', 'finanzas');
 insert into nucleo.rol_permiso (rol_id, permiso_id)
 select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo) in (
@@ -406,6 +408,8 @@ select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo
  ('administrador', 'finanzas.configurar_plan'), ('contador', 'finanzas.configurar_plan'),
  ('administrador', 'documental.gestionar'), ('encargado_finca', 'documental.gestionar'),
  ('administrador', 'documental.aprobar'), ('encargado_finca', 'documental.aprobar'),
+ ('administrador', 'riego.configurar'), ('encargado_finca', 'riego.configurar'),
+ ('administrador', 'riego.registrar_riego'), ('encargado_finca', 'riego.registrar_riego'), ('operario_granja', 'riego.registrar_riego'),
  ('administrador', 'finanzas.calcular_indicadores'), ('contador', 'finanzas.calcular_indicadores'), ('familia', 'finanzas.calcular_indicadores'));
 
 -- Matriz de responsabilidades inicial (R responsable, A aprueba, C consultado, I informado)
