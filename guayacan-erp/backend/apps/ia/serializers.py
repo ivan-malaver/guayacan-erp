@@ -81,7 +81,17 @@ class RecomendacionSerializer(ModeloSerializer):
     class Meta:
         model = models.Recomendacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # IA-04: la decisión y el cierre van por /decidir/ y /cerrar/
+        read_only_fields = SOLO_LECTURA + ('estado', 'resultado', 'motivo_descarte', 'tarea', 'decidida_por', 'decidida_en')
+
+
+class DecidirRecomendacionSerializer(serializers.Serializer):
+    decision = serializers.ChoiceField(['aceptar', 'descartar'])
+    motivo = serializers.CharField(required=False, allow_blank=True)  # la base lo exige al descartar (422)
+
+
+class CerrarRecomendacionSerializer(serializers.Serializer):
+    resultado = serializers.CharField(required=False, allow_blank=True)  # la base lo exige (422)
 
 
 # ia.evaluacion_respuesta <-> JSON en /api/v1/ia/evaluaciones-respuesta/

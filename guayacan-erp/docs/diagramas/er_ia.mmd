@@ -77,6 +77,10 @@ erDiagram
         bigint responsable_id FK
         date fecha_limite
         text resultado
+        text motivo_descarte
+        bigint tarea_id FK
+        bigint decidida_por FK
+        timestamptz decidida_en
     }
     evaluacion_respuesta {
         bigint id PK
@@ -196,6 +200,9 @@ erDiagram
     nucleo_usuario {
         bigint id PK
     }
+    personal_tarea {
+        bigint id PK
+    }
     produccion_lote_animal {
         bigint id PK
     }
@@ -223,8 +230,10 @@ erDiagram
     nucleo_usuario ||--o{ documento_conocimiento : "aprobado_por"
     nucleo_usuario ||--o{ escalamiento : "asignado_a"
     nucleo_usuario ||--o{ escenario : "creado_por"
+    nucleo_usuario ||--o{ recomendacion : "decidida_por"
     nucleo_usuario ||--o{ recomendacion : "responsable_id"
     nucleo_usuario ||--o{ solicitud_aprobacion : "resuelto_por"
+    personal_tarea ||--o{ recomendacion : "tarea_id"
     produccion_lote_animal ||--o{ diagnostico_imagen : "lote_animal_id"
     produccion_siembra ||--o{ diagnostico_imagen : "siembra_id"
     recomendacion ||--o{ decision : "recomendacion_id"

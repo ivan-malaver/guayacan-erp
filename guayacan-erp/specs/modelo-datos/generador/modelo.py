@@ -690,6 +690,10 @@ tabla('ia', 'recomendacion', 1, 'Plan de acción o mejora continua propuesto por
     ('responsable_id', USR, '', 'Responsable'),
     ('fecha_limite', 'date', '', 'Plazo'),
     ('resultado', 'text', '', 'Qué pasó al ejecutarla (aprendizaje)'),
+    ('motivo_descarte', 'text', '', 'Por qué se descartó (el agente no la repite)'),
+    ('tarea_id', 'fk:personal.tarea', '', 'Tarea en que se volvió al aceptarla'),
+    ('decidida_por', USR, '', 'Persona que la aceptó o descartó'),
+    ('decidida_en', 'timestamptz', '', 'Cuándo se decidió'),
 ])
 tabla('ia', 'evaluacion_respuesta', 1, 'Calificación de una respuesta de un agente por el cliente o el administrador; alimenta la mejora de instrucciones y conocimiento.', [
     ('agente_id', 'fk:ia.agente', 'not null', 'Agente evaluado'),

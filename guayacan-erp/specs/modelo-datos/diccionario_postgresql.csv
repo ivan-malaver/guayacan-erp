@@ -774,6 +774,10 @@ ia,recomendacion,Fase 1,estado,text (lista),no,nueva,"valores: nueva, aceptada, 
 ia,recomendacion,Fase 1,responsable_id,bigint,sí,,,nucleo.usuario,Responsable
 ia,recomendacion,Fase 1,fecha_limite,date,sí,,,,Plazo
 ia,recomendacion,Fase 1,resultado,text,sí,,,,Qué pasó al ejecutarla (aprendizaje)
+ia,recomendacion,Fase 1,motivo_descarte,text,sí,,,,Por qué se descartó (el agente no la repite)
+ia,recomendacion,Fase 1,tarea_id,bigint,sí,,,personal.tarea,Tarea en que se volvió al aceptarla
+ia,recomendacion,Fase 1,decidida_por,bigint,sí,,,nucleo.usuario,Persona que la aceptó o descartó
+ia,recomendacion,Fase 1,decidida_en,timestamptz,sí,,,,Cuándo se decidió
 ia,recomendacion,Fase 1,creado_en,timestamptz,no,now(),,,Fecha y hora de creación del registro
 ia,recomendacion,Fase 1,actualizado_en,timestamptz,no,now(),,,Fecha y hora de la última modificación
 ia,evaluacion_respuesta,Fase 1,id,bigint,no,identidad,llave primaria,,Identificador interno (número consecutivo generado por la base de datos)

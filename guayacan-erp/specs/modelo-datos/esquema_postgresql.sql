@@ -1146,6 +1146,10 @@ create table ia.recomendacion (
     responsable_id bigint,
     fecha_limite date,
     resultado text,
+    motivo_descarte text,
+    tarea_id bigint,
+    decidida_por bigint,
+    decidida_en timestamptz,
     creado_en timestamptz not null default now(),
     actualizado_en timestamptz not null default now(),
     unique (predio_id, id)
@@ -4414,6 +4418,8 @@ alter table ia.fragmento_conocimiento add constraint fk_fragmento_conocimiento_d
 alter table ia.recomendacion add constraint fk_recomendacion_predio foreign key (predio_id) references nucleo.predio(id);
 alter table ia.recomendacion add constraint fk_recomendacion_agente_id foreign key (predio_id, agente_id) references ia.agente(predio_id, id);
 alter table ia.recomendacion add constraint fk_recomendacion_responsable_id foreign key (responsable_id) references nucleo.usuario(id);
+alter table ia.recomendacion add constraint fk_recomendacion_tarea_id foreign key (predio_id, tarea_id) references personal.tarea(predio_id, id);
+alter table ia.recomendacion add constraint fk_recomendacion_decidida_por foreign key (decidida_por) references nucleo.usuario(id);
 alter table ia.evaluacion_respuesta add constraint fk_evaluacion_respuesta_predio foreign key (predio_id) references nucleo.predio(id);
 alter table ia.evaluacion_respuesta add constraint fk_evaluacion_respuesta_agente_id foreign key (predio_id, agente_id) references ia.agente(predio_id, id);
 alter table ia.consumo_ia add constraint fk_consumo_ia_predio foreign key (predio_id) references nucleo.predio(id);
@@ -5108,6 +5114,8 @@ create index ix_documento_conocimiento_aprobado_por on ia.documento_conocimiento
 create index ix_fragmento_conocimiento_documento_id on ia.fragmento_conocimiento (documento_id);
 create index ix_recomendacion_agente_id on ia.recomendacion (agente_id);
 create index ix_recomendacion_responsable_id on ia.recomendacion (responsable_id);
+create index ix_recomendacion_tarea_id on ia.recomendacion (tarea_id);
+create index ix_recomendacion_decidida_por on ia.recomendacion (decidida_por);
 create index ix_evaluacion_respuesta_agente_id on ia.evaluacion_respuesta (agente_id);
 create index ix_consumo_ia_agente_id on ia.consumo_ia (agente_id);
 create index ix_publicacion_cuenta_red_id on redes.publicacion (cuenta_red_id);
@@ -10661,6 +10669,41 @@ create or replace function ia.dentro_del_limite(p_agente bigint) returns boolean
   select coalesce((select sum(c.costo_usd) from ia.consumo_ia c where c.agente_id = p_agente and c.fecha = current_date), 0)
          < coalesce((select a.limite_costo_diario_usd from ia.agente a where a.id = p_agente), 'infinity') $$;
 
+-- IA-04 paso 2: el agente propone; una persona acepta o descarta lo nuevo. Aceptada se vuelve una tarea (paso 3);
+-- descartada exige motivo para que el agente no la repita (2a). Devuelve la tarea creada, o null si se descartó.
+create or replace function ia.decidir_recomendacion(p_id bigint, p_aceptar boolean, p_motivo text) returns bigint
+language plpgsql as $$
+declare v ia.recomendacion; v_tarea bigint;
+begin
+  perform nucleo.exigir_persona('decidir una recomendación');
+  select * into v from ia.recomendacion where id = p_id for update;
+  if not found then raise exception 'No hay recomendación %', p_id; end if;
+  if v.estado <> 'nueva' then raise exception 'La recomendación % ya está %', p_id, v.estado; end if;
+  if not p_aceptar and nullif(btrim(p_motivo), '') is null then
+    raise exception 'Para descartar la recomendación % escriba el motivo', p_id;
+  end if;
+  if p_aceptar then
+    insert into personal.tarea (titulo, fecha, prioridad, origen, agente_id)
+    values (left(v.titulo, 150), coalesce(v.fecha_limite, current_date), v.prioridad, 'agente', v.agente_id) returning id into v_tarea;
+  end if;
+  update ia.recomendacion set estado = case when p_aceptar then 'aceptada' else 'descartada' end, tarea_id = v_tarea,
+         motivo_descarte = case when p_aceptar then null else p_motivo end, decidida_por = nucleo.usuario_actual(), decidida_en = now()
+   where id = p_id;
+  return v_tarea;
+end $$;
+
+-- IA-04 paso 3: al cerrar la aceptada se registra si dio resultado (aprendizaje del ciclo PHVA).
+create or replace function ia.cerrar_recomendacion(p_id bigint, p_resultado text) returns void language plpgsql as $$
+declare v_estado text;
+begin
+  perform nucleo.exigir_persona('cerrar una recomendación');
+  select estado into v_estado from ia.recomendacion where id = p_id for update;
+  if v_estado is null then raise exception 'No hay recomendación %', p_id; end if;
+  if v_estado not in ('aceptada', 'en_ejecucion') then raise exception 'Solo se cierra una recomendación aceptada; la % está %', p_id, v_estado; end if;
+  if nullif(btrim(p_resultado), '') is null then raise exception 'Para cerrar la recomendación % escriba si dio resultado', p_id; end if;
+  update ia.recomendacion set estado = 'cumplida', resultado = p_resultado where id = p_id;
+end $$;
+
 -- ============================================================================
 -- 6. Índice semántico y rol de la aplicación
 -- ============================================================================
@@ -11636,6 +11679,10 @@ comment on column ia.recomendacion.estado is 'Situación (valores: nueva, acepta
 comment on column ia.recomendacion.responsable_id is 'Responsable';
 comment on column ia.recomendacion.fecha_limite is 'Plazo';
 comment on column ia.recomendacion.resultado is 'Qué pasó al ejecutarla (aprendizaje)';
+comment on column ia.recomendacion.motivo_descarte is 'Por qué se descartó (el agente no la repite)';
+comment on column ia.recomendacion.tarea_id is 'Tarea en que se volvió al aceptarla';
+comment on column ia.recomendacion.decidida_por is 'Persona que la aceptó o descartó';
+comment on column ia.recomendacion.decidida_en is 'Cuándo se decidió';
 comment on column ia.recomendacion.creado_en is 'Fecha y hora de creación del registro';
 comment on column ia.recomendacion.actualizado_en is 'Fecha y hora de la última modificación';
 comment on table ia.evaluacion_respuesta is 'Calificación de una respuesta de un agente por el cliente o el administrador; alimenta la mejora de instrucciones y conocimiento.';

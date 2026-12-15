@@ -18,11 +18,6 @@ def test_ia_03_alimentar_base_conocimiento_flujo_principal():
     """IA-03 · Alimentar la base de conocimiento"""
 
 
-@pytest.mark.skip(reason='IA-04: por construir')
-def test_ia_04_recibir_seguir_recomendaciones_mejora_flujo_principal():
-    """IA-04 · Recibir y seguir recomendaciones de mejora"""
-
-
 @pytest.mark.skip(reason='IA-07: por construir')
 def test_ia_07_pronosticar_demanda_flujo_principal():
     """IA-07 · Pronosticar la demanda"""
@@ -179,3 +174,43 @@ def test_ia_05_evaluar_respuestas_agentes_flujo_principal(ia):
     r = admin.post(EVALUACIONES, {'agente': agente, 'mensaje_ref': '6750a1b2c3d4e5f601234567', 'calificacion': 6}, format='json')
     assert r.status_code == 422, r.data
     assert admin.patch(f"{EVALUACIONES}{semana[0]['id']}/", {'calificacion': 5}, format='json').status_code == 405
+
+
+RECOMENDACIONES = '/api/v1/ia/recomendaciones/'
+
+
+def _recomendacion(admin, titulo='Vacunar contra Newcastle antes de la ola de frío'):
+    r = admin.post(RECOMENDACIONES, {'agente': _sql('select min(id) from ia.agente')[0], 'tipo': 'produccion', 'titulo': titulo,
+                                     'descripcion': 'La mortalidad subió 3 semanas seguidas', 'evidencia': {'mortalidad_pct': [1.2, 1.8, 2.4]},
+                                     'prioridad': 'alta', 'fecha_limite': '2026-12-20'}, format='json')
+    assert r.status_code == 201 and r.data['estado'] == 'nueva', r.data
+    return r.data['id']
+
+
+def test_ia_04_recibir_seguir_recomendaciones_flujo_principal(ia):
+    """IA-04 de punta a punta: el administrador acepta la recomendación y se vuelve una tarea con su plazo y prioridad;
+    al cerrarla anota si dio resultado. Otra se descarta con motivo (sin motivo, 422) y el motivo llega al agente. Lo
+    decidido no se decide otra vez (422) y el operario no decide (403)."""
+    admin, admin_id = ia['administrador']
+    aceptada = _recomendacion(admin)
+    r = admin.post(f'{RECOMENDACIONES}{aceptada}/decidir/', {'decision': 'aceptar'}, format='json')
+    assert r.status_code == 200 and (r.data['estado'], r.data['decidida_por']) == ('aceptada', admin_id) and r.data['tarea'], r.data
+    assert _sql('select fecha::text, prioridad, origen from personal.tarea where id = %s', r.data['tarea']) == ('2026-12-20', 'alta', 'agente')
+    r = admin.post(f'{RECOMENDACIONES}{aceptada}/decidir/', {'decision': 'descartar', 'motivo': 'x'}, format='json')
+    assert r.status_code == 422 and 'ya est' in str(r.data), r.data
+    r = admin.post(f'{RECOMENDACIONES}{aceptada}/cerrar/', {}, format='json')
+    assert r.status_code == 422 and 'resultado' in str(r.data), r.data
+    r = admin.post(f'{RECOMENDACIONES}{aceptada}/cerrar/', {'resultado': 'La mortalidad bajó a 0,9 %'}, format='json')
+    assert r.status_code == 200 and r.data['estado'] == 'cumplida', r.data
+    descartada = _recomendacion(admin, 'Bajar el precio del huevo AA')
+    r = admin.post(f'{RECOMENDACIONES}{descartada}/decidir/', {'decision': 'descartar'}, format='json')
+    assert r.status_code == 422 and 'motivo' in str(r.data), r.data
+    r = admin.post(f'{RECOMENDACIONES}{descartada}/decidir/', {'decision': 'descartar', 'motivo': 'Ya hay contrato con el hotel'},
+                   format='json')
+    assert r.status_code == 200 and r.data['estado'] == 'descartada', r.data
+    assert _sql("select carga->>'motivo' from nucleo.evento_salida where tipo_evento = 'ia.recomendacion_descartada' and entidad_id = %s",
+                descartada) == ('Ya hay contrato con el hotel',)
+    operario, _ = ia['operario_granja']
+    otra = _recomendacion(admin, 'Otra')
+    assert operario.post(f'{RECOMENDACIONES}{otra}/decidir/', {'decision': 'aceptar'}, format='json').status_code == 403
+    assert admin.patch(f'{RECOMENDACIONES}{otra}/', {'estado': 'aceptada'}, format='json').status_code == 405

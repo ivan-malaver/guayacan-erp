@@ -1553,6 +1553,10 @@ Plan de acción o mejora continua propuesto por un agente analista, con su segui
 | `responsable_id` | bigint | sí | `nucleo.usuario` | Responsable |
 | `fecha_limite` | date | sí |  | Plazo |
 | `resultado` | text | sí |  | Qué pasó al ejecutarla (aprendizaje) |
+| `motivo_descarte` | text | sí |  | Por qué se descartó (el agente no la repite) |
+| `tarea_id` | bigint | sí | `personal.tarea` | Tarea en que se volvió al aceptarla |
+| `decidida_por` | bigint | sí | `nucleo.usuario` | Persona que la aceptó o descartó |
+| `decidida_en` | timestamptz | sí |  | Cuándo se decidió |
 
 ### `ia.evaluacion_respuesta` · Fase 1 · por finca
 

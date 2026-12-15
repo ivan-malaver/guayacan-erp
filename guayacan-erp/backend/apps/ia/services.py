@@ -79,24 +79,27 @@ def ia_03_alimentar_base_conocimiento(*, usuario, **datos):
     raise NotImplementedError('IA-03: por construir')
 
 
-def ia_04_recibir_seguir_recomendaciones_mejora(*, usuario, **datos):
-    """IA-04 · Recibir y seguir recomendaciones de mejora
+def ia_04_decidir_recomendacion(*, recomendacion_id, aceptar, motivo=None):
+    """IA-04 paso 2 · Una persona acepta o descarta lo que propone el Analista de negocio (ciclo PHVA).
 
-    Actores: Administrador, Familia; secundarios: Analista de negocio (IA)
-    Fase 1
-    Tablas: ia.recomendacion
-    Reglas en la base: ciclo PHVA semanal
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-23
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Reglas en la base: ia.decidir_recomendacion() (solo lo nuevo; aceptar crea la tarea, paso 3; descartar exige motivo,
+    2a). Avisa al agente con ia.recomendacion_aceptada o ia.recomendacion_descartada (con el motivo, para no repetirla).
     """
-    # Por construir. Pasos sugeridos para IA-04:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: ciclo PHVA semanal
-    # 4. publicar('ia.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('IA-04: por construir')
+    with transaction.atomic():
+        with connection.cursor() as cur:
+            cur.execute('select ia.decidir_recomendacion(%s, %s, %s)', [recomendacion_id, aceptar, motivo])
+        recomendacion = models.Recomendacion.objects.get(pk=recomendacion_id)
+        publicar('ia.recomendacion_aceptada' if aceptar else 'ia.recomendacion_descartada', 'ia.recomendacion', recomendacion.id,
+                 {'agente_id': recomendacion.agente_id, 'tipo': recomendacion.tipo, 'tarea_id': recomendacion.tarea_id,
+                  'motivo': recomendacion.motivo_descarte})
+    return recomendacion
+
+
+def ia_04_cerrar_recomendacion(*, recomendacion_id, resultado):
+    """IA-04 paso 3 · Cierra la aceptada con lo que pasó al ejecutarla (ia.cerrar_recomendacion())."""
+    with transaction.atomic(), connection.cursor() as cur:
+        cur.execute('select ia.cerrar_recomendacion(%s, %s)', [recomendacion_id, resultado])
+    return models.Recomendacion.objects.get(pk=recomendacion_id)
 
 
 def ia_05_evaluar_respuesta(*, usuario, es_agente, **datos):

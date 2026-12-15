@@ -92,10 +92,14 @@ class FragmentoConocimientoViewSet(VistaModelo):
 
 # CRUD de ia.recomendacion en /api/v1/ia/recomendaciones/
 class RecomendacionViewSet(VistaModelo):
-    # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
-    queryset = models.Recomendacion.objects.all()
-    # Cómo se convierten y validan los datos
+    # IA-04: el agente las crea; una persona decide con /decidir/ y cierra con /cerrar/ (no se editan)
+    queryset = models.Recomendacion.objects.order_by('-creado_en', '-id')
     serializer_class = serializers.RecomendacionSerializer
+    http_method_names = ['get', 'post', 'head', 'options']
+
+    def get_queryset(self):
+        estado = self.request.query_params.get('estado')
+        return super().get_queryset().filter(estado=estado) if estado else super().get_queryset()
 
 
 # CRUD de ia.evaluacion_respuesta en /api/v1/ia/evaluaciones-respuesta/
@@ -216,3 +220,29 @@ class ResolverSolicitud(APIView):
             argumentos = {'motivo': datos.validated_data.get('motivo') or None}
         solicitud = services.ia_02_resolver_solicitud(usuario=request.user, solicitud_id=id, aprobar=self.aprobar, **argumentos)
         return Response(serializers.SolicitudAprobacionSerializer(solicitud).data)
+
+
+class DecidirRecomendacion(APIView):
+    """IA-04 paso 2 · POST /api/v1/ia/recomendaciones/{id}/decidir/ {decision: aceptar | descartar, motivo}
+    (permiso ia.decidir_recomendacion: administrador y familia; solo personas)."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('ia.decidir_recomendacion')]
+
+    def post(self, request, id):
+        datos = serializers.DecidirRecomendacionSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        recomendacion = services.ia_04_decidir_recomendacion(recomendacion_id=id, aceptar=datos.validated_data['decision'] == 'aceptar',
+                                                             motivo=datos.validated_data.get('motivo') or None)
+        return Response(serializers.RecomendacionSerializer(recomendacion).data)
+
+
+class CerrarRecomendacion(APIView):
+    """IA-04 paso 3 · POST /api/v1/ia/recomendaciones/{id}/cerrar/ {resultado} (mismo permiso)."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('ia.decidir_recomendacion')]
+
+    def post(self, request, id):
+        datos = serializers.CerrarRecomendacionSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        recomendacion = services.ia_04_cerrar_recomendacion(recomendacion_id=id, resultado=datos.validated_data.get('resultado') or None)
+        return Response(serializers.RecomendacionSerializer(recomendacion).data)

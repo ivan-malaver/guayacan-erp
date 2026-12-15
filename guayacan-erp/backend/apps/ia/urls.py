@@ -34,6 +34,9 @@ router.register('escenarios', views.EscenarioViewSet, basename='ia-escenarios') 
 router.register('decisiones', views.DecisionViewSet, basename='ia-decisiones')  # tabla ia.decision
 
 urlpatterns = [
+    # IA-04 · Recibir y seguir recomendaciones: POST /api/v1/ia/recomendaciones/{id}/decidir/ y /cerrar/
+    path('recomendaciones/<int:id>/decidir/', views.DecidirRecomendacion.as_view(), name='ia-04-recomendaciones-id-decidir'),
+    path('recomendaciones/<int:id>/cerrar/', views.CerrarRecomendacion.as_view(), name='ia-04-recomendaciones-id-cerrar'),
     # --- Acciones de los casos de uso (responden 501 «por construir» hasta que se programen)
     # IA-02 · Resolver la bandeja de aprobaciones: POST /api/v1/ia/solicitudes-aprobacion/{id}/aprobar/
     path('solicitudes-aprobacion/<int:id>/aprobar/', views.ResolverSolicitud.as_view(aprobar=True), name='ia-02-solicitudes-aprobacion-id-aprobar'),
