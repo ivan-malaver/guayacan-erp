@@ -1225,6 +1225,7 @@ Plan Único de Cuentas (PUC) adaptado a la finca.
 | `nivel` | smallint | no |  | 1 clase, 2 grupo, 3 cuenta, 4 subcuenta, 5 auxiliar |
 | `padre_id` | bigint | sí | `finanzas.cuenta_contable` | Cuenta superior |
 | `acepta_movimiento` | boolean | no |  | Solo las auxiliares reciben movimientos |
+| `activa` | boolean | no |  | Falso = desactivada: conserva sus movimientos pero no recibe nuevos (FIN-01 1a) |
 
 ### `finanzas.centro_costo` · Fase 1 · por finca
 

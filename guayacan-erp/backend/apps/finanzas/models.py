@@ -53,6 +53,7 @@ class CuentaContable(models.Model):
     nivel = models.SmallIntegerField(db_comment='1 clase, 2 grupo, 3 cuenta, 4 subcuenta, 5 auxiliar')
     padre = models.ForeignKey('finanzas.CuentaContable', models.DO_NOTHING, db_column='padre_id', related_name='+', db_constraint=False, null=True, blank=True, db_comment='Cuenta superior')
     acepta_movimiento = models.BooleanField(db_default=False, db_comment='Solo las auxiliares reciben movimientos')
+    activa = models.BooleanField(db_default=True, db_comment='Falso = desactivada: conserva sus movimientos pero no recibe nuevos (FIN-01 1a)')
     # Fechas de control: las pone la base (el disparador nucleo.marcar_actualizado() renueva actualizado_en)
     creado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Creación del registro')
     actualizado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Última modificación (la pone la base)')

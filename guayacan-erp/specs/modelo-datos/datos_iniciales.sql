@@ -350,6 +350,7 @@ insert into nucleo.permiso (codigo, nombre, modulo) values
  ('terceros.gestionar_empleados', 'Registrar empleados con su cargo, salario o jornal', 'terceros'),
  ('agenda.gestionar_recursos', 'Configurar recursos agendables', 'agenda'),
  ('agenda.agendar', 'Agendar, mover y cancelar citas en recursos', 'agenda'),
+ ('finanzas.configurar_plan', 'Configurar el plan de cuentas y los centros de costo', 'finanzas'),
  ('finanzas.calcular_indicadores', 'Calcular los indicadores financieros', 'finanzas');
 insert into nucleo.rol_permiso (rol_id, permiso_id)
 select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo) in (
@@ -400,6 +401,7 @@ select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo
  ('administrador', 'terceros.gestionar_empleados'), ('contador', 'terceros.gestionar_empleados'),
  ('administrador', 'agenda.gestionar_recursos'),
  ('administrador', 'agenda.agendar'), ('encargado_finca', 'agenda.agendar'), ('vendedor', 'agenda.agendar'),
+ ('administrador', 'finanzas.configurar_plan'), ('contador', 'finanzas.configurar_plan'),
  ('administrador', 'finanzas.calcular_indicadores'), ('contador', 'finanzas.calcular_indicadores'), ('familia', 'finanzas.calcular_indicadores'));
 
 -- Matriz de responsabilidades inicial (R responsable, A aprueba, C consultado, I informado)

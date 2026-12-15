@@ -27,26 +27,6 @@ from guayacan.eventos import publicar
 from . import models
 
 
-def fin_01_configurar_plan_cuentas_centros_costo(*, usuario, **datos):
-    """FIN-01 · Configurar el plan de cuentas y los centros de costo
-
-    Actores: Contador
-    Fase 1
-    Tablas: finanzas.cuenta_contable, finanzas.centro_costo
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RF-17
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para FIN-01:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('finanzas.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('FIN-01: por construir')
-
-
 def fin_02_contabilizar_comprobante(*, usuario, comprobante_id):
     """FIN-02 · Contabilizar un comprobante
 

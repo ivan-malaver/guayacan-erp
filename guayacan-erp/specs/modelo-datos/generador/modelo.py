@@ -596,6 +596,7 @@ tabla('finanzas', 'cuenta_contable', 1, 'Plan Único de Cuentas (PUC) adaptado a
     ('nivel', 'smallint', 'not null', '1 clase, 2 grupo, 3 cuenta, 4 subcuenta, 5 auxiliar'),
     ('padre_id', 'fk:finanzas.cuenta_contable', '', 'Cuenta superior'),
     ('acepta_movimiento', 'boolean', 'not null default false', 'Solo las auxiliares reciben movimientos'),
+    ('activa', 'boolean', 'not null default true', 'Falso = desactivada: conserva sus movimientos pero no recibe nuevos (FIN-01 1a)'),
 ])
 tabla('finanzas', 'centro_costo', 1, 'Unidad de negocio para medir rentabilidad (avícola, ovino-caprino, piscícola, ciclo corto, perennes, turismo, administración).', [
     ('codigo', 'varchar(10)', 'not null unique', 'Código, ej. AVI'),

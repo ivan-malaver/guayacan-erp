@@ -6,7 +6,7 @@ Plan de cuentas (PUC), centros de costo, comprobantes y movimientos contables.
 
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
-| FIN-01 | Configurar el plan de cuentas y los centros de costo | 1 | Contador | CRUD |
+| FIN-01 | Configurar el plan de cuentas y los centros de costo | 1 | Contador | CRUD `/api/v1/finanzas/cuentas-contable/` y `/centros-costo/`. Leer es abierto; escribir exige `finanzas.configurar_plan` (administrador y contador, migración 065; el PUC es catálogo compartido entre fincas). `finanzas.validar_cuenta()`: la subcuenta empieza con el código de su cuenta superior y la base le pone el nivel. `finanzas.validar_movimiento_cuenta()`: solo las cuentas activas que aceptan movimiento reciben líneas (422). 1a: la cuenta con movimientos no se borra (llave foránea); se desactiva con `PATCH {activa: false}` y conserva lo que tiene. Pendiente: ligar centros de costo a las líneas de negocio (EST-01) |
 | FIN-02 | Contabilizar un comprobante | 1 | Contador | borrador: CRUD de `comprobantes/` y `comprobantes/{id}/movimientos/`<br>`POST /api/v1/finanzas/comprobantes/{id}/contabilizar/` (permiso `finanzas.contabilizar`) |
 | FIN-03 | Anular un comprobante o registrar una nota | 1 | Contador | `POST /api/v1/finanzas/comprobantes/{id}/anular/` {motivo} (permiso `finanzas.anular_comprobante`)<br>nota: CRUD + FIN-02 |
 | FIN-04 | Cerrar el periodo contable | 1 | Contador | `POST /api/v1/finanzas/periodos-contable/{id}/cerrar/` (permiso `finanzas.cerrar_periodo`) |
@@ -58,6 +58,8 @@ Plan de cuentas (PUC), centros de costo, comprobantes y movimientos contables.
 - `finanzas.saldo()`
 - `finanzas.validar_clasificacion()`
 - `finanzas.validar_cuadre()`
+- `finanzas.validar_cuenta()`
+- `finanzas.validar_movimiento_cuenta()`
 - `finanzas.validar_presupuesto_detalle()`
 - `finanzas.validar_reporte_indicadores()`
 

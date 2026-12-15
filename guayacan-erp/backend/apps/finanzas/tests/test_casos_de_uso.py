@@ -7,16 +7,11 @@ Cada función es la prueba del flujo principal de un caso de uso. Están marcada
 3. Corra pytest desde la carpeta backend (necesita la base cargada; ver INSTALAR.md)."""
 import pytest
 from django.contrib.auth import get_user_model
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
 from rest_framework.test import APIClient
 
 from guayacan.autenticacion import emitir_tokens
 from guayacan.contexto import Contexto, fijar
-
-
-@pytest.mark.skip(reason='FIN-01: por construir')
-def test_fin_01_configurar_plan_cuentas_centros_costo_flujo_principal():
-    """FIN-01 · Configurar el plan de cuentas y los centros de costo"""
 
 
 def _fila(sql, *params):
@@ -415,3 +410,55 @@ def test_fin_11_gestionar_anticipos_proveedores_flujo_principal():
 @pytest.mark.skip(reason='FIN-12: por construir')
 def test_fin_12_emitir_informe_indicadores_para_credito_flujo_principal():
     """FIN-12 · Emitir un informe de indicadores para crédito"""
+
+
+CUENTAS = '/api/v1/finanzas/cuentas-contable/'
+
+
+def test_fin_01_configurar_plan_cuentas_centros_costo_flujo_principal(fin_02):
+    """FIN-01 de punta a punta: el contador agrega la subcuenta 110505 «Caja general» bajo Caja (la base la pone un nivel
+    más abajo) y el centro de costo de apicultura. La subcuenta recibe movimientos; desactivada (1a) ya no recibe nuevos,
+    conserva los que tiene y no se puede borrar."""
+    contador, _ = fin_02
+    caja = _fila("select id, nivel from finanzas.cuenta_contable where codigo = '1105'")
+    r = contador.post(CUENTAS, {'codigo': '110505', 'nombre': 'Caja general', 'naturaleza': 'debito', 'nivel': 1, 'padre': caja[0],
+                                'acepta_movimiento': True}, format='json')
+    assert r.status_code == 201 and r.data['nivel'] == caja[1] + 1 and r.data['activa'] is True, r.data
+    subcuenta = r.data['id']
+    r = contador.post('/api/v1/finanzas/centros-costo/', {'codigo': 'API', 'nombre': 'Apicultura'}, format='json')
+    assert r.status_code == 201, r.data
+    comprobante = contador.post('/api/v1/finanzas/comprobantes/', {'tipo': 'ingreso', 'numero': 'RC-FIN01', 'descripcion': 'Prueba',
+                                                                   'fecha': str(_fila('select current_date')[0])}, format='json').data['id']
+    movimientos = f'/api/v1/finanzas/comprobantes/{comprobante}/movimientos/'
+    assert contador.post(movimientos, {'cuenta': subcuenta, 'debito': 1000, 'credito': 0}, format='json').status_code == 201
+    assert contador.patch(f'{CUENTAS}{subcuenta}/', {'activa': False}, format='json').status_code == 200
+    r = contador.post(movimientos, {'cuenta': subcuenta, 'debito': 500, 'credito': 0}, format='json')
+    assert r.status_code == 422 and 'no recibe movimientos' in str(r.data), r.data
+    assert _fila('select count(*) from finanzas.movimiento_contable where cuenta_id = %s', subcuenta)[0] == 1
+    with pytest.raises(IntegrityError), transaction.atomic():
+        _fila('delete from finanzas.cuenta_contable where id = %s', subcuenta)
+
+
+def test_fin_01_reglas_del_plan_422(fin_02):
+    """La subcuenta que no empieza con el código de su cuenta superior y la cuenta que no es auxiliar no reciben líneas."""
+    contador, _ = fin_02
+    caja = _fila("select id from finanzas.cuenta_contable where codigo = '1105'")[0]
+    r = contador.post(CUENTAS, {'codigo': '220599', 'nombre': 'Mal ubicada', 'naturaleza': 'debito', 'nivel': 4, 'padre': caja},
+                      format='json')
+    assert r.status_code == 422 and 'debe empezar' in str(r.data), r.data
+    titulo = contador.post(CUENTAS, {'codigo': '110510', 'nombre': 'Cajas menores', 'naturaleza': 'debito', 'nivel': 4, 'padre': caja},
+                           format='json').data['id']
+    comprobante = contador.post('/api/v1/finanzas/comprobantes/', {'tipo': 'ingreso', 'numero': 'RC-FIN01B', 'descripcion': 'Prueba',
+                                                                   'fecha': str(_fila('select current_date')[0])}, format='json').data['id']
+    r = contador.post(f'/api/v1/finanzas/comprobantes/{comprobante}/movimientos/', {'cuenta': titulo, 'debito': 1, 'credito': 0},
+                      format='json')
+    assert r.status_code == 422 and 'no es auxiliar' in str(r.data), r.data
+
+
+def test_fin_01_sin_permiso_403(fin_02):
+    """El vendedor ve el plan de cuentas pero no lo cambia ni crea centros de costo (403)."""
+    _, predio = fin_02
+    vendedor = _api('vendedor', 'vendedor-fin01@prueba.local', predio)
+    assert vendedor.get(CUENTAS).status_code == 200
+    assert vendedor.post(CUENTAS, {'codigo': '9', 'nombre': 'X', 'naturaleza': 'debito', 'nivel': 1}, format='json').status_code == 403
+    assert vendedor.post('/api/v1/finanzas/centros-costo/', {'codigo': 'X', 'nombre': 'X'}, format='json').status_code == 403

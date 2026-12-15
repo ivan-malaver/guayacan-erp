@@ -19,14 +19,15 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from guayacan.permisos import SoloPersonas, requiere
+from guayacan.permisos import EscribeConPermiso, SoloPersonas, requiere
 from guayacan.vistas import VistaModelo
 
 from . import models, serializers, services
 
 
 # CRUD de finanzas.cuenta_contable en /api/v1/finanzas/cuentas-contable/
-class CuentaContableViewSet(VistaModelo):
+class CuentaContableViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'finanzas.configurar_plan'  # FIN-01: administrador y contador; 1a: desactivar = PATCH activa
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.CuentaContable.objects.all()
     # Cómo se convierten y validan los datos
@@ -34,7 +35,8 @@ class CuentaContableViewSet(VistaModelo):
 
 
 # CRUD de finanzas.centro_costo en /api/v1/finanzas/centros-costo/
-class CentroCostoViewSet(VistaModelo):
+class CentroCostoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'finanzas.configurar_plan'  # FIN-01
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.CentroCosto.objects.all()
     # Cómo se convierten y validan los datos

@@ -3847,6 +3847,33 @@ create trigger tg_cliente_marcar_rol after insert on terceros.cliente for each r
 create trigger tg_proveedor_marcar_rol after insert on terceros.proveedor for each row execute function terceros.marcar_rol();
 create trigger tg_empleado_marcar_rol after insert on terceros.empleado for each row execute function terceros.marcar_rol();
 
+-- FIN-01: una subcuenta empieza con el código de su cuenta superior y queda un nivel más abajo (la base lo calcula).
+-- 1a: la cuenta con movimientos no se borra (la llave foránea lo impide): se desactiva.
+create or replace function finanzas.validar_cuenta() returns trigger language plpgsql as $$
+declare v_padre finanzas.cuenta_contable;
+begin
+  if new.padre_id is not null then
+    select * into v_padre from finanzas.cuenta_contable where id = new.padre_id;
+    if new.codigo not like v_padre.codigo || '_%' then
+      raise exception 'La subcuenta % debe empezar con el código de su cuenta superior %', new.codigo, v_padre.codigo;
+    end if;
+    new.nivel := v_padre.nivel + 1;
+  end if;
+  return new;
+end $$;
+create trigger tg_cuenta_contable_validar before insert or update on finanzas.cuenta_contable for each row execute function finanzas.validar_cuenta();
+
+-- FIN-01: solo las cuentas activas que aceptan movimiento reciben líneas.
+create or replace function finanzas.validar_movimiento_cuenta() returns trigger language plpgsql as $$
+begin
+  if not exists (select 1 from finanzas.cuenta_contable where id = new.cuenta_id and acepta_movimiento and activa) then
+    raise exception 'La cuenta % no recibe movimientos: está desactivada o no es auxiliar',
+      (select codigo from finanzas.cuenta_contable where id = new.cuenta_id);
+  end if;
+  return new;
+end $$;
+create trigger tg_movimiento_contable_cuenta before insert or update of cuenta_id on finanzas.movimiento_contable for each row execute function finanzas.validar_movimiento_cuenta();
+
 -- ============================================================================
 -- 6. Índice semántico y rol de la aplicación
 -- ============================================================================
