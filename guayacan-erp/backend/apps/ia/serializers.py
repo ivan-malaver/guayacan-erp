@@ -89,7 +89,7 @@ class EvaluacionRespuestaSerializer(ModeloSerializer):
     class Meta:
         model = models.EvaluacionRespuesta  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        read_only_fields = SOLO_LECTURA + ('origen',)  # IA-05: lo decide el servidor según quién califica
 
 
 # ia.consumo_ia <-> JSON en /api/v1/ia/consumos/

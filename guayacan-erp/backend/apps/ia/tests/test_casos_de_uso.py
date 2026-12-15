@@ -23,11 +23,6 @@ def test_ia_04_recibir_seguir_recomendaciones_mejora_flujo_principal():
     """IA-04 · Recibir y seguir recomendaciones de mejora"""
 
 
-@pytest.mark.skip(reason='IA-05: por construir')
-def test_ia_05_evaluar_respuestas_agentes_flujo_principal():
-    """IA-05 · Evaluar las respuestas de los agentes"""
-
-
 @pytest.mark.skip(reason='IA-07: por construir')
 def test_ia_07_pronosticar_demanda_flujo_principal():
     """IA-07 · Pronosticar la demanda"""
@@ -158,3 +153,29 @@ def test_ia_06_controlar_consumo_costo_ia_flujo_principal(ia):
              if f['modelo'] == 'prueba-ia06']
     assert [(f['solicitudes'], f['tokens_entrada'], f['costo_usd']) for f in filas] == [(2, 1500, '0.0600')], filas
     assert admin.post('/api/v1/ia/consumos/', {}, format='json').status_code == 405
+
+
+EVALUACIONES = '/api/v1/ia/evaluaciones-respuesta/'
+
+
+def test_ia_05_evaluar_respuestas_agentes_flujo_principal(ia):
+    """IA-05 de punta a punta: una persona sin permiso califica como cliente (aunque pida otro origen); el administrador
+    revisa la semana del agente, anota la corrección y esta sale hacia la base de conocimiento. Fuera de 1 a 5, 422; una
+    calificación no se edita (405)."""
+    admin, _ = ia['administrador']
+    operario, _ = ia['operario_granja']
+    agente = _sql('select min(id) from ia.agente')[0]
+    r = operario.post(EVALUACIONES, {'agente': agente, 'mensaje_ref': '6750a1b2c3d4e5f601234567', 'calificacion': 2,
+                                     'motivo': 'incompleta', 'origen': 'administrador'}, format='json')
+    assert r.status_code == 201 and r.data['origen'] == 'cliente', r.data
+    r = admin.post(EVALUACIONES, {'agente': agente, 'mensaje_ref': '6750a1b2c3d4e5f601234567', 'calificacion': 3, 'motivo': 'incompleta',
+                                  'comentario': 'Faltó decir que el despacho a Pasto es los martes'}, format='json')
+    assert r.status_code == 201 and r.data['origen'] == 'administrador', r.data
+    assert _sql("select carga->>'comentario' from nucleo.evento_salida where tipo_evento = 'ia.respuesta_corregida' and entidad_id = %s",
+                r.data['id']) == ('Faltó decir que el despacho a Pasto es los martes',)
+    hoy = str(_sql('select current_date')[0])
+    semana = admin.get(EVALUACIONES, {'agente': agente, 'origen': 'cliente', 'desde': hoy, 'hasta': hoy}).data['results']
+    assert semana and all(e['origen'] == 'cliente' for e in semana), semana
+    r = admin.post(EVALUACIONES, {'agente': agente, 'mensaje_ref': '6750a1b2c3d4e5f601234567', 'calificacion': 6}, format='json')
+    assert r.status_code == 422, r.data
+    assert admin.patch(f"{EVALUACIONES}{semana[0]['id']}/", {'calificacion': 5}, format='json').status_code == 405

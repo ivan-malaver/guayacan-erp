@@ -366,6 +366,7 @@ insert into nucleo.permiso (codigo, nombre, modulo) values
  ('nucleo.configurar_finca', 'Configurar la finca, sus zonas y el mapa', 'nucleo'),
  ('ia.resolver_bandeja', 'Aprobar o rechazar lo que proponen los agentes', 'ia'),
  ('ia.configurar_agentes', 'Configurar agentes de IA y sus herramientas', 'ia'),
+ ('ia.evaluar_respuestas', 'Revisar y corregir las respuestas de los agentes', 'ia'),
  ('finanzas.calcular_indicadores', 'Calcular los indicadores financieros', 'finanzas');
 insert into nucleo.rol_permiso (rol_id, permiso_id)
 select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo) in (
@@ -432,6 +433,7 @@ select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo
  ('administrador', 'nucleo.configurar_finca'),
  ('administrador', 'ia.resolver_bandeja'),
  ('administrador', 'ia.configurar_agentes'),
+ ('administrador', 'ia.evaluar_respuestas'),
  ('administrador', 'finanzas.calcular_indicadores'), ('contador', 'finanzas.calcular_indicadores'), ('familia', 'finanzas.calcular_indicadores'));
 
 -- Matriz de responsabilidades inicial (R responsable, A aprueba, C consultado, I informado)

@@ -99,24 +99,27 @@ def ia_04_recibir_seguir_recomendaciones_mejora(*, usuario, **datos):
     raise NotImplementedError('IA-04: por construir')
 
 
-def ia_05_evaluar_respuestas_agentes(*, usuario, **datos):
-    """IA-05 · Evaluar las respuestas de los agentes
+def ia_05_evaluar_respuesta(*, usuario, es_agente, **datos):
+    """IA-05 · Califica una respuesta de un agente (1 a 5, con motivo y comentario) ligada al mensaje de MongoDB.
 
-    Actores: Cliente, Administrador
-    Fase 1
-    Tablas: ia.evaluacion_respuesta
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-23
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    El origen no lo elige quien califica: la sesión de un agente es evaluacion_automatica; quien tiene ia.evaluar_respuestas
+    (administrador) es administrador; los demás, cliente (paso 1; 1a: si no califica, no hay fila). Paso 3: la corrección
+    de un administrador (con comentario) publica ia.respuesta_corregida para la base de conocimiento o las instrucciones.
     """
-    # Por construir. Pasos sugeridos para IA-05:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('ia.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('IA-05: por construir')
+    if es_agente:
+        origen = 'evaluacion_automatica'
+    elif tiene_permiso(usuario.pk, 'ia.evaluar_respuestas'):
+        origen = 'administrador'
+    else:
+        origen = 'cliente'
+    with transaction.atomic():
+        evaluacion = models.EvaluacionRespuesta.objects.create(origen=origen, **datos)
+        evaluacion.refresh_from_db()
+        if origen == 'administrador' and evaluacion.comentario:
+            publicar('ia.respuesta_corregida', 'ia.evaluacion_respuesta', evaluacion.id,
+                     {'agente_id': evaluacion.agente_id, 'mensaje_ref': evaluacion.mensaje_ref, 'motivo': evaluacion.motivo,
+                      'comentario': evaluacion.comentario})
+    return evaluacion
 
 
 def ia_07_pronosticar_demanda(*, usuario, **datos):

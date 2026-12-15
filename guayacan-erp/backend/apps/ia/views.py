@@ -100,10 +100,27 @@ class RecomendacionViewSet(VistaModelo):
 
 # CRUD de ia.evaluacion_respuesta en /api/v1/ia/evaluaciones-respuesta/
 class EvaluacionRespuestaViewSet(VistaModelo):
-    # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
-    queryset = models.EvaluacionRespuesta.objects.all()
-    # Cómo se convierten y validan los datos
+    # IA-05: una calificación no se edita; la revisión semanal filtra por ?agente=&origen=&desde=&hasta=
+    queryset = models.EvaluacionRespuesta.objects.order_by('-creado_en', '-id')
     serializer_class = serializers.EvaluacionRespuestaSerializer
+    http_method_names = ['get', 'post', 'head', 'options']
+
+    def get_queryset(self):
+        p, qs, fecha = self.request.query_params, super().get_queryset(), drf.DateField()
+        if p.get('agente'):
+            qs = qs.filter(agente_id=drf.IntegerField().to_internal_value(p['agente']))
+        if p.get('origen'):
+            qs = qs.filter(origen=p['origen'])
+        if p.get('desde'):
+            qs = qs.filter(creado_en__date__gte=fecha.to_internal_value(p['desde']))
+        if p.get('hasta'):
+            qs = qs.filter(creado_en__date__lte=fecha.to_internal_value(p['hasta']))
+        return qs
+
+    def perform_create(self, serializer):
+        ctx = getattr(self.request, 'contexto_finca', None)
+        serializer.instance = services.ia_05_evaluar_respuesta(usuario=self.request.user, es_agente=bool(ctx and ctx.agente_id),
+                                                               **serializer.validated_data)
 
 
 # CRUD de ia.consumo_ia en /api/v1/ia/consumos/
