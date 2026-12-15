@@ -19,6 +19,7 @@ Inventario de skills: `.claude/SKILLS.md`. Cambios a estas reglas: anotar en la 
 2. Lógica en `services.py`; la vista queda delgada (`perform_create`/acción). Reglas duras en PostgreSQL (triggers, funciones).
 3. Cada acción sensible tiene su propio permiso, sembrado en una migración nueva con sus roles.
    - CRUD que todos leen y pocos escriben: `EscribeConPermiso` + `permiso_escritura` (`guayacan/permisos.py`).
+   - Ninguna vista CRUD escribe solo con tener sesión: `EscribeConPermiso`, o `http_method_names` de solo lectura si la tabla la llena la base. La sincronización (NUC-05) hereda ese permiso.
    - Los serializers heredan `ModeloSerializer`: lo que la base llena (db_default) ya no es obligatorio; no usar `extra_kwargs` para eso.
 4. Pruebas mínimas por caso: flujo principal, alternos, estado inválido → 422, PATCH sobre algo que no es borrador → 422, sin permiso → 403, y una prueba de punta a punta.
 5. Si el caso entrega algo a otro caso, publicar el evento (ej. `comercial.pedido_entregado` para VTA-06).
@@ -48,4 +49,5 @@ Inventario de skills: `.claude/SKILLS.md`. Cambios a estas reglas: anotar en la 
 - 2026-12-04: añadida la sección "Cómo cambian estas reglas" (primero bitácora, luego aplicar; conflictos se preguntan). Pedido del usuario.
 - 2026-12-04: `.agents/` y `skills-lock.json` pasan a git para que el entorno sea reproducible.
 - 2026-12-09: dos reglas en "Ciclo por caso de uso" (paso 3): escribir con permiso usa `EscribeConPermiso` de `guayacan/permisos.py`; los serializers heredan `ModeloSerializer` y no se sueltan campos con `extra_kwargs` (38053a1).
+- 2026-12-15: regla nueva en el paso 3: ninguna vista CRUD escribe solo con tener sesión. Salió de hallar que cualquier usuario podía darse el rol administrador (0cc02bb) y que la sincronización se saltaba los permisos (ae6557c).
 - 2026-12-04: resueltos los pendientes de Nómina y CI (CI en verde, run 47393856705). La sección "Pendientes conocidos" pasa a ser "CI y baterías SQL", con 3 reglas que salieron de los fallos de hoy: zona horaria, idioma de los mensajes y fechas que chocan.
