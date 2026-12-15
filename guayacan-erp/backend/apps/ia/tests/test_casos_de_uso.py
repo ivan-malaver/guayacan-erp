@@ -6,16 +6,16 @@ Cada función es la prueba del flujo principal de un caso de uso. Están marcada
 2. Escriba la prueba del flujo principal y agregue una por cada flujo alterno de la especificación.
 3. Corra pytest desde la carpeta backend (necesita la base cargada; ver INSTALAR.md)."""
 import pytest
+from django.contrib.auth import get_user_model
+from django.db import connection, transaction
+from rest_framework.test import APIClient
+
+from guayacan.autenticacion import emitir_tokens
 
 
 @pytest.mark.skip(reason='IA-01: por construir')
 def test_ia_01_configurar_agente_herramientas_flujo_principal():
     """IA-01 · Configurar un agente y sus herramientas"""
-
-
-@pytest.mark.skip(reason='IA-02: por construir')
-def test_ia_02_resolver_bandeja_aprobaciones_flujo_principal():
-    """IA-02 · Resolver la bandeja de aprobaciones"""
 
 
 @pytest.mark.skip(reason='IA-03: por construir')
@@ -51,3 +51,76 @@ def test_ia_08_diagnosticar_foto_campo_flujo_principal():
 @pytest.mark.skip(reason='IA-09: por construir')
 def test_ia_09_simular_escenario_registrar_decision_flujo_principal():
     """IA-09 · Simular un escenario y registrar la decisión"""
+
+
+BANDEJA = '/api/v1/ia/solicitudes-aprobacion/'
+
+
+def _sql(consulta, *params):
+    with connection.cursor() as cur:
+        cur.execute(consulta, params)
+        return cur.fetchone() if cur.description else None
+
+
+@pytest.fixture
+def ia(en_finca):
+    """Un cliente de la API por rol (administrador y operario) en la primera finca."""
+    usuario_id, predio_id = _sql('select u.id, f.predio_id from nucleo.usuario u cross join lateral nucleo.predios_del_usuario(u.id) f order by 2, 1 limit 1')
+    en_finca(predio=predio_id, usuario=usuario_id)
+    clientes = {}
+    for rol in ('administrador', 'operario_granja'):
+        persona = _sql("insert into nucleo.usuario (nombre_completo, correo, contrasena_hash) values ('Prueba IA', %s, 'x') returning id",
+                       f'{rol}-ia@prueba.local')[0]
+        _sql('insert into nucleo.usuario_rol (usuario_id, rol_id) select %s, id from nucleo.rol where codigo = %s', persona, rol)
+        c = APIClient()
+        c.credentials(HTTP_AUTHORIZATION=f"Bearer {emitir_tokens(get_user_model().objects.get(pk=persona), predio_id)['acceso']}")
+        clientes[rol] = (c, persona)
+    return clientes
+
+
+def _solicitud(vence="now() + interval '1 day'"):
+    """Lo que propone un agente: publicar una pieza en redes (no es una propuesta de precio)."""
+    return _sql("insert into ia.solicitud_aprobacion (agente_id, herramienta_id, entidad, entidad_id, resumen, carga, vence_en) "
+                "select (select min(id) from ia.agente), (select min(id) from ia.herramienta), 'redes.publicacion', 7, "
+                f"'Publicar la oferta de huevos', '{{\"texto\": \"Huevos frescos\"}}', {vence} returning id")[0]
+
+
+def test_ia_02_resolver_bandeja_aprobaciones_flujo_principal(ia):
+    """IA-02 de punta a punta: el administrador ve la propuesta en la bandeja, corrige el texto y la aprueba; queda
+    aprobada a su nombre y el evento lleva la carga editada al servicio de agentes. Otra se rechaza con motivo (sin
+    motivo, 422) y el motivo le llega al agente. Lo resuelto no se resuelve otra vez (422)."""
+    admin, admin_id = ia['administrador']
+    uno, dos = _solicitud(), _solicitud()
+    pendientes = [s['id'] for s in admin.get(BANDEJA, {'estado': 'pendiente', 'tamano': 500}).data['results']]
+    assert {uno, dos} <= set(pendientes)
+    r = admin.post(f'{BANDEJA}{uno}/aprobar/', {'carga': {'texto': 'Huevos frescos de campo'}}, format='json')
+    assert r.status_code == 200 and (r.data['estado'], r.data['resuelto_por']) == ('aprobada', admin_id), r.data
+    assert _sql("select carga->'carga'->>'texto' from nucleo.evento_salida where tipo_evento = 'ia.solicitud_aprobada' "
+                'and entidad_id = %s', uno) == ('Huevos frescos de campo',)
+    r = admin.post(f'{BANDEJA}{uno}/aprobar/', {}, format='json')
+    assert r.status_code == 422 and 'ya est' in str(r.data), r.data
+    r = admin.post(f'{BANDEJA}{dos}/rechazar/', {}, format='json')
+    assert r.status_code == 422 and 'motivo' in str(r.data), r.data
+    r = admin.post(f'{BANDEJA}{dos}/rechazar/', {'motivo': 'No publicamos precios sin el inventario del día'}, format='json')
+    assert r.status_code == 200 and r.data['estado'] == 'rechazada', r.data
+    assert _sql("select carga->>'motivo' from nucleo.evento_salida where tipo_evento = 'ia.solicitud_rechazada' and entidad_id = %s",
+                dos) == ('No publicamos precios sin el inventario del día',)
+    assert admin.patch(f'{BANDEJA}{dos}/', {'estado': 'pendiente'}, format='json').status_code == 405
+
+
+def test_ia_02_vencida_y_agente_no_aprueba(ia):
+    """3b: la vencida no se aprueba (422) y la tarea la marca vencida con aviso al agente. 3a: un agente no resuelve (la
+    base lo frena aunque llegue por otro camino). El operario no tiene la bandeja (403)."""
+    admin, _ = ia['administrador']
+    vieja = _solicitud("now() - interval '1 hour'")
+    r = admin.post(f'{BANDEJA}{vieja}/aprobar/', {}, format='json')
+    assert r.status_code == 422 and 'venci' in str(r.data), r.data
+    assert _sql('select ia.vencer_solicitudes()')[0] >= 1
+    assert _sql('select estado from ia.solicitud_aprobacion where id = %s', vieja) == ('vencida',)
+    assert _sql("select count(*) from nucleo.evento_salida where tipo_evento = 'ia.solicitud_vencida' and entidad_id = %s", vieja)[0] == 1
+    otra = _solicitud()
+    with pytest.raises(Exception, match='agente'), transaction.atomic():
+        _sql("select set_config('app.agente_id', (select min(id) from ia.agente)::text, true)")
+        _sql('select ia.resolver_solicitud(%s, true, null)', otra)
+    operario, _ = ia['operario_granja']
+    assert operario.post(f'{BANDEJA}{otra}/aprobar/', {}, format='json').status_code == 403

@@ -14,9 +14,14 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from guayacan.permisos import SoloPersonas, requiere
 from guayacan.vistas import VistaModelo
 
-from . import models, serializers
+from . import models, serializers, services
 
 
 # CRUD de ia.agente en /api/v1/ia/agentes/
@@ -45,10 +50,15 @@ class AgenteHerramientaViewSet(VistaModelo):
 
 # CRUD de ia.solicitud_aprobacion en /api/v1/ia/solicitudes-aprobacion/
 class SolicitudAprobacionViewSet(VistaModelo):
-    # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
-    queryset = models.SolicitudAprobacion.objects.all()
-    # Cómo se convierten y validan los datos
+    # Los agentes crean solicitudes; una persona las resuelve con /aprobar/ o /rechazar/ (no se editan)
+    queryset = models.SolicitudAprobacion.objects.order_by('vence_en', 'id')
     serializer_class = serializers.SolicitudAprobacionSerializer
+    http_method_names = ['get', 'post', 'head', 'options']
+
+    def get_queryset(self):
+        # IA-02 paso 1: ?estado=pendiente es la bandeja
+        estado = self.request.query_params.get('estado')
+        return super().get_queryset().filter(estado=estado) if estado else super().get_queryset()
 
 
 # CRUD de ia.documento_conocimiento en /api/v1/ia/documentos-conocimiento/
@@ -145,3 +155,23 @@ class DecisionViewSet(VistaModelo):
     queryset = models.Decision.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.DecisionSerializer
+
+
+class ResolverSolicitud(APIView):
+    """IA-02 · POST /api/v1/ia/solicitudes-aprobacion/{id}/aprobar/ {carga?, comentario?} y .../rechazar/ {motivo}
+    (permiso ia.resolver_bandeja; solo personas)."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('ia.resolver_bandeja')]
+    aprobar = None  # lo fija urls.py
+
+    def post(self, request, id):
+        if self.aprobar:
+            datos = serializers.AprobarSolicitudSerializer(data=request.data)
+            datos.is_valid(raise_exception=True)
+            argumentos = {'carga': datos.validated_data.get('carga'), 'motivo': datos.validated_data.get('comentario') or None}
+        else:
+            datos = serializers.RechazarSolicitudSerializer(data=request.data)
+            datos.is_valid(raise_exception=True)
+            argumentos = {'motivo': datos.validated_data.get('motivo') or None}
+        solicitud = services.ia_02_resolver_solicitud(usuario=request.user, solicitud_id=id, aprobar=self.aprobar, **argumentos)
+        return Response(serializers.SolicitudAprobacionSerializer(solicitud).data)

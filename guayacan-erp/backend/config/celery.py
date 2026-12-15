@@ -62,6 +62,9 @@ app.conf.beat_schedule = {
     # Cumplimiento: alerta si hay 200 aves de postura o levante sin certificado de granja biosegura (CUM-07)
     'granja-biosegura': {'task': 'guayacan.tareas.por_finca', 'schedule': DIARIA,
                          'args': ('select cumplimiento.vigilar_granja_biosegura()',)},
+    # IA: las solicitudes de la bandeja que nadie resolvió a tiempo quedan vencidas y el agente se entera (IA-02 3b)
+    'solicitudes-vencidas': {'task': 'guayacan.tareas.por_finca', 'schedule': crontab(minute='*/15'),
+                             'args': ('select ia.vencer_solicitudes()',)},
     # Seguridad: alerta si no hubo copia de seguridad o prueba de restauración (no depende de una finca)
     'revisar-copias': {'task': 'guayacan.tareas.global_', 'schedule': DIARIA, 'args': ('select seguridad.revisar_copias()',)},
     # Seguros: vigila el índice de las pólizas paramétricas, solo si la función está encendida

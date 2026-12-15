@@ -3993,6 +3993,54 @@ insert into spatial_ref_sys (srid, auth_name, auth_srid, srtext, proj4text) valu
   '+proj=tmerc +lat_0=4 +lon_0=-73 +k=0.9992 +x_0=5000000 +y_0=2000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs')
 on conflict (srid) do nothing;
 
+-- IA-02: la bandeja la resuelve una persona (3a). Pendiente -> aprobada, rechazada (con motivo) o ejecutada (cuando el
+-- caso de uso ejecuta al aprobar, p. ej. VTA-02); pendiente -> vencida la marca el sistema (3b); aprobada -> ejecutada o
+-- fallida la reporta el servicio de agentes. Lo resuelto no vuelve atrás.
+create or replace function ia.proteger_solicitud() returns trigger language plpgsql as $$
+begin
+  if new.estado = old.estado then return new; end if;
+  if old.estado = 'pendiente' and new.estado in ('aprobada', 'rechazada', 'ejecutada') then
+    perform nucleo.exigir_persona('resolver la bandeja de aprobaciones');
+    if new.estado = 'rechazada' and nullif(btrim(new.motivo), '') is null then
+      raise exception 'Para rechazar la solicitud % escriba el motivo', old.id;
+    end if;
+    new.resuelto_por := coalesce(new.resuelto_por, nucleo.usuario_actual()); new.resuelto_en := now();
+  elsif not (old.estado = 'pendiente' and new.estado = 'vencida' or old.estado = 'aprobada' and new.estado in ('ejecutada', 'fallida')) then
+    raise exception 'La solicitud % ya está %', old.id, old.estado;
+  end if;
+  return new;
+end $$;
+create trigger tg_solicitud_aprobacion_proteger before update on ia.solicitud_aprobacion for each row execute function ia.proteger_solicitud();
+
+-- IA-02 3b: las pendientes que vencieron quedan vencidas y el agente se entera por el evento.
+create or replace function ia.vencer_solicitudes() returns integer language plpgsql as $$
+declare n integer;
+begin
+  with vencidas as (update ia.solicitud_aprobacion set estado = 'vencida' where estado = 'pendiente' and vence_en < now()
+                    returning id, predio_id, agente_id, entidad, entidad_id)
+  insert into nucleo.evento_salida (predio_id, tipo_evento, entidad, entidad_id, carga)
+  select predio_id, 'ia.solicitud_vencida', 'ia.solicitud_aprobacion', id,
+         jsonb_build_object('agente_id', agente_id, 'entidad', entidad, 'entidad_id', entidad_id) from vencidas;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+
+-- IA-02 pasos 3 y 4: aprobar (con la carga editada, si llega) o rechazar una solicitud pendiente y sin vencer.
+create or replace function ia.resolver_solicitud(p_id bigint, p_aprobar boolean, p_motivo text, p_carga jsonb default null)
+returns ia.solicitud_aprobacion language plpgsql as $$
+declare v ia.solicitud_aprobacion;
+begin
+  select * into v from ia.solicitud_aprobacion where id = p_id for update;
+  if not found then raise exception 'No hay solicitud de aprobación %', p_id; end if;
+  if v.estado <> 'pendiente' then raise exception 'La solicitud % ya está %', p_id, v.estado; end if;
+  if v.vence_en < now() then raise exception 'La solicitud % venció el %', p_id, to_char(v.vence_en, 'YYYY-MM-DD HH24:MI'); end if;
+  update ia.solicitud_aprobacion set estado = case when p_aprobar then 'aprobada' else 'rechazada' end, motivo = p_motivo,
+         carga = coalesce(p_carga, carga)
+   where id = p_id returning * into v;
+  return v;
+end $$;
+
 -- ============================================================================
 -- 6. Índice semántico y rol de la aplicación
 -- ============================================================================

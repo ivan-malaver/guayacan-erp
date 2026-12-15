@@ -36,7 +36,7 @@ router.register('decisiones', views.DecisionViewSet, basename='ia-decisiones')  
 urlpatterns = [
     # --- Acciones de los casos de uso (responden 501 «por construir» hasta que se programen)
     # IA-02 · Resolver la bandeja de aprobaciones: POST /api/v1/ia/solicitudes-aprobacion/{id}/aprobar/
-    path('solicitudes-aprobacion/<int:id>/aprobar/', PorConstruir.as_view(caso_de_uso='IA-02', metodo='POST'), name='ia-02-solicitudes-aprobacion-id-aprobar'),
+    path('solicitudes-aprobacion/<int:id>/aprobar/', views.ResolverSolicitud.as_view(aprobar=True), name='ia-02-solicitudes-aprobacion-id-aprobar'),
     # IA-03 · Alimentar la base de conocimiento: POST /api/v1/ia/documentos-conocimiento/{id}/indexar/
     path('documentos-conocimiento/<int:id>/indexar/', PorConstruir.as_view(caso_de_uso='IA-03', metodo='POST'), name='ia-03-documentos-conocimiento-id-indexar'),
     # IA-03 · Alimentar la base de conocimiento: POST /api/v1/ia/buscar/
@@ -44,7 +44,7 @@ urlpatterns = [
     # RED-02 · Escalar una conversación a una persona: POST /api/v1/ia/escalamientos/{id}/tomar/
     path('escalamientos/<int:id>/tomar/', PorConstruir.as_view(caso_de_uso='RED-02', metodo='POST'), name='red-02-escalamientos-id-tomar'),
     # IA-02 · Resolver la bandeja de aprobaciones: POST /api/v1/ia/solicitudes-aprobacion/{id}/rechazar/
-    path('solicitudes-aprobacion/<int:id>/rechazar/', PorConstruir.as_view(caso_de_uso='IA-02', metodo='POST'), name='ia-02-solicitudes-aprobacion-id-rechazar'),
+    path('solicitudes-aprobacion/<int:id>/rechazar/', views.ResolverSolicitud.as_view(aprobar=False), name='ia-02-solicitudes-aprobacion-id-rechazar'),
     # IA-08 · Diagnosticar una foto de campo: POST /api/v1/ia/diagnosticos-imagen/{id}/revisar/
     path('diagnosticos-imagen/<int:id>/revisar/', PorConstruir.as_view(caso_de_uso='IA-08', metodo='POST'), name='ia-08-diagnosticos-imagen-id-revisar'),
     # --- Rutas anidadas: los hijos de un registro; el padre llega en la ruta y se fija al crear

@@ -7,7 +7,7 @@ Agentes, herramientas, aprobaciones, base de conocimiento, recomendaciones, eval
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
 | IA-01 | Configurar un agente y sus herramientas | 1 | Administrador | CRUD |
-| IA-02 | Resolver la bandeja de aprobaciones | 1 | Administrador | `POST /api/v1/ia/solicitudes-aprobacion/{id}/aprobar/` |
+| IA-02 | Resolver la bandeja de aprobaciones | 1 | Administrador | `GET /api/v1/ia/solicitudes-aprobacion/?estado=pendiente` (la bandeja; sin PATCH) y `POST /solicitudes-aprobacion/{id}/aprobar/ {carga?, comentario?}` y `/rechazar/ {motivo}` (`ia.resolver_bandeja`, administrador, migración 075; solo personas). `ia.resolver_solicitud()`: solo pendiente y sin vencer (422); `ia.proteger_solicitud()`: 3a una persona, rechazar exige motivo, lo resuelto no vuelve atrás. La propuesta de precio la decide VTA-02 (exige `comercial.aprobar_precio`). Lo demás queda aprobado y `ia.solicitud_aprobada` lleva la carga (editada si llegó) al servicio de agentes, que la ejecuta y la marca ejecutada o fallida; `ia.solicitud_rechazada` lleva el motivo. 3b: tarea `solicitudes-vencidas` (cada 15 min) con `ia.vencer_solicitudes()` y evento `ia.solicitud_vencida`. Pendiente: aviso push al llegar una solicitud |
 | IA-03 | Alimentar la base de conocimiento | 1 | Administrador | `POST /api/v1/ia/documentos-conocimiento/{id}/indexar/`<br>`POST /api/v1/ia/buscar/` |
 | IA-04 | Recibir y seguir recomendaciones de mejora | 1 | Administrador, Familia | CRUD |
 | IA-05 | Evaluar las respuestas de los agentes | 1 | Cliente, Administrador | CRUD |
@@ -40,8 +40,11 @@ Agentes, herramientas, aprobaciones, base de conocimiento, recomendaciones, eval
 ## Reglas de la base que protegen esta app
 
 - `ciclo PHVA semanal`
+- `ia.proteger_solicitud()`
+- `ia.resolver_solicitud()`
 - `ia.validar_decision()`
 - `ia.validar_diagnostico()`
+- `ia.vencer_solicitudes()`
 - `límite de costo diario por agente`
 - `mínimo 12 meses de ventas`
 - `mínimo privilegio`

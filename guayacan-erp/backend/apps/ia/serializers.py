@@ -7,6 +7,8 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
+from rest_framework import serializers
+
 from guayacan.serializadores import ModeloSerializer
 
 from . import models
@@ -44,7 +46,18 @@ class SolicitudAprobacionSerializer(ModeloSerializer):
     class Meta:
         model = models.SolicitudAprobacion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # IA-02: la decisión va por /aprobar/ y /rechazar/; quién y cuándo lo pone la base
+        read_only_fields = SOLO_LECTURA + ('estado', 'resuelto_por', 'resuelto_en', 'motivo')
+
+
+class AprobarSolicitudSerializer(serializers.Serializer):
+    """IA-02 paso 3: aprobar tal cual, o con la carga editada; el comentario queda como motivo."""
+    carga = serializers.JSONField(required=False)
+    comentario = serializers.CharField(required=False, allow_blank=True)
+
+
+class RechazarSolicitudSerializer(serializers.Serializer):
+    motivo = serializers.CharField(required=False, allow_blank=True)  # la base lo exige (422) para enseñar al agente
 
 
 # ia.documento_conocimiento <-> JSON en /api/v1/ia/documentos-conocimiento/
