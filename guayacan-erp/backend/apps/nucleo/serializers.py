@@ -20,7 +20,10 @@ class UsuarioSerializer(ModeloSerializer):
     class Meta:
         model = models.Usuario
         exclude = ('password',)  # todos los campos menos la contraseña
-        read_only_fields = ('id', 'last_login', 'creado_en', 'actualizado_en')
+        # NUC-02: nadie se vuelve superusuario por la API
+        read_only_fields = ('id', 'last_login', 'creado_en', 'actualizado_en', 'es_superusuario')
+        # 1a: el correo repetido no es error; el servicio reutiliza el usuario
+        extra_kwargs = {'correo': {'validators': []}}
 
 
 # nucleo.rol <-> JSON en /api/v1/nucleo/roles/
@@ -44,7 +47,7 @@ class RolPermisoSerializer(ModeloSerializer):
     class Meta:
         model = models.RolPermiso  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        read_only_fields = SOLO_LECTURA + ('rol',)  # el rol llega en la ruta /roles/{id}/permisos/
 
 
 # nucleo.usuario_rol <-> JSON en /api/v1/nucleo/usuarios/{id}/roles/
@@ -52,7 +55,7 @@ class UsuarioRolSerializer(ModeloSerializer):
     class Meta:
         model = models.UsuarioRol  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        read_only_fields = SOLO_LECTURA + ('usuario',)  # el usuario llega en la ruta /usuarios/{id}/roles/
 
 
 # nucleo.parametro <-> JSON en /api/v1/nucleo/parametros/

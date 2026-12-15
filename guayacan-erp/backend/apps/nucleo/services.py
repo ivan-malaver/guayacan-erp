@@ -15,10 +15,11 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
-# transaction y publicar aún no se usan (las funciones están vacías); «noqa» evita el aviso del revisor
 from django.db import transaction  # noqa: F401
 
 from guayacan.eventos import publicar  # noqa: F401
+
+from .usuario import Usuario
 
 
 def nuc_01_configurar_finca_zonas_mapa(*, usuario, **datos):
@@ -41,24 +42,18 @@ def nuc_01_configurar_finca_zonas_mapa(*, usuario, **datos):
     raise NotImplementedError('NUC-01: por construir')
 
 
-def nuc_02_gestionar_usuarios_roles_permisos(*, usuario, **datos):
-    """NUC-02 · Gestionar usuarios, roles y permisos
+def nuc_02_crear_usuario(**datos):
+    """NUC-02 paso 1 · Crea el usuario sin contraseña usable (la fija él con el enlace de SEG-02). 1a: si el correo ya existe
+    se devuelve ese usuario sin tocarlo y solo se le asigna el rol en esta finca (POST /usuarios/{id}/roles/).
 
-    Actores: Administrador
-    Fase 1
-    Tablas: nucleo.usuario, nucleo.rol, nucleo.permiso, nucleo.usuario_rol, nucleo.rol_permiso
-    Reglas en la base: seguridad.vigilar_privilegios(), nucleo.tiene_permiso()
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RF-01, RF-02
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Devuelve (usuario, nuevo). Asignar roles y permisos es el CRUD anidado (nucleo.gestionar_usuarios); 3a y 3b:
+    seguridad.vigilar_privilegios() alerta al dar administrador o contador y al cambiar permisos de un rol.
     """
-    # Por construir. Pasos sugeridos para NUC-02:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: seguridad.vigilar_privilegios(), nucleo.tiene_permiso()
-    # 4. publicar('nucleo.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NUC-02: por construir')
+    with transaction.atomic():
+        existente = Usuario.objects.filter(correo__iexact=datos['correo']).first()
+        if existente:
+            return existente, False
+        return Usuario.objects.create_user(password=None, **datos), True
 
 
 def nuc_03_administrar_parametros_vigencia(*, usuario, **datos):

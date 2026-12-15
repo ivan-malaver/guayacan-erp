@@ -14,21 +14,35 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
+from rest_framework import status
+from rest_framework.response import Response
+
+from guayacan.permisos import EscribeConPermiso
 from guayacan.vistas import VistaModelo
 
-from . import models, serializers
+from . import models, serializers, services
 
 
 # CRUD de nucleo.usuario en /api/v1/nucleo/usuarios/
-class UsuarioViewSet(VistaModelo):
-    # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
+class UsuarioViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'nucleo.gestionar_usuarios'  # NUC-02: administrador
     queryset = models.Usuario.objects.all()
-    # Cómo se convierten y validan los datos
     serializer_class = serializers.UsuarioSerializer
+
+    def get_queryset(self):
+        # nucleo.usuario no es por finca: cada finca ve solo a quien tiene un rol en ella (usuario_rol sí tiene RLS)
+        return super().get_queryset().filter(id__in=models.UsuarioRol.objects.values('usuario_id'))
+
+    def create(self, request, *args, **kwargs):
+        datos = self.get_serializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        usuario, nuevo = services.nuc_02_crear_usuario(**datos.validated_data)
+        return Response(self.get_serializer(usuario).data, status=status.HTTP_201_CREATED if nuevo else status.HTTP_200_OK)
 
 
 # CRUD de nucleo.rol en /api/v1/nucleo/roles/
-class RolViewSet(VistaModelo):
+class RolViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'nucleo.gestionar_usuarios'  # NUC-02
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Rol.objects.all()
     # Cómo se convierten y validan los datos
@@ -36,7 +50,8 @@ class RolViewSet(VistaModelo):
 
 
 # CRUD de nucleo.permiso en /api/v1/nucleo/permisos/
-class PermisoViewSet(VistaModelo):
+class PermisoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'nucleo.gestionar_usuarios'  # NUC-02
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Permiso.objects.all()
     # Cómo se convierten y validan los datos
@@ -44,7 +59,8 @@ class PermisoViewSet(VistaModelo):
 
 
 # CRUD de nucleo.rol_permiso en /api/v1/nucleo/roles/{id}/permisos/
-class RolPermisoViewSet(VistaModelo):
+class RolPermisoViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'nucleo.gestionar_usuarios'  # NUC-02
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.RolPermiso.objects.all()
     # Cómo se convierten y validan los datos
@@ -52,7 +68,8 @@ class RolPermisoViewSet(VistaModelo):
 
 
 # CRUD de nucleo.usuario_rol en /api/v1/nucleo/usuarios/{id}/roles/
-class UsuarioRolViewSet(VistaModelo):
+class UsuarioRolViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'nucleo.gestionar_usuarios'  # NUC-02
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.UsuarioRol.objects.all()
     # Cómo se convierten y validan los datos
