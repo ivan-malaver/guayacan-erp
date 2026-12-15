@@ -151,9 +151,21 @@ def test_nuc_05_sincronizar_registros_capturados_sin_conexion_flujo_principal():
     """NUC-05 · Sincronizar registros capturados sin conexión"""
 
 
-@pytest.mark.skip(reason='NUC-06: por construir')
-def test_nuc_06_consultar_auditoria_cambios_flujo_principal():
-    """NUC-06 · Consultar la auditoría de cambios"""
+def test_nuc_06_consultar_auditoria_cambios_flujo_principal(nuc):
+    """NUC-06 de punta a punta: el administrador cambia un parámetro y la auditoría de esa tabla y ese registro muestra quién
+    lo hizo, con los datos antes y después. Nadie escribe la auditoría por la API (405) y el operario no la lee (403)."""
+    admin, admin_id = nuc['administrador']
+    r = admin.post(NUC + 'parametros/', {'clave': 'prb_nuc06', 'valor': '1', 'tipo_dato': 'entero', 'vigente_desde': '2026-01-01'},
+                   format='json')
+    hoy = str(_sql('select current_date')[0])
+    cambios = admin.get(NUC + 'auditoria/', {'tabla': 'nucleo.parametro', 'registro': r.data['id'], 'desde': hoy, 'hasta': hoy}).data
+    assert cambios['count'] == 1, cambios
+    fila = cambios['results'][0]
+    assert (fila['accion'], fila['usuario'], fila['datos_despues']['valor']) == ('crear', admin_id, '1'), fila
+    assert admin.get(NUC + 'auditoria/', {'desde': 'ayer'}).status_code == 400
+    assert admin.post(NUC + 'auditoria/', {'esquema_tabla': 'x', 'registro_id': 1, 'accion': 'crear'}, format='json').status_code == 405
+    operario, _ = nuc['operario_granja']
+    assert operario.get(NUC + 'auditoria/').status_code == 403
 
 
 @pytest.mark.skip(reason='NUC-07: por construir')

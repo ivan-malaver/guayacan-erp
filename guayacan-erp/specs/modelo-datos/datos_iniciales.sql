@@ -361,6 +361,7 @@ insert into nucleo.permiso (codigo, nombre, modulo) values
  ('nucleo.gestionar_usuarios', 'Crear usuarios y asignar roles y permisos', 'nucleo'),
  ('nucleo.gestionar_parametros', 'Registrar valores de parámetros de la finca', 'nucleo'),
  ('nucleo.gestionar_funciones', 'Encender o apagar funciones de la finca', 'nucleo'),
+ ('nucleo.ver_auditoria', 'Consultar la auditoría de cambios', 'nucleo'),
  ('finanzas.calcular_indicadores', 'Calcular los indicadores financieros', 'finanzas');
 insert into nucleo.rol_permiso (rol_id, permiso_id)
 select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo) in (
@@ -422,6 +423,7 @@ select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo
  ('administrador', 'nucleo.gestionar_usuarios'),
  ('administrador', 'nucleo.gestionar_parametros'), ('contador', 'nucleo.gestionar_parametros'),
  ('administrador', 'nucleo.gestionar_funciones'),
+ ('administrador', 'nucleo.ver_auditoria'), ('contador', 'nucleo.ver_auditoria'),
  ('administrador', 'finanzas.calcular_indicadores'), ('contador', 'finanzas.calcular_indicadores'), ('familia', 'finanzas.calcular_indicadores'));
 
 -- Matriz de responsabilidades inicial (R responsable, A aprueba, C consultado, I informado)

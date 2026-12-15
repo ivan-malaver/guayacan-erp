@@ -95,26 +95,6 @@ def nuc_05_sincronizar_registros_capturados_sin_conexion(*, usuario, **datos):
     raise NotImplementedError('NUC-05: por construir')
 
 
-def nuc_06_consultar_auditoria_cambios(*, usuario, **datos):
-    """NUC-06 · Consultar la auditoría de cambios
-
-    Actores: Administrador, Contador, Auditor externo
-    Fase 1
-    Tablas: nucleo.auditoria
-    Reglas en la base: nucleo.auditar()
-    Endpoints: GET /api/v1/nucleo/auditoria/?tabla=&registro=
-    Requerimientos: RNF-04, RNF-13
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para NUC-06:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: nucleo.auditar()
-    # 4. publicar('nucleo.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NUC-06: por construir')
-
-
 def nuc_07_registrar_nota_voz_campo_confirmarla(*, usuario, **datos):
     """NUC-07 · Registrar una nota de voz en campo y confirmarla
 

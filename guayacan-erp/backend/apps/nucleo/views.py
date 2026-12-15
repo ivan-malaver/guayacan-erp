@@ -14,10 +14,12 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
+from rest_framework import serializers as drf
 from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from guayacan.permisos import EscribeConPermiso, SoloPersonas
+from guayacan.permisos import EscribeConPermiso, SoloPersonas, requiere
 from guayacan.vistas import VistaModelo
 
 from . import models, serializers, services
@@ -100,10 +102,27 @@ class ParametroViewSet(EscribeConPermiso, VistaModelo):
 
 # CRUD de nucleo.auditoria en /api/v1/nucleo/auditoria/
 class AuditoriaViewSet(VistaModelo):
-    # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
-    queryset = models.Auditoria.objects.all()
-    # Cómo se convierten y validan los datos
+    # NUC-06: solo la leen administrador y contador; nadie la escribe por la API (la llena nucleo.auditar())
+    permission_classes = [IsAuthenticated, requiere('nucleo.ver_auditoria')]
+    queryset = models.Auditoria.objects.order_by('-ocurrido_en', '-id')
     serializer_class = serializers.AuditoriaSerializer
+    http_method_names = ['get', 'head', 'options']
+
+    def get_queryset(self):
+        # Paso 1: ?tabla=&registro=&usuario=&desde=&hasta= (fechas AAAA-MM-DD; hasta incluye el día)
+        p, qs = self.request.query_params, super().get_queryset()
+        fecha = drf.DateField()
+        if p.get('tabla'):
+            qs = qs.filter(esquema_tabla=p['tabla'])
+        if p.get('registro'):
+            qs = qs.filter(registro_id=drf.IntegerField().to_internal_value(p['registro']))
+        if p.get('usuario'):
+            qs = qs.filter(usuario_id=drf.IntegerField().to_internal_value(p['usuario']))
+        if p.get('desde'):
+            qs = qs.filter(ocurrido_en__date__gte=fecha.to_internal_value(p['desde']))
+        if p.get('hasta'):
+            qs = qs.filter(ocurrido_en__date__lte=fecha.to_internal_value(p['hasta']))
+        return qs
 
 
 # CRUD de nucleo.evento_salida en /api/v1/nucleo/eventos-salida/
