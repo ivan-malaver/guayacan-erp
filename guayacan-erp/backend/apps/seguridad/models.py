@@ -170,6 +170,7 @@ class Bloqueo(models.Model):
     desde = models.DateTimeField(db_default=Now(), db_comment='Desde')
     hasta = models.DateTimeField(null=True, blank=True, db_comment='Hasta; vacío = indefinido')
     levantado_por = models.ForeignKey('nucleo.Usuario', models.DO_NOTHING, db_column='levantado_por', related_name='+', db_constraint=False, null=True, blank=True, db_comment='Quién lo levantó')
+    motivo_levantamiento = models.CharField(max_length=200, null=True, blank=True, db_comment='Por qué se levantó (SEG-05)')
     # Fechas de control: las pone la base (el disparador nucleo.marcar_actualizado() renueva actualizado_en)
     creado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Creación del registro')
     actualizado_en = models.DateTimeField(db_default=Now(), editable=False, db_comment='Última modificación (la pone la base)')

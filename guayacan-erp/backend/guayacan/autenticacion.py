@@ -7,25 +7,32 @@ CÓMO FUNCIONA
    decide si permite el ingreso o si bloquea la IP o la cuenta (fuerza bruta, relleno de credenciales, señuelos).
 4. Si se permite, se devuelven dos tokens JWT:
    - acceso: dura 30 minutos y viaja en la cabecera Authorization de cada petición.
-   - refresco: dura 14 días y sirve para pedir un acceso nuevo sin volver a escribir la contraseña.
-   Ambos llevan la finca por defecto (predio_id) y si el usuario es superusuario (su).
+   - refresco: dura lo que la sesión (máximo 12 horas, regla de la base) y sirve para pedir un acceso nuevo.
+   Ambos llevan la finca por defecto (predio_id), si el usuario es superusuario (su) y su sesión (sid).
+5. La sesión vive en seguridad.sesion_usuario. Cada petición y cada refresco revisan que no esté revocada ni vencida
+   (SEG-05: revocar o desactivar al usuario la corta en la siguiente petición, con 401).
 
 POR QUÉ conservar_transaccion
 Una respuesta 401 haría que contexto.py deshiciera la transacción, y el intento fallido se perdería; entonces
 el detector nunca bloquearía a un atacante. Por eso esa respuesta marca conservar_transaccion = True.
 
 QUÉ ES UN JWT
-Un texto firmado por el servidor que dice «este es el usuario X». El servidor verifica la firma en cada
-petición sin consultar una tabla de sesiones.
+Un texto firmado por el servidor que dice «este es el usuario X». El servidor verifica la firma y, con el sid,
+que la sesión siga abierta.
 """
 from django.conf import settings
 from django.contrib.auth import authenticate
 from django.db import connection
 from rest_framework import serializers, status
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenRefreshView
+
+from .sesion import sesion_abierta
 
 # Resultado que devuelve seguridad.registrar_intento() -> mensaje para la persona.
 # Varios dicen lo mismo a propósito: no se le revela al atacante si acertó el correo o cayó en un señuelo.
@@ -67,15 +74,37 @@ def requiere_doble_factor(usuario_id):
         return bool(cur.fetchone()[0])
 
 
-def emitir_tokens(usuario, predio_id):
-    """Crea el par de tokens JWT e incluye en ambos la finca por defecto y si es superusuario."""
+def emitir_tokens(usuario, predio_id, sesion_id=None):
+    """Crea el par de tokens JWT con la finca por defecto, si es superusuario y la sesión (sid) que los respalda."""
     refresco = RefreshToken.for_user(usuario)
     refresco['predio_id'] = predio_id
     refresco['su'] = usuario.es_superusuario
-    acceso = refresco.access_token
-    acceso['predio_id'] = predio_id
-    acceso['su'] = usuario.es_superusuario
+    if sesion_id:
+        refresco['sid'] = sesion_id
+    acceso = refresco.access_token  # copia predio_id, su y sid
     return {'acceso': str(acceso), 'refresco': str(refresco)}
+
+
+def crear_sesion(usuario_id, ip, agente_usuario, metodo):
+    """SEG-01 paso 5 · Abre la sesión (12 horas, el máximo que deja la base) y devuelve su id. seguridad.validar_sesion()
+    rechaza la cuenta o la IP bloqueada y la sesión sin doble factor de quien lo necesita."""
+    with connection.cursor() as cur:
+        cur.execute("insert into seguridad.sesion_usuario (usuario_id, metodo, ip, agente_usuario, vence_en) "
+                    "values (%s, %s, %s::inet, %s, now() + interval '12 hours') returning id", [usuario_id, metodo, ip, agente_usuario[:300]])
+        return cur.fetchone()[0]
+
+
+class RefrescoSerializer(TokenRefreshSerializer):
+    def validate(self, attrs):
+        if not sesion_abierta(RefreshToken(attrs['refresh'])):
+            raise AuthenticationFailed('La sesión se cerró: inicie sesión de nuevo', code='sesion_cerrada')
+        return super().validate(attrs)
+
+
+class Refresco(TokenRefreshView):
+    """POST /api/v1/auth/token/refrescar/  ·  acceso nuevo mientras la sesión siga abierta."""
+
+    serializer_class = RefrescoSerializer
 
 
 class IngresoSerializer(serializers.Serializer):
@@ -118,7 +147,11 @@ class Ingreso(APIView):
         predio = pedido if pedido is not None else (ids[0] if ids else None)
         with connection.cursor() as cur:
             cur.execute('update nucleo.usuario set ultimo_ingreso = now() where id = %s', [usuario.pk])
-        return Response({**emitir_tokens(usuario, predio), 'predio_id': predio, 'fincas': fincas})
+        # shortcut: en desarrollo quien necesita doble factor entra sin sesión (la base no le abre una sin él), así que su
+        # token no se puede revocar; cuando exista el desafío TOTP (SEG-01 flujo 3) abrirá sesión con método doble_factor.
+        sesion = None if requiere_doble_factor(usuario.pk) else crear_sesion(
+            usuario.pk, ip_de(request), request.META.get('HTTP_USER_AGENT', ''), 'contrasena')
+        return Response({**emitir_tokens(usuario, predio, sesion), 'predio_id': predio, 'fincas': fincas})
 
 
 class MisFincas(APIView):

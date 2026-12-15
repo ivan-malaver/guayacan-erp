@@ -28,11 +28,6 @@ def test_seg_03_detectar_bloquear_ataques_acceso_flujo_principal():
     """SEG-03 · Detectar y bloquear ataques de acceso"""
 
 
-@pytest.mark.skip(reason='SEG-05: por construir')
-def test_seg_05_revocar_sesiones_levantar_bloqueos_flujo_principal():
-    """SEG-05 · Revocar sesiones y levantar bloqueos"""
-
-
 SEG = '/api/v1/seguridad/'
 
 
@@ -106,3 +101,57 @@ def test_seg_07_verificar_copias_seguridad_restauraciones_flujo_principal(admin)
     assert _sql('select seguridad.revisar_copias()')[0] == 0
     assert cliente.get(SEG + 'tablero/').data['ultima_copia']['alcance'] == 'postgresql'
     assert cliente.post(SEG + 'copias-seguridad/', {}, format='json').status_code == 405
+
+
+def _ingresar(correo):
+    """Crea un operario con clave e inicia sesión por la API; devuelve el cuerpo de la respuesta."""
+    usuario = get_user_model().objects.create_user(correo=correo, password='Clave-larga-2026', nombre_completo='Operario SEG')
+    _sql("insert into nucleo.usuario_rol (usuario_id, rol_id) select %s, id from nucleo.rol where codigo = 'operario_granja'", usuario.pk)
+    r = APIClient().post('/api/v1/auth/token/', {'correo': correo, 'contrasena': 'Clave-larga-2026'}, format='json')
+    assert r.status_code == 200, r.data
+    return usuario, r.data
+
+
+def _con(acceso):
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f'Bearer {acceso}')
+    return c
+
+
+def test_seg_05_revocar_sesiones_levantar_bloqueos_flujo_principal(admin):
+    """SEG-01 y SEG-05 de punta a punta: el operario inicia sesión y se le abre una sesión de 12 horas. El administrador la
+    revoca con motivo (sin motivo, 422): su siguiente petición y el refresco responden 401. Revocada no se revoca otra vez.
+    Al desactivar a una persona se cierran sus sesiones (NUC-02 4a)."""
+    cliente, _ = admin
+    _, datos = _ingresar('op-sesion@prueba.local')
+    sid = _sql("select id from seguridad.sesion_usuario where usuario_id = (select id from nucleo.usuario where correo = 'op-sesion@prueba.local')")[0]
+    assert _sql("select metodo, vence_en - iniciada_en from seguridad.sesion_usuario where id = %s", sid)[0] == 'contrasena'
+    assert _con(datos['acceso']).get('/api/v1/nucleo/mis-fincas/').status_code == 200
+    r = cliente.post(f'{SEG}sesiones/{sid}/revocar/', {}, format='json')
+    assert r.status_code == 422 and 'motivo' in str(r.data), r.data
+    assert cliente.post(f'{SEG}sesiones/{sid}/revocar/', {'motivo': 'Celular perdido'}, format='json').data == {'revocadas': 1}
+    assert _con(datos['acceso']).get('/api/v1/nucleo/mis-fincas/').status_code == 401
+    assert APIClient().post('/api/v1/auth/token/refrescar/', {'refresh': datos['refresco']}, format='json').status_code == 401
+    r = cliente.post(f'{SEG}sesiones/{sid}/revocar/', {'motivo': 'otra vez'}, format='json')
+    assert r.status_code == 422 and 'ya fue revocada' in str(r.data), r.data
+    usuario, datos = _ingresar('op-retiro@prueba.local')
+    assert _con(datos['acceso']).get('/api/v1/nucleo/mis-fincas/').status_code == 200
+    _sql('update nucleo.usuario set activo = false where id = %s', usuario.pk)
+    assert _con(datos['acceso']).get('/api/v1/nucleo/mis-fincas/').status_code == 401
+
+
+def test_seg_05_levantar_bloqueo(admin):
+    """SEG-05 paso 4: el bloqueo de una IP se levanta con motivo (sin motivo, 422), queda a nombre de quien lo levantó y no
+    se levanta dos veces. El operario no revoca ni levanta (403)."""
+    cliente, yo = admin
+    bloqueo = _sql("insert into seguridad.bloqueo (tipo, ip, motivo) values ('ip', '190.0.0.77', 'Fuerza bruta') returning id")[0]
+    assert _sql("select seguridad.ip_bloqueada('190.0.0.77')")[0] is True
+    r = cliente.post(f'{SEG}bloqueos/{bloqueo}/levantar/', {}, format='json')
+    assert r.status_code == 422 and 'motivo' in str(r.data), r.data
+    r = cliente.post(f'{SEG}bloqueos/{bloqueo}/levantar/', {'motivo': 'Era la red de la oficina del contador'}, format='json')
+    assert r.status_code == 200 and r.data['levantado_por'] == yo, r.data
+    assert _sql("select seguridad.ip_bloqueada('190.0.0.77')")[0] is False
+    r = cliente.post(f'{SEG}bloqueos/{bloqueo}/levantar/', {'motivo': 'x'}, format='json')
+    assert r.status_code == 422 and 'ya fue levantado' in str(r.data), r.data
+    _, datos = _ingresar('op-bloqueo@prueba.local')
+    assert _con(datos['acceso']).post(f'{SEG}bloqueos/{bloqueo}/levantar/', {'motivo': 'x'}, format='json').status_code == 403

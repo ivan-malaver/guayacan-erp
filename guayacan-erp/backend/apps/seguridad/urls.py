@@ -33,9 +33,9 @@ urlpatterns = [
     # SEG-04 · Atender una alerta o un incidente de seguridad: GET /api/v1/seguridad/tablero/
     path('tablero/', views.Tablero.as_view(), name='seg-04-tablero'),
     # SEG-05 · Revocar sesiones y levantar bloqueos: POST /api/v1/seguridad/sesiones/{id}/revocar/
-    path('sesiones/<int:id>/revocar/', PorConstruir.as_view(caso_de_uso='SEG-05', metodo='POST'), name='seg-05-sesiones-id-revocar'),
+    path('sesiones/<int:id>/revocar/', views.RevocarSesion.as_view(), name='seg-05-sesiones-id-revocar'),
     # SEG-05 · Revocar sesiones y levantar bloqueos: POST /api/v1/seguridad/bloqueos/{id}/levantar/
-    path('bloqueos/<int:id>/levantar/', PorConstruir.as_view(caso_de_uso='SEG-05', metodo='POST'), name='seg-05-bloqueos-id-levantar'),
+    path('bloqueos/<int:id>/levantar/', views.LevantarBloqueo.as_view(), name='seg-05-bloqueos-id-levantar'),
     # --- CRUD de las tablas (al final, para que las acciones de arriba tengan prioridad)
     path('', include(router.urls)),
 ]

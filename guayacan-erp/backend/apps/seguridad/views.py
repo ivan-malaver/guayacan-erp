@@ -14,11 +14,12 @@ QUÉ OPERACIONES OFRECE (heredadas de guayacan.vistas.VistaModelo)
 La seguridad no se programa aquí: el middleware fija la finca y el usuario, y PostgreSQL solo deja ver y
 cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, liquidar...) están en urls.py.
 Generado por docs/uml/fuentes/gen_apps.py."""
+from rest_framework import serializers as drf
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from guayacan.permisos import requiere
+from guayacan.permisos import SoloPersonas, requiere
 from guayacan.vistas import VistaModelo
 
 from . import models, serializers, services
@@ -145,3 +146,33 @@ class Tablero(APIView):
 
     def get(self, request):
         return Response(services.seg_04_tablero())
+
+
+class MotivoSerializer(drf.Serializer):
+    motivo = drf.CharField(required=False, allow_blank=True)  # la base lo exige (422)
+    todas = drf.BooleanField(required=False, default=False)
+
+
+class RevocarSesion(APIView):
+    """SEG-05 · POST /api/v1/seguridad/sesiones/{id}/revocar/ {motivo, todas?}: cierra esa sesión o todas las del usuario;
+    el siguiente uso de su token responde 401 (permiso seguridad.atender_alerta; solo personas)."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('seguridad.atender_alerta')]
+
+    def post(self, request, id):
+        datos = MotivoSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        return Response({'revocadas': services.seg_05_revocar(sesion_id=id, motivo=datos.validated_data.get('motivo') or None,
+                                                              todas=datos.validated_data['todas'])})
+
+
+class LevantarBloqueo(APIView):
+    """SEG-05 paso 4 · POST /api/v1/seguridad/bloqueos/{id}/levantar/ {motivo} (permiso seguridad.atender_alerta)."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('seguridad.atender_alerta')]
+
+    def post(self, request, id):
+        datos = MotivoSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        bloqueo = services.seg_05_levantar_bloqueo(usuario=request.user, bloqueo_id=id, motivo=datos.validated_data.get('motivo') or None)
+        return Response(serializers.BloqueoSerializer(bloqueo).data)

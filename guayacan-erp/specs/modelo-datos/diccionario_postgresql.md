@@ -3166,6 +3166,7 @@ Bloqueo temporal de una cuenta o una IP por una regla o una persona.
 | `desde` | timestamptz | no |  | Desde |
 | `hasta` | timestamptz | sí |  | Hasta; vacío = indefinido |
 | `levantado_por` | bigint | sí | `nucleo.usuario` | Quién lo levantó |
+| `motivo_levantamiento` | varchar(200) | sí |  | Por qué se levantó (SEG-05) |
 
 ### `seguridad.senuelo` · Fase 1 · catálogo compartido · auditada
 

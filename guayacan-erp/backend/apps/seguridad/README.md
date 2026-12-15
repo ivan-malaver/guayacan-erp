@@ -6,11 +6,11 @@ Doble factor, sesiones, intentos de acceso, detector de ataques, señuelos, bloq
 
 | ID | Caso de uso | Fase | Actores | Endpoints de acción |
 | --- | --- | --- | --- | --- |
-| SEG-01 | Iniciar sesión con doble factor | 1 | Usuario autenticado | `POST /api/v1/auth/token/`<br>`POST /api/v1/auth/doble-factor/verificar/` |
+| SEG-01 | Iniciar sesión con doble factor | 1 | Usuario autenticado | EN PARTE (migración 081): `POST /api/v1/auth/token/` registra el intento (`seguridad.registrar_intento()`) y abre la sesión en `seguridad.sesion_usuario` (12 horas, `seguridad.validar_sesion()`); el token lleva `sid` y cada petición y `POST /auth/token/refrescar/` revisan que siga abierta. El refresco dura lo que la sesión (12 h). Pendiente: el desafío TOTP (`/auth/doble-factor/verificar/`); hasta entonces quien necesita doble factor recibe 501 en producción y en desarrollo entra sin sesión (shortcut en el código) |
 | SEG-02 | Inscribir el segundo factor y recuperar la contraseña | 1 | Usuario autenticado | `POST /api/v1/auth/doble-factor/inscribir/`<br>`POST /api/v1/auth/recuperar/` |
 | SEG-03 | Detectar y bloquear ataques de acceso | 1 | Tareas programadas | CRUD |
 | SEG-04 | Atender una alerta o un incidente de seguridad | 1 | Administrador | `GET /api/v1/seguridad/tablero/` (alertas de 24 h, nuevas, bloqueos activos, accesos fallidos, última copia, última corrida por tipo), `PATCH /alertas-seguridad/{id}/ {estado, incidente}` (sin POST: las crea la base) y CRUD `/incidentes/`. Toda la app exige `seguridad.atender_alerta` (administrador). `seguridad.proteger_alerta()`: solo la atención; 3a la severidad no cambia. `seguridad.proteger_incidente()` (migración 080): se cierra una vez, por una persona, con lecciones; 4a con datos personales exige `reportado_sic_en` |
-| SEG-05 | Revocar sesiones y levantar bloqueos | 1 | Administrador | `POST /api/v1/seguridad/sesiones/{id}/revocar/`<br>`POST /api/v1/seguridad/bloqueos/{id}/levantar/` |
+| SEG-05 | Revocar sesiones y levantar bloqueos | 1 | Administrador | `POST /api/v1/seguridad/sesiones/{id}/revocar/ {motivo, todas?}` (una o todas las del usuario) y `POST /bloqueos/{id}/levantar/ {motivo}` (`seguridad.atender_alerta`, solo personas). Migración 081: `seguridad.proteger_sesion()` y `seguridad.proteger_bloqueo()` (una vez, con motivo; no se borran); `seguridad.revocar_al_desactivar()` cierra las sesiones del usuario desactivado. El siguiente uso del token revocado o su refresco responde 401 (`guayacan/sesion.py`, `JWTConSesion`) |
 | SEG-06 | Registrar una corrida de pruebas | 1 | Integración continua | `POST /api/v1/seguridad/ejecuciones-prueba/` (solo inserción, sin PATCH; `seguridad.atender_alerta`, el CI usa un usuario técnico con ese permiso). 1a: `seguridad.avisar_prueba_fallida()` alerta si hay fallas (alta si hay hallazgos críticos o es producción). El tablero muestra la última por tipo. Pendiente: enviar la corrida desde el job de CI |
 | SEG-07 | Verificar copias de seguridad y restauraciones | 1 | Tareas programadas, Administrador | `GET /api/v1/seguridad/copias-seguridad/` (solo lectura; las registra el script de copias). 1a: la copia sin cifrar la rechaza un CHECK. Tarea diaria `revisar-copias` con `seguridad.revisar_copias()`: alerta sin copia exitosa en 26 h o sin restauración probada en 35 días. Pendiente 4a: registrar la restauración fallida (no hay columna de resultado) y el script de copias |
 
@@ -35,7 +35,9 @@ Doble factor, sesiones, intentos de acceso, detector de ataques, señuelos, bloq
 - `seguridad.cuenta_bloqueada()`
 - `seguridad.ip_bloqueada()`
 - `seguridad.proteger_alerta()`
+- `seguridad.proteger_bloqueo()`
 - `seguridad.proteger_incidente()`
+- `seguridad.proteger_sesion()`
 - `seguridad.registrar_intento()`
 - `seguridad.requiere_doble_factor()`
 - `seguridad.revisar_copias()`

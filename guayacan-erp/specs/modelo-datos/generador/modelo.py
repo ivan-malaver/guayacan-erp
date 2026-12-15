@@ -2044,6 +2044,7 @@ tabla('seguridad', 'bloqueo', 1, 'Bloqueo temporal de una cuenta o una IP por un
     ('desde', 'timestamptz', 'not null default now()', 'Desde'),
     ('hasta', 'timestamptz', '', 'Hasta; vacío = indefinido'),
     ('levantado_por', USR, '', 'Quién lo levantó'),
+    ('motivo_levantamiento', 'varchar(200)', '', 'Por qué se levantó (SEG-05)'),
 ], ["check ((tipo = 'cuenta' and usuario_id is not null) or (tipo = 'ip' and ip is not null))"])
 tabla('seguridad', 'senuelo', 1, 'Señuelo para intrusos (cuenta, llave de API o URL que nadie legítimo usa): tocarlo dispara una alerta crítica y bloquea la IP.', [
     ('tipo', 'enum:cuenta,llave_api,url,registro', 'not null', 'Tipo'),

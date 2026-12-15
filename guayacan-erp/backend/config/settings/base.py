@@ -123,7 +123,7 @@ STATIC_ROOT = BASE_DIR / 'static'  # carpeta donde collectstatic reúne los arch
 
 # --------------------------------------------------------------------------------------- API (Django REST Framework)
 REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': ['rest_framework_simplejwt.authentication.JWTAuthentication'],  # token JWT
+    'DEFAULT_AUTHENTICATION_CLASSES': ['guayacan.sesion.JWTConSesion'],  # token JWT de una sesión abierta (SEG-01)
     'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],  # todo exige sesión salvo lo público
     'DEFAULT_PAGINATION_CLASS': 'guayacan.paginacion.Paginacion',
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
@@ -136,7 +136,7 @@ REST_FRAMEWORK = {
 # Tokens JWT (ver guayacan/autenticacion.py)
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=30),   # el de acceso vence pronto (menos riesgo si lo roban)
-    'REFRESH_TOKEN_LIFETIME': timedelta(days=14),     # el de refresco permite volver sin escribir la clave
+    'REFRESH_TOKEN_LIFETIME': timedelta(hours=12),    # lo que dura la sesión (máximo de seguridad.validar_sesion)
     'ROTATE_REFRESH_TOKENS': True,                    # cada refresco entrega un token de refresco nuevo
     'USER_ID_FIELD': 'id',
     'USER_ID_CLAIM': 'usuario_id',                    # nombre del dato del usuario dentro del token

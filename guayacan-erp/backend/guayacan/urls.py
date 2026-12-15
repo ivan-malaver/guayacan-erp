@@ -4,20 +4,19 @@
 config/urls.py); por eso /api/v1/nucleo/mis-fincas/ se resuelve aquí y no en apps/nucleo/urls.py.
 """
 from django.urls import path
-from rest_framework_simplejwt.views import TokenRefreshView
 
 from apps.adopcion.views import AvisoPago, FichaPorEnlace
 from apps.comercial.views import TrazabilidadPublica
 
-from .autenticacion import Ingreso, MisFincas
+from .autenticacion import Ingreso, MisFincas, Refresco
 from .sincronizacion import SincronizarLote
 from .vistas import PorConstruir, PorConstruirPublico
 
 urlpatterns = [
     # SEG-01 · Iniciar sesión: recibe correo y contraseña y devuelve los tokens de acceso y de refresco
     path('auth/token/', Ingreso.as_view(), name='auth-token'),
-    # Renueva el token de acceso (dura 30 minutos) con el de refresco (dura 14 días), sin pedir la contraseña
-    path('auth/token/refrescar/', TokenRefreshView.as_view(), name='auth-refrescar'),
+    # Renueva el token de acceso (dura 30 minutos) con el de refresco, mientras la sesión (12 horas) siga abierta
+    path('auth/token/refrescar/', Refresco.as_view(), name='auth-refrescar'),
     # SEG-01 y SEG-02 · Doble factor y recuperación de contraseña (por construir: responden 501)
     path('auth/doble-factor/verificar/', PorConstruir.as_view(caso_de_uso='SEG-01', metodo='POST'), name='seg-01-verificar'),
     path('auth/doble-factor/inscribir/', PorConstruir.as_view(caso_de_uso='SEG-02', metodo='POST'), name='seg-02-inscribir'),

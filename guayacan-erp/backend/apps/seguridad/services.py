@@ -16,10 +16,13 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
 # transaction y publicar aún no se usan (las funciones están vacías); «noqa» evita el aviso del revisor
-from django.db import transaction  # noqa: F401
+from django.db import connection, transaction  # noqa: F401
+from django.shortcuts import get_object_or_404
 
 from guayacan.db import consultar
 from guayacan.eventos import publicar  # noqa: F401
+
+from . import models
 
 
 def seg_01_iniciar_sesion_doble_factor(*, usuario, **datos):
@@ -82,24 +85,32 @@ def seg_03_detectar_bloquear_ataques_acceso(*, usuario, **datos):
     raise NotImplementedError('SEG-03: por construir')
 
 
-def seg_05_revocar_sesiones_levantar_bloqueos(*, usuario, **datos):
-    """SEG-05 · Revocar sesiones y levantar bloqueos
+def seg_05_revocar(*, sesion_id, motivo, todas=False):
+    """SEG-05 paso 2 · Revoca la sesión, o todas las abiertas de su usuario (seguridad.revocar_sesiones()).
 
-    Actores: Administrador
-    Fase 1
-    Tablas: seguridad.sesion_usuario, seguridad.bloqueo
-    Reglas en la base: seguridad.revocar_sesiones()
-    Endpoints: POST /api/v1/seguridad/sesiones/{id}/revocar/; POST /api/v1/seguridad/bloqueos/{id}/levantar/
-    Requerimientos: RQ-35
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    seguridad.proteger_sesion(): exige motivo (422), una revocada no se revoca otra vez y no se borra. El siguiente uso
+    del token responde 401 (guayacan.autenticacion.JWTConSesion). Devuelve cuántas se cerraron.
     """
-    # Por construir. Pasos sugeridos para SEG-05:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: seguridad.revocar_sesiones()
-    # 4. publicar('seguridad.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('SEG-05: por construir')
+    with transaction.atomic():
+        sesion = get_object_or_404(models.SesionUsuario.objects.select_for_update(), pk=sesion_id)
+        with connection.cursor() as cur:
+            if todas:
+                cur.execute('select seguridad.revocar_sesiones(%s, %s)', [sesion.usuario_id, motivo])
+                return cur.fetchone()[0]
+            cur.execute('update seguridad.sesion_usuario set revocada_en = now(), motivo_revocacion = %s where id = %s', [motivo, sesion.id])
+            return cur.rowcount
+
+
+def seg_05_levantar_bloqueo(*, usuario, bloqueo_id, motivo):
+    """SEG-05 paso 4 · Levanta el bloqueo de una cuenta o una IP con motivo (seguridad.proteger_bloqueo(): una vez, por una
+    persona). 4a: el que vence solo no hace falta levantarlo y queda en el historial."""
+    with transaction.atomic():
+        bloqueo = get_object_or_404(models.Bloqueo.objects.select_for_update(), pk=bloqueo_id)
+        with connection.cursor() as cur:
+            cur.execute('update seguridad.bloqueo set levantado_por = %s, motivo_levantamiento = %s where id = %s',
+                        [usuario.pk, motivo, bloqueo.id])
+        bloqueo.refresh_from_db()
+    return bloqueo
 
 
 def seg_04_tablero():

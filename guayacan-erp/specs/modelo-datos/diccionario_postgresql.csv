@@ -2377,6 +2377,7 @@ seguridad,bloqueo,Fase 1,motivo,varchar(200),no,,,,Motivo
 seguridad,bloqueo,Fase 1,desde,timestamptz,no,now(),,,Desde
 seguridad,bloqueo,Fase 1,hasta,timestamptz,sí,,,,Hasta; vacío = indefinido
 seguridad,bloqueo,Fase 1,levantado_por,bigint,sí,,,nucleo.usuario,Quién lo levantó
+seguridad,bloqueo,Fase 1,motivo_levantamiento,varchar(200),sí,,,,Por qué se levantó (SEG-05)
 seguridad,bloqueo,Fase 1,creado_en,timestamptz,no,now(),,,Fecha y hora de creación del registro
 seguridad,bloqueo,Fase 1,actualizado_en,timestamptz,no,now(),,,Fecha y hora de la última modificación
 seguridad,senuelo,Fase 1,id,bigint,no,identidad,llave primaria,,Identificador interno (número consecutivo generado por la base de datos)
