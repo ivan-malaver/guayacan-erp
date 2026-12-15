@@ -9,7 +9,7 @@ Usuarios, roles, permisos, parámetros con vigencia, auditoría, predio y zonas,
 | NUC-01 | Configurar la finca, sus zonas y el mapa | 1 | Administrador | `GET /api/v1/nucleo/zonas/?formato=geojson` |
 | NUC-02 | Gestionar usuarios, roles y permisos | 1 | Administrador | CRUD `/api/v1/nucleo/usuarios/`, `/usuarios/{id}/roles/`, `/roles/`, `/permisos/` y `/roles/{id}/permisos/`. Escribir exige `nucleo.gestionar_usuarios` (solo administrador, migración 069); antes cualquier usuario con sesión podía darse un rol. Cada finca ve solo a los usuarios con un rol en ella; `es_superusuario` es de solo lectura. El usuario nace sin contraseña usable. 1a: el correo repetido devuelve el mismo usuario (200) y se le asigna el rol en esta finca. 3a y 3b: `seguridad.vigilar_privilegios()` alerta. Pendiente: enviar el enlace para fijar la contraseña (SEG-02) y revocar sesiones al desactivar (SEG-05); roles y permisos son catálogo compartido entre fincas |
 | NUC-03 | Administrar parámetros con vigencia | 1 | Administrador, Contador | CRUD `/api/v1/nucleo/parametros/` sin PATCH (`?clave=` trae el historial). Leer: los nacionales y los de la finca; registrar exige `nucleo.gestionar_parametros` (administrador y contador, migración 070) y siempre guarda el valor de esta finca (3a: el nacional sigue para las demás). `nucleo.cerrar_vigencia_parametro()` cierra la vigencia anterior el día previo. 3b: la respuesta trae `advertencia` si hay periodos de nómina o contabilidad cerrados desde esa fecha |
-| NUC-04 | Encender o apagar una función de la finca | 1 | Administrador | CRUD |
+| NUC-04 | Encender o apagar una función de la finca | 1 | Administrador | `GET /api/v1/nucleo/funcionalidades/` (por fase) y `PATCH /funcionalidades/{codigo}/ {activa}`: solo cambia `activa`; exige `nucleo.gestionar_funciones` (administrador, migración 071) y nunca un agente. `nucleo.registrar_activacion()` guarda quién y cuándo. 2a: apagar conserva los datos; 3a: `nucleo.exigir_funcion()` responde «La función X no está activa en esta finca» (422) |
 | NUC-05 | Sincronizar registros capturados sin conexión | 1 | Operario de campo, Vendedor | `POST /api/v1/sincronizacion/lote/` |
 | NUC-06 | Consultar la auditoría de cambios | 1 | Administrador, Contador, Auditor externo | `GET /api/v1/nucleo/auditoria/?tabla=&registro=` |
 | NUC-07 | Registrar una nota de voz en campo y confirmarla | 2 · `notas_voz` | Operario de campo | `POST /api/v1/nucleo/notas-voz/{id}/confirmar/` |
@@ -46,10 +46,12 @@ Usuarios, roles, permisos, parámetros con vigencia, auditoría, predio y zonas,
 - `nucleo.autenticar_llave_api()`
 - `nucleo.cerrar_vigencia_parametro()`
 - `nucleo.exigir_funcion()`
+- `nucleo.funcion_activa()`
 - `nucleo.parametro_texto()`
 - `nucleo.parametro_valor()`
 - `nucleo.predio_actual()`
 - `nucleo.predios_del_usuario()`
+- `nucleo.registrar_activacion()`
 - `nucleo.tiene_permiso()`
 - `nucleo.validar_llave_api()`
 - `nucleo.validar_webhook()`

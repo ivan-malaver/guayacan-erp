@@ -7,7 +7,7 @@ Cada función es la prueba del flujo principal de un caso de uso. Están marcada
 3. Corra pytest desde la carpeta backend (necesita la base cargada; ver INSTALAR.md)."""
 import pytest
 from django.contrib.auth import get_user_model
-from django.db import connection
+from django.db import connection, transaction
 from rest_framework.test import APIClient
 
 from guayacan.autenticacion import emitir_tokens
@@ -128,9 +128,22 @@ def test_nuc_03_sin_permiso_403(nuc):
                          format='json').status_code == 403
 
 
-@pytest.mark.skip(reason='NUC-04: por construir')
-def test_nuc_04_encender_apagar_funcion_finca_flujo_principal():
-    """NUC-04 · Encender o apagar una función de la finca"""
+def test_nuc_04_encender_apagar_funcion_finca_flujo_principal(nuc):
+    """NUC-04 de punta a punta: el administrador ve las funciones, enciende reconocimiento facial (la base guarda quién y
+    cuándo) y la regla que la exige la deja pasar; apagada, la base responde «no está activa» (3a). El operario no la
+    cambia (403) y lo demás de la función no se edita."""
+    admin, admin_id = nuc['administrador']
+    funciones = admin.get(NUC + 'funcionalidades/', {'tamano': 200}).data['results']
+    assert any(f['codigo'] == 'reconocimiento_facial' for f in funciones), funciones
+    r = admin.patch(NUC + 'funcionalidades/reconocimiento_facial/', {'activa': True, 'fase': 1}, format='json')
+    assert r.status_code == 200 and r.data['activa'] is True and r.data['activada_por'] == admin_id and r.data['fase'] != 1, r.data
+    _sql("select nucleo.exigir_funcion('reconocimiento_facial')")
+    assert admin.patch(NUC + 'funcionalidades/reconocimiento_facial/', {'activa': False}, format='json').status_code == 200
+    with pytest.raises(Exception, match='no est'), transaction.atomic():
+        _sql("select nucleo.exigir_funcion('reconocimiento_facial')")
+    operario, _ = nuc['operario_granja']
+    assert operario.patch(NUC + 'funcionalidades/reconocimiento_facial/', {'activa': True}, format='json').status_code == 403
+    assert admin.post(NUC + 'funcionalidades/', {}, format='json').status_code == 405
 
 
 @pytest.mark.skip(reason='NUC-05: por construir')

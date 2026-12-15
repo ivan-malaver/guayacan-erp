@@ -17,7 +17,7 @@ Generado por docs/uml/fuentes/gen_apps.py."""
 from rest_framework import status
 from rest_framework.response import Response
 
-from guayacan.permisos import EscribeConPermiso
+from guayacan.permisos import EscribeConPermiso, SoloPersonas
 from guayacan.vistas import VistaModelo
 
 from . import models, serializers, services
@@ -147,11 +147,16 @@ class SincronizacionViewSet(VistaModelo):
 
 
 # CRUD de nucleo.funcionalidad en /api/v1/nucleo/funcionalidades/
-class FuncionalidadViewSet(VistaModelo):
-    # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
-    queryset = models.Funcionalidad.objects.all()
-    # Cómo se convierten y validan los datos
+class FuncionalidadViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'nucleo.gestionar_funciones'  # NUC-04: administrador, y nunca un agente
+    # Las funciones de la finca vienen sembradas: se leen y se encienden o apagan con PATCH /funcionalidades/{codigo}/
+    queryset = models.Funcionalidad.objects.order_by('fase', 'codigo')
     serializer_class = serializers.FuncionalidadSerializer
+    lookup_field = 'codigo'
+    http_method_names = ['get', 'patch', 'head', 'options']
+
+    def get_permissions(self):
+        return super().get_permissions() + ([SoloPersonas()] if self.request.method == 'PATCH' else [])
 
 
 # CRUD de nucleo.nota_voz en /api/v1/nucleo/notas-voz/

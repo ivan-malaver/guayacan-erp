@@ -75,26 +75,6 @@ def nuc_03_registrar_parametro(**datos):
     return parametro, advertencia
 
 
-def nuc_04_encender_apagar_funcion_finca(*, usuario, **datos):
-    """NUC-04 · Encender o apagar una función de la finca
-
-    Actores: Administrador
-    Fase 1
-    Tablas: nucleo.funcionalidad
-    Reglas en la base: nucleo.exigir_funcion()
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RNF-01
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para NUC-04:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: nucleo.exigir_funcion()
-    # 4. publicar('nucleo.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NUC-04: por construir')
-
-
 def nuc_05_sincronizar_registros_capturados_sin_conexion(*, usuario, **datos):
     """NUC-05 · Sincronizar registros capturados sin conexión
 

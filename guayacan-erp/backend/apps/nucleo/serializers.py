@@ -119,7 +119,8 @@ class FuncionalidadSerializer(ModeloSerializer):
     class Meta:
         model = models.Funcionalidad  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        # NUC-04: solo se enciende o se apaga; quién y cuándo lo pone nucleo.registrar_activacion()
+        read_only_fields = SOLO_LECTURA + ('codigo', 'descripcion', 'fase', 'requiere_equipo', 'activada_por', 'activada_en')
 
 
 # nucleo.nota_voz <-> JSON en /api/v1/nucleo/notas-voz/
