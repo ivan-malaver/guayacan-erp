@@ -32,6 +32,8 @@ def entorno(nombre, defecto=None, obligatorio=False):
 
 # Clave con que Django firma datos (cookies, tokens). Debe ser larga, aleatoria y secreta.
 SECRET_KEY = entorno('DJANGO_SECRET_KEY', obligatorio=True)
+# SEG-02: clave Fernet que cifra los secretos del doble factor (si se pierde, todos reinscriben su factor)
+GUAYACAN_CLAVE_SECRETOS = entorno('GUAYACAN_CLAVE_SECRETOS', obligatorio=True)
 # DEBUG muestra errores detallados en el navegador: solo en desarrollo (dev.py lo enciende)
 DEBUG = False
 # Nombres de servidor desde los que se acepta la API (separados por coma en .env)

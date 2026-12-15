@@ -8,9 +8,9 @@ from django.urls import path
 from apps.adopcion.views import AvisoPago, FichaPorEnlace
 from apps.comercial.views import TrazabilidadPublica
 
-from .autenticacion import Ingreso, MisFincas, Refresco
+from .autenticacion import Ingreso, InscribirDobleFactor, MisFincas, Refresco, VerificarDobleFactor
 from .sincronizacion import SincronizarLote
-from .vistas import PorConstruir, PorConstruirPublico
+from .vistas import PorConstruirPublico
 
 urlpatterns = [
     # SEG-01 · Iniciar sesión: recibe correo y contraseña y devuelve los tokens de acceso y de refresco
@@ -18,8 +18,8 @@ urlpatterns = [
     # Renueva el token de acceso (dura 30 minutos) con el de refresco, mientras la sesión (12 horas) siga abierta
     path('auth/token/refrescar/', Refresco.as_view(), name='auth-refrescar'),
     # SEG-01 y SEG-02 · Doble factor y recuperación de contraseña (por construir: responden 501)
-    path('auth/doble-factor/verificar/', PorConstruir.as_view(caso_de_uso='SEG-01', metodo='POST'), name='seg-01-verificar'),
-    path('auth/doble-factor/inscribir/', PorConstruir.as_view(caso_de_uso='SEG-02', metodo='POST'), name='seg-02-inscribir'),
+    path('auth/doble-factor/verificar/', VerificarDobleFactor.as_view(), name='seg-01-verificar'),
+    path('auth/doble-factor/inscribir/', InscribirDobleFactor.as_view(), name='seg-02-inscribir'),
     path('auth/recuperar/', PorConstruirPublico.as_view(caso_de_uso='SEG-02', metodo='POST'), name='seg-02-recuperar'),
     # NUC-03 · Fincas del usuario, para el selector de finca de la pantalla
     path('nucleo/mis-fincas/', MisFincas.as_view(), name='nuc-03-mis-fincas'),

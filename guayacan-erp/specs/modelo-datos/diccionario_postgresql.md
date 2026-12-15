@@ -3103,7 +3103,7 @@ Segundo factor del usuario: app TOTP o llave de acceso (passkey/WebAuthn). Oblig
 | `usuario_id` | bigint | no | `nucleo.usuario` | Usuario |
 | `tipo` | text (lista) | no |  | Tipo (sin biometría guardada en el servidor) · valores: totp, webauthn, codigo_respaldo |
 | `nombre` | varchar(60) | no |  | Nombre del dispositivo |
-| `secreto_ref` | varchar(120) | no |  | Referencia al secreto o a la llave pública |
+| `secreto_ref` | varchar(200) | no |  | Referencia al secreto o a la llave pública |
 | `activo` | boolean | no |  | En uso |
 | `ultimo_uso` | timestamptz | sí |  | Último uso |
 

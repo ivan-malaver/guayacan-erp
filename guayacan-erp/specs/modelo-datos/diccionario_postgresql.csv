@@ -2332,7 +2332,7 @@ seguridad,factor_autenticacion,Fase 1,id,bigint,no,identidad,llave primaria,,Ide
 seguridad,factor_autenticacion,Fase 1,usuario_id,bigint,no,,,nucleo.usuario,Usuario
 seguridad,factor_autenticacion,Fase 1,tipo,text (lista),no,,"valores: totp, webauthn, codigo_respaldo",,Tipo (sin biometría guardada en el servidor)
 seguridad,factor_autenticacion,Fase 1,nombre,varchar(60),no,,,,Nombre del dispositivo
-seguridad,factor_autenticacion,Fase 1,secreto_ref,varchar(120),no,,,,Referencia al secreto o a la llave pública
+seguridad,factor_autenticacion,Fase 1,secreto_ref,varchar(200),no,,,,Referencia al secreto o a la llave pública
 seguridad,factor_autenticacion,Fase 1,activo,boolean,no,true,,,En uso
 seguridad,factor_autenticacion,Fase 1,ultimo_uso,timestamptz,sí,,,,Último uso
 seguridad,factor_autenticacion,Fase 1,creado_en,timestamptz,no,now(),,,Fecha y hora de creación del registro

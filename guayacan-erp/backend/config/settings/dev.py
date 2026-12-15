@@ -6,6 +6,7 @@ arranque; esas claves NUNCA deben usarse en producción.
 import os
 
 # setdefault solo asigna si la variable no existe (no pisa lo que venga del .env)
+os.environ.setdefault('GUAYACAN_CLAVE_SECRETOS', 'Z3VheWFjYW4tc29sby1wYXJhLXBydWViYXMteS1kZXY=')
 os.environ.setdefault('DJANGO_SECRET_KEY', 'solo-para-desarrollo-cambiar')
 os.environ.setdefault('POSTGRES_API_CLAVE', 'cambiar_esta_clave')
 

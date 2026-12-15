@@ -50,7 +50,7 @@ class FactorAutenticacion(models.Model):
     usuario = models.ForeignKey('nucleo.Usuario', models.DO_NOTHING, db_column='usuario_id', related_name='+', db_constraint=False, db_comment='Usuario')
     tipo = models.CharField(max_length=15, choices=[('totp', 'totp'), ('webauthn', 'webauthn'), ('codigo_respaldo', 'codigo_respaldo')], db_comment='Tipo (sin biometría guardada en el servidor)')
     nombre = models.CharField(max_length=60, db_comment='Nombre del dispositivo')
-    secreto_ref = models.CharField(max_length=120, db_comment='Referencia al secreto o a la llave pública')
+    secreto_ref = models.CharField(max_length=200, db_comment='Referencia al secreto o a la llave pública')
     activo = models.BooleanField(db_default=True, db_comment='En uso')
     ultimo_uso = models.DateTimeField(null=True, blank=True, db_comment='Último uso')
     # Fechas de control: las pone la base (el disparador nucleo.marcar_actualizado() renueva actualizado_en)

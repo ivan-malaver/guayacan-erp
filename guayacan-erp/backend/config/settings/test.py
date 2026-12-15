@@ -5,6 +5,7 @@ Ejecute pytest contra una base recién cargada (ver conftest.py e INSTALAR.md).
 """
 import os
 
+os.environ.setdefault('GUAYACAN_CLAVE_SECRETOS', 'Z3VheWFjYW4tc29sby1wYXJhLXBydWViYXMteS1kZXY=')
 os.environ.setdefault('DJANGO_SECRET_KEY', 'solo-para-pruebas')
 os.environ.setdefault('POSTGRES_API_CLAVE', 'cambiar_esta_clave')
 os.environ.setdefault('PASARELA_SECRETO', 'secreto-de-pruebas')

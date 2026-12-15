@@ -2001,7 +2001,7 @@ tabla('seguridad', 'factor_autenticacion', 1, 'Segundo factor del usuario: app T
     ('usuario_id', USR, 'not null', 'Usuario'),
     ('tipo', 'enum:totp,webauthn,codigo_respaldo', 'not null', 'Tipo (sin biometría guardada en el servidor)'),
     ('nombre', 'varchar(60)', 'not null', 'Nombre del dispositivo'),
-    ('secreto_ref', 'varchar(120)', 'not null', 'Referencia al secreto o a la llave pública'),
+    ('secreto_ref', 'varchar(200)', 'not null', 'Referencia al secreto o a la llave pública'),
     ('activo', 'boolean', 'not null default true', 'En uso'),
     ('ultimo_uso', 'timestamptz', '', 'Último uso'),
 ])

@@ -3329,7 +3329,7 @@ create table seguridad.factor_autenticacion (
     usuario_id bigint not null,
     tipo text not null constraint ck_factor_autenticacion_tipo check (tipo in ('totp', 'webauthn', 'codigo_respaldo')),
     nombre varchar(60) not null,
-    secreto_ref varchar(120) not null,
+    secreto_ref varchar(200) not null,
     activo boolean not null default true,
     ultimo_uso timestamptz,
     creado_en timestamptz not null default now(),

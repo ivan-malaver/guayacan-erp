@@ -21,7 +21,7 @@ Un texto firmado por el servidor que dice «este es el usuario X». El servidor 
 que la sesión siga abierta.
 """
 from django.conf import settings
-from django.contrib.auth import authenticate
+from django.contrib.auth import authenticate, get_user_model
 from django.db import connection
 from rest_framework import serializers, status
 from rest_framework.exceptions import AuthenticationFailed
@@ -32,6 +32,7 @@ from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenRefreshView
 
+from . import doble_factor
 from .sesion import sesion_abierta
 
 # Resultado que devuelve seguridad.registrar_intento() -> mensaje para la persona.
@@ -134,24 +135,98 @@ class Ingreso(APIView):
                                  status=status.HTTP_401_UNAUTHORIZED)
             respuesta.conservar_transaccion = True  # que el intento fallido quede guardado (ver docstring)
             return respuesta
-        # El doble factor es obligatorio en producción; en desarrollo (DEBUG) se puede omitir
-        if requiere_doble_factor(usuario.pk) and getattr(settings, 'GUAYACAN_DOBLE_FACTOR_OBLIGATORIO', not settings.DEBUG):
-            # SEG-01, flujo 3: falta construir el desafío TOTP (/auth/doble-factor/verificar/)
-            return Response({'codigo': 'doble_factor_requerido', 'caso_de_uso': 'SEG-01'}, status=status.HTTP_501_NOT_IMPLEMENTED)
-        fincas = fincas_de(usuario.pk)
         pedido = datos.validated_data.get('predio')
-        ids = [f['predio_id'] for f in fincas]
-        if pedido is not None and pedido not in ids and not usuario.es_superusuario:
-            return Response({'codigo': 'finca_no_permitida'}, status=status.HTTP_403_FORBIDDEN)
-        # Finca por defecto: la pedida o, si no pidió ninguna, la primera de su lista
-        predio = pedido if pedido is not None else (ids[0] if ids else None)
-        with connection.cursor() as cur:
-            cur.execute('update nucleo.usuario set ultimo_ingreso = now() where id = %s', [usuario.pk])
-        # shortcut: en desarrollo quien necesita doble factor entra sin sesión (la base no le abre una sin él), así que su
-        # token no se puede revocar; cuando exista el desafío TOTP (SEG-01 flujo 3) abrirá sesión con método doble_factor.
-        sesion = None if requiere_doble_factor(usuario.pk) else crear_sesion(
-            usuario.pk, ip_de(request), request.META.get('HTTP_USER_AGENT', ''), 'contrasena')
-        return Response({**emitir_tokens(usuario, predio, sesion), 'predio_id': predio, 'fincas': fincas})
+        if requiere_doble_factor(usuario.pk):
+            # El doble factor es obligatorio en producción; en desarrollo (DEBUG) se puede omitir
+            if getattr(settings, 'GUAYACAN_DOBLE_FACTOR_OBLIGATORIO', not settings.DEBUG):
+                # SEG-01 paso 3: sin tokens todavía; el desafío prueba la contraseña durante 5 minutos
+                return Response({'codigo': 'doble_factor_requerido', 'desafio': doble_factor.emitir_desafio(usuario.pk, pedido),
+                                 'inscrito': doble_factor.tiene_totp(usuario.pk)})
+            # shortcut: en desarrollo quien necesita doble factor y lo omite entra sin sesión (la base no le abre una sin
+            # él), así que su token no se puede revocar; en producción siempre pasa por /auth/doble-factor/verificar/.
+            return entregar(request, usuario, pedido, None)
+        return entregar(request, usuario, pedido, 'contrasena')
+
+
+def entregar(request, usuario, pedido, metodo):
+    """SEG-01 paso 5 · Abre la sesión con ese método (None = sin sesión, ver arriba) y entrega los tokens y las fincas."""
+    fincas = fincas_de(usuario.pk)
+    ids = [f['predio_id'] for f in fincas]
+    if pedido is not None and pedido not in ids and not usuario.es_superusuario:
+        return Response({'codigo': 'finca_no_permitida'}, status=status.HTTP_403_FORBIDDEN)
+    # Finca por defecto: la pedida o, si no pidió ninguna, la primera de su lista
+    predio = pedido if pedido is not None else (ids[0] if ids else None)
+    with connection.cursor() as cur:
+        cur.execute('update nucleo.usuario set ultimo_ingreso = now() where id = %s', [usuario.pk])
+    sesion = metodo and crear_sesion(usuario.pk, ip_de(request), request.META.get('HTTP_USER_AGENT', ''), metodo)
+    return Response({**emitir_tokens(usuario, predio, sesion), 'predio_id': predio, 'fincas': fincas})
+
+
+def _rechazo(request, usuario, codigo, detalle):
+    """4a: un código inválido cuenta como intento fallido para el detector de ataques (y queda guardado)."""
+    registrar_intento(usuario.correo, ip_de(request), False, 'segundo_factor', request.META.get('HTTP_USER_AGENT', ''))
+    respuesta = Response({'codigo': codigo, 'detalle': detalle}, status=status.HTTP_401_UNAUTHORIZED)
+    respuesta.conservar_transaccion = True
+    return respuesta
+
+
+class DobleFactorSerializer(serializers.Serializer):
+    desafio = serializers.CharField()
+    codigo = serializers.CharField(required=False, max_length=12)
+    inscripcion = serializers.CharField(required=False)
+    nombre = serializers.CharField(required=False, max_length=60, default='Celular')
+
+
+def _usuario_del_desafio(desafio):
+    leido = doble_factor.leer_desafio(desafio)
+    if not leido:
+        return None, None
+    usuario = get_user_model().objects.filter(pk=leido[0], is_active=True).first()
+    return usuario, leido[1]
+
+
+class VerificarDobleFactor(APIView):
+    """SEG-01 paso 4 · POST /api/v1/auth/doble-factor/verificar/ {desafio, codigo}: con el código de la app (o uno de
+    respaldo) abre la sesión con método doble_factor y entrega los tokens."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        datos = DobleFactorSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        usuario, pedido = _usuario_del_desafio(datos.validated_data['desafio'])
+        if not usuario:
+            return Response({'codigo': 'desafio_invalido', 'detalle': 'Inicie sesión de nuevo.'}, status=status.HTTP_401_UNAUTHORIZED)
+        if not doble_factor.verificar_codigo(usuario.pk, datos.validated_data.get('codigo') or ''):
+            return _rechazo(request, usuario, 'codigo_invalido', 'El código no es válido.')
+        return entregar(request, usuario, pedido, 'doble_factor')
+
+
+class InscribirDobleFactor(APIView):
+    """SEG-02 · POST /api/v1/auth/doble-factor/inscribir/ {desafio}: secreto y URI para el QR; luego {desafio,
+    inscripcion, codigo}: guarda el factor, entrega 10 códigos de respaldo (una sola vez) y abre la sesión."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        datos = DobleFactorSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        usuario, pedido = _usuario_del_desafio(datos.validated_data['desafio'])
+        if not usuario:
+            return Response({'codigo': 'desafio_invalido', 'detalle': 'Inicie sesión de nuevo.'}, status=status.HTTP_401_UNAUTHORIZED)
+        if doble_factor.tiene_totp(usuario.pk):
+            return Response({'codigo': 'ya_inscrito', 'detalle': 'Ya tiene doble factor: use /verificar/.'}, status=status.HTTP_409_CONFLICT)
+        if 'inscripcion' not in datos.validated_data:
+            return Response(doble_factor.nueva_inscripcion(usuario.pk, usuario.correo))
+        respaldo = doble_factor.confirmar_inscripcion(usuario.pk, datos.validated_data['inscripcion'],
+                                                      datos.validated_data.get('codigo') or '', datos.validated_data['nombre'])
+        if respaldo is None:
+            return _rechazo(request, usuario, 'codigo_invalido', 'El código no es válido; revise la hora del celular y repita.')
+        respuesta = entregar(request, usuario, pedido, 'doble_factor')
+        respuesta.data['codigos_respaldo'] = respaldo
+        return respuesta
 
 
 class MisFincas(APIView):
