@@ -186,3 +186,16 @@ def test_nuc_09_publicar_eventos_integracion_flujo_principal():
 @pytest.mark.skip(reason='NUC-10: por construir')
 def test_nuc_10_administrar_llaves_api_b2b_webhooks_flujo_principal():
     """NUC-10 · Administrar llaves de API B2B y webhooks"""
+
+
+def test_integraciones_y_outbox_cerrados(nuc):
+    """Un operario no crea llaves de API ni webhooks, ni lee o escribe el outbox de eventos; nadie escribe el outbox ni la
+    bitácora de sincronización por la API."""
+    operario, _ = nuc['operario_granja']
+    for ruta in ('llaves-api/', 'webhooks-suscripcion/', 'webhooks-entrega/', 'eventos-salida/'):
+        assert operario.get(NUC + ruta).status_code == 403, ruta
+        assert operario.post(NUC + ruta, {}, format='json').status_code == 403, ruta
+    admin, _ = nuc['administrador']
+    assert admin.get(NUC + 'eventos-salida/').status_code == 200
+    assert admin.post(NUC + 'eventos-salida/', {}, format='json').status_code == 405
+    assert operario.post(NUC + 'sincronizaciones/', {}, format='json').status_code == 405

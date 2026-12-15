@@ -127,6 +127,9 @@ class AuditoriaViewSet(VistaModelo):
 
 # CRUD de nucleo.evento_salida en /api/v1/nucleo/eventos-salida/
 class EventoSalidaViewSet(VistaModelo):
+    # Outbox: lo escriben los casos de uso y la base; por la API solo lo lee el administrador
+    permission_classes = [IsAuthenticated, requiere('nucleo.gestionar_integraciones')]
+    http_method_names = ['get', 'head', 'options']
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.EventoSalida.objects.all()
     # Cómo se convierten y validan los datos
@@ -159,6 +162,8 @@ class DispositivoCapturaViewSet(VistaModelo):
 
 # CRUD de nucleo.sincronizacion en /api/v1/nucleo/sincronizaciones/
 class SincronizacionViewSet(VistaModelo):
+    # Bitácora de NUC-05: la escribe /api/v1/sincronizacion/lote/; aquí solo se lee
+    http_method_names = ['get', 'head', 'options']
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.Sincronizacion.objects.all()
     # Cómo se convierten y validan los datos
@@ -188,6 +193,8 @@ class NotaVozViewSet(VistaModelo):
 
 # CRUD de nucleo.llave_api en /api/v1/nucleo/llaves-api/
 class LlaveApiViewSet(VistaModelo):
+    # NUC-10: una llave de API abre la finca a un tercero; solo el administrador las ve y las crea
+    permission_classes = [IsAuthenticated, requiere('nucleo.gestionar_integraciones')]
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.LlaveApi.objects.all()
     # Cómo se convierten y validan los datos
@@ -196,6 +203,7 @@ class LlaveApiViewSet(VistaModelo):
 
 # CRUD de nucleo.webhook_suscripcion en /api/v1/nucleo/webhooks-suscripcion/
 class WebhookSuscripcionViewSet(VistaModelo):
+    permission_classes = [IsAuthenticated, requiere('nucleo.gestionar_integraciones')]  # NUC-10
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.WebhookSuscripcion.objects.all()
     # Cómo se convierten y validan los datos
@@ -204,6 +212,8 @@ class WebhookSuscripcionViewSet(VistaModelo):
 
 # CRUD de nucleo.webhook_entrega en /api/v1/nucleo/webhooks-entrega/
 class WebhookEntregaViewSet(VistaModelo):
+    permission_classes = [IsAuthenticated, requiere('nucleo.gestionar_integraciones')]  # NUC-10
+    http_method_names = ['get', 'head', 'options']  # las entregas las registra el despachador
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.WebhookEntrega.objects.all()
     # Cómo se convierten y validan los datos
