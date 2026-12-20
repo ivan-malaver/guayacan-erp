@@ -19,6 +19,21 @@ interface RespuestaIngreso {
   refresco: string;
   predio_id: number | null; // finca por defecto de la persona
   fincas: Finca[]; // fincas a las que tiene acceso
+  codigos_respaldo?: string[]; // solo al inscribir el doble factor (SEG-02): se muestran una única vez
+}
+
+/** SEG-01 paso 3: administrador y contador reciben un desafío en vez de tokens; con él piden el segundo factor. */
+export interface DobleFactor {
+  codigo: 'doble_factor_requerido';
+  desafio: string; // prueba la contraseña durante 5 minutos
+  inscrito: boolean; // false: primero debe inscribir la app autenticadora
+}
+
+/** SEG-02 paso 1: secreto para la app autenticadora y la inscripción firmada que se devuelve con el primer código. */
+export interface Inscripcion {
+  secreto: string;
+  uri: string; // otpauth://... (lo que lleva el código QR)
+  inscripcion: string;
 }
 
 // Nombre con el que se guarda el token de refresco en localStorage
@@ -33,10 +48,46 @@ export class SesionService {
   // computed(): señal derivada; se recalcula sola cuando cambia «acceso»
   readonly activa = computed(() => this.acceso() !== null);
 
-  /** Envía correo y contraseña; guarda los tokens y las fincas que devuelve el servidor. */
-  async ingresar(correo: string, contrasena: string): Promise<void> {
+  /** Envía correo y contraseña. Devuelve null si ya entró, o el desafío si su rol exige doble factor. */
+  async ingresar(correo: string, contrasena: string): Promise<DobleFactor | null> {
     // firstValueFrom convierte la respuesta HTTP (Observable) en una promesa para poder usar await
-    const r = await firstValueFrom(this.http.post<RespuestaIngreso>(`${environment.api}/auth/token/`, { correo, contrasena }));
+    const r = await firstValueFrom(this.http.post<RespuestaIngreso | DobleFactor>(`${environment.api}/auth/token/`, { correo, contrasena }));
+    if ('desafio' in r) {
+      return r;
+    }
+    this.abrir(r);
+    return null;
+  }
+
+  /** SEG-01 paso 4: entra con el código de la app autenticadora o con un código de respaldo. */
+  async verificar(desafio: string, codigo: string): Promise<void> {
+    this.abrir(await firstValueFrom(this.http.post<RespuestaIngreso>(`${environment.api}/auth/doble-factor/verificar/`, { desafio, codigo })));
+  }
+
+  /** SEG-02 paso 1: pide el secreto para inscribir la app autenticadora. */
+  inscribir(desafio: string): Promise<Inscripcion> {
+    return firstValueFrom(this.http.post<Inscripcion>(`${environment.api}/auth/doble-factor/inscribir/`, { desafio }));
+  }
+
+  /** SEG-02 pasos 2 y 3: con el primer código guarda el factor, abre la sesión y devuelve los 10 códigos de respaldo. */
+  async confirmarInscripcion(desafio: string, inscripcion: string, codigo: string): Promise<string[]> {
+    const r = await firstValueFrom(this.http.post<RespuestaIngreso>(`${environment.api}/auth/doble-factor/inscribir/`, { desafio, inscripcion, codigo }));
+    this.abrir(r);
+    return r.codigos_respaldo ?? [];
+  }
+
+  /** SEG-02 paso 4: pide el enlace para fijar la contraseña (responde lo mismo exista o no el correo). */
+  recuperar(correo: string): Promise<{ detalle: string }> {
+    return firstValueFrom(this.http.post<{ detalle: string }>(`${environment.api}/auth/recuperar/`, { correo }));
+  }
+
+  /** SEG-02 paso 5: guarda la contraseña nueva con el enlace del correo; el servidor cierra las demás sesiones. */
+  confirmarRecuperacion(usuario: string, token: string, contrasena: string): Promise<{ detalle: string }> {
+    return firstValueFrom(this.http.post<{ detalle: string }>(`${environment.api}/auth/recuperar/confirmar/`, { usuario, token, contrasena }));
+  }
+
+  /** Guarda los tokens y las fincas que devuelve el servidor al abrir la sesión. */
+  private abrir(r: RespuestaIngreso): void {
     this.acceso.set(r.acceso);
     this.guardarRefresco(r.refresco);
     this.finca.disponibles.set(r.fincas);

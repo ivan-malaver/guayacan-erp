@@ -9,11 +9,13 @@
 import { Routes } from '@angular/router';
 
 import { IngresoComponent } from './core/auth/ingreso.component';
+import { RecuperarComponent } from './core/auth/recuperar.component';
 import { sesionGuard } from './core/auth/sesion.guard';
 import { InicioComponent } from './shared/inicio.component';
 
 export const routes: Routes = [
   { path: 'ingreso', component: IngresoComponent, title: 'Ingreso' },
+  { path: 'recuperar', component: RecuperarComponent, title: 'Contraseña' }, // SEG-02: pública, la abre el enlace del correo
   {
     path: '',
     canActivate: [sesionGuard], // exige sesión iniciada para todo lo de abajo

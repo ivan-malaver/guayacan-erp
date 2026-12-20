@@ -28,6 +28,13 @@ export function mensajeDeError(err: unknown): string {
   if (cuerpo?.detalle) {
     return cuerpo.detalle;
   }
+  // 400 de validación: DRF responde {campo: ['mensaje', ...]}; se muestran los mensajes tal cual
+  if (err.status === 400 && cuerpo && typeof cuerpo === 'object') {
+    const mensajes = Object.values(cuerpo).flat().filter((m): m is string => typeof m === 'string');
+    if (mensajes.length) {
+      return mensajes.join(' ');
+    }
+  }
   // Los permisos que revisa la API (requiere(...)) responden 403 con { detail } de Django REST Framework, sin «codigo»
   if (err.status === 403) {
     return 'No tiene permiso para hacer esto en esta finca.';

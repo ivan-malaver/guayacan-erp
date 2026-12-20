@@ -17,8 +17,8 @@ import { FincaService } from '../finca/finca.service';
 import { SesionService } from './sesion.service';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
-  // Peticiones a otros sitios, o al propio inicio de sesión, salen sin tocar
-  if (!req.url.startsWith(environment.api) || req.url.includes('/auth/token')) {
+  // Peticiones a otros sitios, o al inicio de sesión (token, doble factor, recuperar), salen sin tocar: un 401 ahí no es sesión vencida
+  if (!req.url.startsWith(environment.api) || req.url.includes('/auth/')) {
     return next(req);
   }
   const sesion = inject(SesionService);
