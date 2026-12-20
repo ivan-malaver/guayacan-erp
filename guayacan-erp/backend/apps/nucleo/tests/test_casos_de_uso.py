@@ -5,6 +5,8 @@ Cada función es la prueba del flujo principal de un caso de uso. Están marcada
 1. Quite la línea @pytest.mark.skip.
 2. Escriba la prueba del flujo principal y agregue una por cada flujo alterno de la especificación.
 3. Corra pytest desde la carpeta backend (necesita la base cargada; ver INSTALAR.md)."""
+import uuid
+
 import pytest
 import redis
 from django.contrib.auth import get_user_model
@@ -13,6 +15,7 @@ from rest_framework.test import APIClient
 
 from guayacan import tareas
 from guayacan.autenticacion import emitir_tokens
+from guayacan.contexto import Contexto, fijar
 
 NUC = '/api/v1/nucleo/'
 
@@ -160,9 +163,123 @@ def test_nuc_06_consultar_auditoria_cambios_flujo_principal(nuc):
     assert operario.get(NUC + 'auditoria/').status_code == 403
 
 
-@pytest.mark.skip(reason='NUC-07: por construir')
-def test_nuc_07_registrar_nota_voz_campo_confirmarla_flujo_principal():
-    """NUC-07 · Registrar una nota de voz en campo y confirmarla"""
+@pytest.fixture
+def notas(nuc):
+    """NUC-07: la función notas_voz encendida, un lote de gallinas y una nota del operario ya interpretada por el agente."""
+    (admin, _), (operario, operario_id) = nuc['administrador'], nuc['operario_granja']
+    _sql("update nucleo.funcionalidad set activa = true where codigo = 'notas_voz'")
+    lote = _sql("insert into produccion.lote_animal (codigo, especie_id, zona_id, proposito, fecha_ingreso, cantidad_inicial, cantidad_actual) "
+                "select 'PRB-NV-01', (select id from produccion.especie where codigo = 'gallina'), (select min(id) from nucleo.zona), "
+                "'postura', '2026-11-01', 100, 100 returning id")[0]
+    valores = {'lote_animal': lote, 'fecha': '2026-11-18', 'huevos_recogidos': 96, 'huevos_rotos': 3, 'registrado_por': operario_id}
+
+    def grabar(cambios=None, con_propuesta=True):
+        propuesta = {'tabla': 'produccion.registro_postura', 'valores': {**valores, **(cambios or {})}} if con_propuesta else None
+        r = operario.post(f'{NUC}notas-voz/', {'audio_url': 'minio://notas/nv-1.m4a', 'duracion_seg': 6,
+                                                'id_cliente': str(uuid.uuid4()), 'capturado_en': '2026-11-18T06:10:00-05:00'}, format='json')
+        assert (r.status_code, r.data['estado'], r.data['usuario']) == (201, 'pendiente', operario_id), r.data
+        r = admin.patch(f"{NUC}notas-voz/{r.data['id']}/", {'transcripcion': 'recogí 96 huevos en el galpón 1, 3 rotos',
+                                                             'interpretacion': propuesta}, format='json')
+        assert (r.status_code, r.data['estado']) == (200, 'interpretada'), r.data
+        return r.data
+
+    return admin, operario, valores, grabar
+
+
+def _posturas(lote):
+    return _sql('select count(*), max(huevos_recogidos) from produccion.registro_postura where lote_animal_id = %s', lote)
+
+
+def test_nuc_07_registrar_nota_voz_campo_confirmarla_flujo_principal(notas):
+    """NUC-07 de punta a punta: el operario graba, el agente interpreta y el operario confirma; la postura queda creada con
+    el id_cliente de la nota y la nota confirmada ya no cambia (422)"""
+    _, operario, valores, grabar = notas
+    nota = grabar()
+    r = operario.post(f"{NUC}notas-voz/{nota['id']}/confirmar/")
+    assert (r.status_code, r.data['estado'], r.data['registro_tabla']) == (200, 'confirmada', 'produccion.registro_postura'), r.data
+    assert _sql('select huevos_recogidos, huevos_rotos, id_cliente::text from produccion.registro_postura where id = %s',
+                r.data['registro_id']) == (96, 3, nota['id_cliente'])
+    r = operario.post(f"{NUC}notas-voz/{nota['id']}/confirmar/")
+    assert (r.status_code, r.data['detalle']) == (422, 'La nota de voz ya está confirmada')
+    assert _posturas(valores['lote_animal'])[0] == 1  # reintentar no duplica
+
+
+def test_nuc_07_operario_corrige_antes_de_confirmar(notas):
+    """Paso 4: el operario corrige lo que entendió el agente y se guarda lo corregido"""
+    _, operario, valores, grabar = notas
+    nota = grabar()
+    r = operario.post(f"{NUC}notas-voz/{nota['id']}/confirmar/", {'valores': {**valores, 'huevos_recogidos': 98}}, format='json')
+    assert r.status_code == 200, r.data
+    assert _posturas(valores['lote_animal']) == (1, 98)
+    assert r.data['interpretacion']['valores']['huevos_recogidos'] == 98
+
+
+def test_nuc_07_sin_propuesta_no_se_confirma_y_se_descarta(notas):
+    """3a: la nota sin propuesta queda interpretada y no se confirma (422); 4a: descartada no crea nada ni vuelve atrás"""
+    _, operario, valores, grabar = notas
+    nota = grabar(con_propuesta=False)
+    r = operario.post(f"{NUC}notas-voz/{nota['id']}/confirmar/")
+    assert (r.status_code, r.data['detalle']) == (422, 'La nota de voz no trae un registro propuesto: regístrelo a mano o descártela')
+    r = operario.post(f"{NUC}notas-voz/{nota['id']}/descartar/")
+    assert (r.status_code, r.data['estado']) == (200, 'descartada')
+    assert operario.post(f"{NUC}notas-voz/{nota['id']}/confirmar/").status_code == 422
+    assert _posturas(valores['lote_animal'])[0] == 0
+
+
+def test_nuc_07_regla_de_la_tabla_destino_devuelve_la_nota(notas):
+    """5a: más rotos que recogidos viola la regla de la postura: 422, no se crea nada y la nota sigue interpretada"""
+    admin, operario, valores, grabar = notas
+    nota = grabar({'huevos_rotos': 120})
+    assert operario.post(f"{NUC}notas-voz/{nota['id']}/confirmar/").status_code == 422
+    assert admin.get(f"{NUC}notas-voz/{nota['id']}/").data['estado'] == 'interpretada'
+    assert _posturas(valores['lote_animal'])[0] == 0
+
+
+def test_nuc_07_solo_quien_grabo_y_nunca_un_agente(notas, nuc):
+    """Otro usuario no confirma la nota ajena (422); la base tampoco deja que un agente confirme; sin permiso: 403"""
+    admin, _, _, grabar = notas
+    nota = grabar()
+    r = admin.post(f"{NUC}notas-voz/{nota['id']}/confirmar/")
+    assert (r.status_code, r.data['detalle']) == (422, 'Solo quien grabó la nota de voz la confirma o la descarta')
+    predio = _sql('select nucleo.predio_actual()')[0]
+    fijar(Contexto(usuario_id=nuc['operario_granja'][1], predio_id=predio, agente_id=_sql('select min(id) from ia.agente')[0]))
+    with pytest.raises(Exception, match='Un agente de IA no puede descartar una nota de voz'), transaction.atomic():
+        _sql("update nucleo.nota_voz set estado = 'descartada' where id = %s", nota['id'])
+    contador = APIClient()
+    persona = _sql("insert into nucleo.usuario (nombre_completo, correo, contrasena_hash) values ('Contador NUC', 'contador-nuc@prueba.local', 'x') returning id")[0]
+    _sql('insert into nucleo.usuario_rol (usuario_id, rol_id) values (%s, %s)', persona, _rol('contador'))
+    contador.credentials(HTTP_AUTHORIZATION=f"Bearer {emitir_tokens(get_user_model().objects.get(pk=persona), predio)['acceso']}")
+    assert contador.post(f'{NUC}notas-voz/', {'audio_url': 'minio://x.m4a'}, format='json').status_code == 403
+    assert contador.patch(f"{NUC}notas-voz/{nota['id']}/", {'transcripcion': 'x'}, format='json').status_code == 403
+
+
+def test_nuc_07_nota_grabada_sin_conexion_llega_por_la_sincronizacion(notas, nuc):
+    """Pasos 1 y 2 (incluye NUC-05): la nota llega en el lote, queda pendiente y a nombre de quien sincroniza; el permiso
+    de grabar vale también sin conexión"""
+    _, operario, _, _ = notas
+    registro = {'tabla': 'nucleo.nota_voz', 'id_cliente': str(uuid.uuid4()), 'capturado_en': '2026-11-18T06:10:00-05:00',
+                'datos': {'audio_url': 'minio://notas/nv-2.m4a'}}
+    r = operario.post('/api/v1/sincronizacion/lote/', {'registros': [registro]}, format='json')
+    assert r.data['resultados'][0]['estado'] == 'creado', r.data
+    assert _sql('select estado, usuario_id from nucleo.nota_voz where id = %s', r.data['resultados'][0]['id']) == ('pendiente', nuc['operario_granja'][1])
+    persona = _sql("insert into nucleo.usuario (nombre_completo, correo, contrasena_hash) values ('Vendedor NUC', 'vendedor-nuc@prueba.local', 'x') returning id")[0]
+    _sql('insert into nucleo.usuario_rol (usuario_id, rol_id) values (%s, %s)', persona, _rol('vendedor'))
+    vendedor = APIClient()
+    vendedor.credentials(HTTP_AUTHORIZATION=f"Bearer {emitir_tokens(get_user_model().objects.get(pk=persona), _sql('select nucleo.predio_actual()')[0])['acceso']}")
+    r = vendedor.post('/api/v1/sincronizacion/lote/', {'registros': [{**registro, 'id_cliente': str(uuid.uuid4())}]}, format='json')
+    assert r.data['resultados'][0] == {**r.data['resultados'][0], 'estado': 'rechazado', 'detalle': 'Necesita el permiso nucleo.registrar_nota_voz'}
+
+
+def test_nuc_07_funcion_apagada_y_campos_fijos(nuc):
+    """Precondición: con notas_voz apagada no se graba (422); de una nota solo cambian la transcripción y la propuesta"""
+    (admin, _), (operario, _) = nuc['administrador'], nuc['operario_granja']
+    _sql("update nucleo.funcionalidad set activa = false where codigo = 'notas_voz'")
+    r = operario.post(f'{NUC}notas-voz/', {'audio_url': 'minio://x.m4a'}, format='json')
+    assert (r.status_code, r.data['detalle']) == (422, 'La función notas_voz no está activa en esta finca')
+    _sql("update nucleo.funcionalidad set activa = true where codigo = 'notas_voz'")
+    nota = operario.post(f'{NUC}notas-voz/', {'audio_url': 'minio://x.m4a'}, format='json').data
+    r = admin.patch(f"{NUC}notas-voz/{nota['id']}/", {'audio_url': 'minio://otro.m4a'}, format='json')
+    assert (r.status_code, r.data['detalle']) == (422, 'De una nota de voz solo cambian la transcripción, la interpretación y su estado')
 
 
 @pytest.mark.skip(reason='NUC-08: por construir')

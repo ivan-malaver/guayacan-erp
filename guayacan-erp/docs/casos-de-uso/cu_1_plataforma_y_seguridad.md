@@ -206,8 +206,8 @@ El núcleo sostiene a todos los demás módulos: la finca y sus zonas, los usuar
 | Relaciones | incluye NUC-05 |
 | Reglas en la base | Estados pendiente → interpretada → confirmada o descartada; el registro solo se crea al confirmar una persona |
 | Datos | `nucleo.nota_voz` y la tabla destino (por ejemplo `produccion.registro_postura`) |
-| API | `POST /api/v1/nucleo/notas-voz/`; `POST /api/v1/nucleo/notas-voz/{id}/confirmar/` |
-| Pruebas | pendiente: escribir la prueba al construir |
+| API | `POST /api/v1/nucleo/notas-voz/`; `PATCH /api/v1/nucleo/notas-voz/{id}/` (agente); `POST /api/v1/nucleo/notas-voz/{id}/confirmar/`; `POST /api/v1/nucleo/notas-voz/{id}/descartar/` |
+| Pruebas | `backend/apps/nucleo/tests/test_casos_de_uso.py` (test_nuc_07_*) |
 | Requerimientos | RNF-03 operación sin conexión, RNF-07 interfaz para campo |
 
 **Flujo principal**

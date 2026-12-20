@@ -18,6 +18,7 @@ from rest_framework import serializers as drf
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from guayacan.permisos import EscribeConPermiso, SoloPersonas, requiere
 from guayacan.vistas import VistaModelo
@@ -191,11 +192,32 @@ class FuncionalidadViewSet(EscribeConPermiso, VistaModelo):
 
 
 # CRUD de nucleo.nota_voz en /api/v1/nucleo/notas-voz/
-class NotaVozViewSet(VistaModelo):
-    # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
+class NotaVozViewSet(EscribeConPermiso, VistaModelo):
+    permiso_escritura = 'nucleo.registrar_nota_voz'  # NUC-07: grabar la nota (también sin conexión, NUC-05)
     queryset = models.NotaVoz.objects.all()
-    # Cómo se convierten y validan los datos
     serializer_class = serializers.NotaVozSerializer
+    http_method_names = ['get', 'post', 'patch', 'head', 'options']
+
+    def get_permissions(self):
+        # NUC-07 paso 3: la transcripción y la propuesta las escribe el servicio de agentes, que sí puede ser un agente
+        if self.request.method == 'PATCH':
+            return [IsAuthenticated(), requiere('nucleo.interpretar_nota_voz')()]
+        return super().get_permissions()
+
+
+class ResolverNotaVoz(APIView):
+    """NUC-07 · POST /api/v1/nucleo/notas-voz/{id}/confirmar/ {valores?} y .../descartar/ (nucleo.registrar_nota_voz;
+    solo personas). Confirmar crea el registro propuesto; la base exige que sea quien grabó la nota."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('nucleo.registrar_nota_voz')]
+    confirmar = None  # lo fija urls.py
+
+    def post(self, request, id):
+        datos = serializers.ConfirmarNotaVozSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        nota = services.nuc_07_resolver_nota_voz(usuario=request.user, nota_id=id, confirmar=self.confirmar,
+                                                 valores=datos.validated_data.get('valores'))
+        return Response(serializers.NotaVozSerializer(nota).data)
 
 
 # CRUD de nucleo.llave_api en /api/v1/nucleo/llaves-api/

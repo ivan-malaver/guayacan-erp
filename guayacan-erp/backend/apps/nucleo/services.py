@@ -17,10 +17,15 @@ Cada función está vacía (NotImplementedError) y su documentación resume la e
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
 import json
 
-from django.db import transaction  # noqa: F401
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
+from guayacan.captura import TABLAS_CAPTURA
 from guayacan.db import consultar
 from guayacan.eventos import publicar  # noqa: F401
+from guayacan.permisos import tiene_permiso
+from guayacan.sincronizacion import _modelo_y_serializer, _permiso_escritura, insertar_idempotente
 
 from . import models
 from .usuario import Usuario
@@ -72,25 +77,45 @@ def nuc_03_registrar_parametro(**datos):
     return parametro, advertencia
 
 
-def nuc_07_registrar_nota_voz_campo_confirmarla(*, usuario, **datos):
-    """NUC-07 · Registrar una nota de voz en campo y confirmarla
+def nuc_07_resolver_nota_voz(*, usuario, nota_id, confirmar, valores=None):
+    """NUC-07 · El operario confirma (tal cual o corregida) o descarta la nota que interpretó el orquestador.
 
-    Actores: Operario de campo; secundarios: Orquestador (IA)
-    Fase 2 · función notas_voz
-    Tablas: nucleo.nota_voz
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: POST /api/v1/nucleo/notas-voz/{id}/confirmar/
-    Requerimientos: RNF-03, RNF-07
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    Actores: Operario de campo; secundarios: Orquestador (IA) · Fase 2 · función notas_voz
+    La interpretación llega como {"tabla": "produccion.registro_postura", "valores": {...}} (PATCH del servicio de agentes).
+    Reglas en la base: nucleo.preparar_nota_voz() (solo se confirma una nota interpretada, solo quien la grabó y nunca un
+    agente; confirmar exige el registro: 3a sin propuesta se registra a mano; lo resuelto no vuelve atrás: 422).
+    Paso 5: el registro se crea como en NUC-05 (tabla de captura, permiso de su vista, su serializer y el id_cliente de la
+    nota). 5a: si una regla de la tabla destino lo rechaza, no se guarda nada y la nota sigue interpretada.
     """
-    # Por construir. Pasos sugeridos para NUC-07:
-    # 1. with transaction.atomic():
-    # 2. La función «notas_voz» debe estar encendida en la finca (la base lo exige con nucleo.exigir_funcion)
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('nucleo.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NUC-07: por construir')
+    with transaction.atomic():
+        nota = get_object_or_404(models.NotaVoz.objects.select_for_update(), pk=nota_id)
+        if confirmar:
+            propuesta = dict(nota.interpretacion or {})
+            if valores is not None:
+                propuesta['valores'] = valores  # paso 4: el operario corrige lo interpretado
+                nota.interpretacion = propuesta
+            if propuesta.get('tabla'):
+                nota.registro_tabla = propuesta['tabla']
+                nota.registro_id = _crear_registro_de_nota(usuario, nota, propuesta['tabla'], propuesta.get('valores') or {})
+        nota.estado = 'confirmada' if confirmar else 'descartada'
+        nota.save(update_fields=['estado', 'interpretacion', 'registro_tabla', 'registro_id'])
+        nota.refresh_from_db()
+    return nota
+
+
+def _crear_registro_de_nota(usuario, nota, tabla, valores):
+    """NUC-07 paso 5: inserta el registro propuesto con las mismas barreras que la sincronización sin conexión."""
+    if tabla not in TABLAS_CAPTURA or tabla == 'nucleo.nota_voz':
+        raise ValidationError({'tabla': f'Una nota de voz no crea registros en {tabla}'})
+    modelo, clase_serializer = _modelo_y_serializer(tabla)
+    permiso = _permiso_escritura(modelo)
+    if permiso and not tiene_permiso(usuario.pk, permiso):
+        raise PermissionDenied(f'Necesita el permiso {permiso}')
+    datos = clase_serializer(data=valores)
+    datos.is_valid(raise_exception=True)
+    nuevo = insertar_idempotente(modelo, datos.validated_data, nota.id_cliente, nota.capturado_en)
+    # Reintentar la confirmación no duplica: el registro ya existe con el id_cliente de la nota
+    return nuevo or modelo.objects.get(id_cliente=nota.id_cliente).pk
 
 
 def nuc_08_practicar_finca_aprendizaje(*, usuario, **datos):

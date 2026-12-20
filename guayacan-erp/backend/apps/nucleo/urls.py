@@ -36,7 +36,9 @@ router.register('webhooks-entrega', views.WebhookEntregaViewSet, basename='nucle
 urlpatterns = [
     # --- Acciones de los casos de uso (responden 501 «por construir» hasta que se programen)
     # NUC-07 · Registrar una nota de voz en campo y confirmarla: POST /api/v1/nucleo/notas-voz/{id}/confirmar/
-    path('notas-voz/<int:id>/confirmar/', PorConstruir.as_view(caso_de_uso='NUC-07', metodo='POST'), name='nuc-07-notas-voz-id-confirmar'),
+    path('notas-voz/<int:id>/confirmar/', views.ResolverNotaVoz.as_view(confirmar=True), name='nuc-07-notas-voz-id-confirmar'),
+    # NUC-07 4a · Descartar la nota: POST /api/v1/nucleo/notas-voz/{id}/descartar/
+    path('notas-voz/<int:id>/descartar/', views.ResolverNotaVoz.as_view(confirmar=False), name='nuc-07-notas-voz-id-descartar'),
     # --- Rutas anidadas: los hijos de un registro; el padre llega en la ruta y se fija al crear
     path('roles/<int:padre>/permisos/', views.RolPermisoViewSet.as_view({'get': 'list', 'post': 'create'}, campo_padre='rol'), name='nucleo-permisos-lista'),
     path('roles/<int:padre>/permisos/<int:pk>/', views.RolPermisoViewSet.as_view({'get': 'retrieve', 'put': 'update', 'patch': 'partial_update'}, campo_padre='rol'), name='nucleo-permisos-detalle'),
