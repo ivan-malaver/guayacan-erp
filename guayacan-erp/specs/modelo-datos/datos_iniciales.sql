@@ -431,7 +431,7 @@ select r.id, p.id from nucleo.rol r join nucleo.permiso p on (r.codigo, p.codigo
  ('administrador', 'nucleo.gestionar_usuarios'),
  ('administrador', 'nucleo.gestionar_parametros'), ('contador', 'nucleo.gestionar_parametros'),
  ('administrador', 'nucleo.gestionar_funciones'),
- ('administrador', 'nucleo.ver_auditoria'), ('contador', 'nucleo.ver_auditoria'),
+ ('administrador', 'nucleo.ver_auditoria'), ('contador', 'nucleo.ver_auditoria'), ('instructor', 'nucleo.ver_auditoria'),
  ('administrador', 'nucleo.gestionar_integraciones'),
  ('administrador', 'nucleo.configurar_finca'),
  ('operario_granja', 'nucleo.registrar_nota_voz'), ('encargado_finca', 'nucleo.registrar_nota_voz'),
@@ -698,5 +698,11 @@ select a.id, h.id from ia.agente a join ia.herramienta h on (a.codigo, h.codigo)
  ('instructor', 'consultar_documentos_aprobados'), ('estratega', 'consultar_estados_financieros'), ('estratega', 'proponer_iniciativa'), ('estratega', 'evaluar_proyecto'),
  ('estratega', 'consultar_prospectos'), ('vigia_seguridad', 'consultar_alertas_seguridad'), ('director_proyectos', 'consultar_proyecto'),
  ('director_proyectos', 'consultar_cronograma'), ('analista_negocio', 'consultar_estados_financieros'));
+
+-- NUC-08: la finca de práctica funciona como la real (las mismas funciones) y con modo_aprendiz encendido
+insert into nucleo.funcionalidad (predio_id, codigo, descripcion, fase, requiere_equipo, activa)
+select fp.id, f.codigo, f.descripcion, f.fase, f.requiere_equipo, f.activa or f.codigo = 'modo_aprendiz'
+from nucleo.predio fp cross join nucleo.funcionalidad f
+where fp.es_practica and f.predio_id = (select id from nucleo.predio where nombre = 'El Guayacán de los Malaver');
 
 commit;

@@ -66,11 +66,14 @@ create or replace function nucleo.impedir_cambio() returns trigger language plpg
 $$ begin raise exception 'La tabla % es de solo inserción', tg_table_name; end $$;
 create trigger tg_auditoria_inmutable before update or delete on nucleo.auditoria for each row execute function nucleo.impedir_cambio();
 
--- Fincas a las que puede entrar un usuario (para elegir finca al iniciar sesión; salta la RLS a propósito)
+-- Fincas a las que puede entrar un usuario (para elegir finca al iniciar sesión; salta la RLS a propósito). NUC-08: la de
+-- práctica solo con modo_aprendiz encendido en ella.
 create or replace function nucleo.predios_del_usuario(p_usuario bigint)
-returns table (predio_id bigint, nombre varchar, rol varchar) language sql stable security definer set search_path = pg_catalog, nucleo as $$
-  select p.id, p.nombre, r.codigo from nucleo.usuario_rol ur join nucleo.predio p on p.id = ur.predio_id join nucleo.rol r on r.id = ur.rol_id
-  where ur.usuario_id = p_usuario order by p.nombre $$;
+returns table (predio_id bigint, nombre varchar, rol varchar, es_practica boolean) language sql stable security definer set search_path = pg_catalog, nucleo as $$
+  select p.id, p.nombre, r.codigo, p.es_practica from nucleo.usuario_rol ur join nucleo.predio p on p.id = ur.predio_id join nucleo.rol r on r.id = ur.rol_id
+  where ur.usuario_id = p_usuario
+    and (not p.es_practica or exists (select 1 from nucleo.funcionalidad f where f.predio_id = p.id and f.codigo = 'modo_aprendiz' and f.activa))
+  order by p.nombre $$;
 
 -- ============================================================================
 -- 2. Inventario perecedero: vencimiento estimado, kardex como única fuente, FEFO

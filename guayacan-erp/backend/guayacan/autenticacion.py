@@ -62,10 +62,11 @@ def registrar_intento(correo, ip, exito, motivo, agente_usuario):
 
 
 def fincas_de(usuario_id):
-    """Fincas a las que puede entrar el usuario, con su rol en cada una."""
+    """Fincas a las que puede entrar el usuario, con su rol en cada una. NUC-08: es_practica avisa la finca de práctica
+    (la app pinta la franja de color); la base la oculta si su modo_aprendiz está apagado."""
     with connection.cursor() as cur:
-        cur.execute('select predio_id, nombre, rol from nucleo.predios_del_usuario(%s)', [usuario_id])
-        return [{'predio_id': p, 'nombre': n, 'rol': r} for p, n, r in cur.fetchall()]
+        cur.execute('select predio_id, nombre, rol, es_practica from nucleo.predios_del_usuario(%s)', [usuario_id])
+        return [{'predio_id': p, 'nombre': n, 'rol': r, 'es_practica': e} for p, n, r, e in cur.fetchall()]
 
 
 def requiere_doble_factor(usuario_id):
@@ -230,7 +231,7 @@ class InscribirDobleFactor(APIView):
 
 
 class MisFincas(APIView):
-    """GET /api/v1/nucleo/mis-fincas/  ·  NUC-03: fincas del usuario para el selector de finca (cabecera X-Predio)."""
+    """GET /api/v1/nucleo/mis-fincas/  ·  NUC-08: fincas del usuario para el selector de finca (cabecera X-Predio)."""
 
     def get(self, request):
         return Response(fincas_de(request.user.pk))

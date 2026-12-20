@@ -118,27 +118,6 @@ def _crear_registro_de_nota(usuario, nota, tabla, valores):
     return nuevo or modelo.objects.get(id_cliente=nota.id_cliente).pk
 
 
-def nuc_08_practicar_finca_aprendizaje(*, usuario, **datos):
-    """NUC-08 · Practicar en la finca de aprendizaje
-
-    Actores: Estudiante, Instructor
-    Fase 1 · función modo_aprendiz
-    Tablas: nucleo.predio, nucleo.funcionalidad
-    Reglas en la base: nucleo.predios_del_usuario()
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RNF-11
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para NUC-08:
-    # 1. with transaction.atomic():
-    # 2. La función «modo_aprendiz» debe estar encendida en la finca (la base lo exige con nucleo.exigir_funcion)
-    # 3. Llamar a la base: nucleo.predios_del_usuario()
-    # 4. publicar('nucleo.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NUC-08: por construir')
-
-
 def nuc_10_administrar_llaves_api_b2b_webhooks(*, usuario, **datos):
     """NUC-10 · Administrar llaves de API B2B y webhooks
 

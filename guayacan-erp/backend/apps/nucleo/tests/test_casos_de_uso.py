@@ -282,9 +282,52 @@ def test_nuc_07_funcion_apagada_y_campos_fijos(nuc):
     assert (r.status_code, r.data['detalle']) == (422, 'De una nota de voz solo cambian la transcripción, la interpretación y su estado')
 
 
-@pytest.mark.skip(reason='NUC-08: por construir')
-def test_nuc_08_practicar_finca_aprendizaje_flujo_principal():
-    """NUC-08 · Practicar en la finca de aprendizaje"""
+@pytest.fixture
+def practica(nuc, en_finca):
+    """NUC-08: la finca de práctica, un estudiante y un instructor con rol solo en ella, y una función para volver a la real."""
+    real = _sql('select nucleo.predio_actual()')[0]
+    finca = _sql("select f.predio_id from nucleo.usuario u cross join lateral nucleo.predios_del_usuario(u.id) f "
+                 "where u.correo = 'admin@guayacan.local' and f.es_practica")[0]
+    en_finca(predio=finca, usuario=nuc['administrador'][1])
+    clientes = {}
+    for rol in ('estudiante', 'instructor'):
+        persona = _sql("insert into nucleo.usuario (nombre_completo, correo, contrasena_hash) values ('Práctica NUC', %s, 'x') returning id",
+                       f'{rol}-practica@prueba.local')[0]
+        _sql('insert into nucleo.usuario_rol (usuario_id, rol_id) values (%s, %s)', persona, _rol(rol))
+        c = APIClient()
+        c.credentials(HTTP_AUTHORIZATION=f"Bearer {emitir_tokens(get_user_model().objects.get(pk=persona), finca)['acceso']}")
+        clientes[rol] = c
+    return finca, clientes, lambda: en_finca(predio=real, usuario=nuc['administrador'][1])
+
+
+def test_nuc_08_practicar_finca_aprendizaje_flujo_principal(practica, nuc):
+    """NUC-08 de punta a punta: el estudiante ve solo la finca de práctica (marcada para la franja de aviso); lo que se
+    registra en ella no aparece en la real; el instructor revisa la auditoría de la práctica y el estudiante no"""
+    finca, c, volver = practica
+    r = c['estudiante'].get('/api/v1/nucleo/mis-fincas/')
+    assert [(f['predio_id'], f['rol'], f['es_practica']) for f in r.data] == [(finca, 'estudiante', True)]
+    fijar(Contexto(usuario_id=nuc['administrador'][1], predio_id=finca))
+    _sql("insert into nucleo.zona (codigo, nombre, tipo_zona) values ('PRB-PRACTICA', 'Galpón de práctica', 'galpon')")
+    r = c['instructor'].get('/api/v1/nucleo/auditoria/', {'tabla': 'nucleo.zona'})
+    assert r.status_code == 200, r.data
+    assert c['estudiante'].get('/api/v1/nucleo/auditoria/').status_code == 403
+    assert c['estudiante'].get('/api/v1/nucleo/zonas/', {'codigo': 'PRB-PRACTICA'}).status_code == 200
+    volver()
+    assert _sql("select count(*) from nucleo.zona where codigo = 'PRB-PRACTICA'")[0] == 0  # la finca real no la ve
+
+
+def test_nuc_08_sin_rol_o_con_modo_aprendiz_apagado_no_entra(practica, nuc):
+    """1a: el operario sin rol en la finca de práctica no la ve ni entra con X-Predio (403); con modo_aprendiz apagado en
+    ella tampoco la ve ni entra el estudiante"""
+    finca, c, _ = practica
+    operario = nuc['operario_granja'][0]
+    assert all(not f['es_practica'] for f in operario.get('/api/v1/nucleo/mis-fincas/').data)
+    assert operario.get('/api/v1/nucleo/zonas/', HTTP_X_PREDIO=str(finca)).status_code == 403
+    fijar(Contexto(usuario_id=nuc['administrador'][1], predio_id=finca))  # cada petición fija la finca de quien la hace
+    _sql("update nucleo.funcionalidad set activa = false where codigo = 'modo_aprendiz'")
+    for ruta in ('/api/v1/nucleo/mis-fincas/', '/api/v1/nucleo/zonas/'):  # su token apunta a la práctica, ya cerrada
+        r = c['estudiante'].get(ruta)
+        assert (r.status_code, r.json()['codigo']) == (403, 'finca_no_permitida')
 
 
 @pytest.mark.skip(reason='NUC-10: por construir')

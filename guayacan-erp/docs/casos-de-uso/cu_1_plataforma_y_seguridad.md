@@ -238,7 +238,7 @@ El núcleo sostiene a todos los demás módulos: la finca y sus zonas, los usuar
 | Reglas en la base | `nucleo.predios_del_usuario()`; RLS separa por completo las dos fincas |
 | Datos | `nucleo.predio`, `nucleo.funcionalidad` |
 | API | `GET /api/v1/nucleo/mis-fincas/`; cabecera `X-Predio` para cambiar de finca |
-| Pruebas | v4 Práctica |
+| Pruebas | v4 Práctica; `backend/apps/nucleo/tests/test_casos_de_uso.py` (test_nuc_08_*) |
 | Requerimientos | RNF-11 código documentado y enseñable |
 
 **Flujo principal**
