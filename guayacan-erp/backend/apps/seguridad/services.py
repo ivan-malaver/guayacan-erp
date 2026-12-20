@@ -45,24 +45,13 @@ def seg_01_iniciar_sesion_doble_factor(*, usuario, **datos):
     raise NotImplementedError('SEG-01: por construir')
 
 
-def seg_02_inscribir_segundo_factor_recuperar_contrasena(*, usuario, **datos):
-    """SEG-02 · Inscribir el segundo factor y recuperar la contraseña
-
-    Actores: Usuario autenticado; secundarios: Correo y SMS
-    Fase 1
-    Tablas: seguridad.factor_autenticacion
-    Reglas en la base: formato y permisos de DRF
-    Endpoints: POST /api/v1/auth/doble-factor/inscribir/; POST /api/v1/auth/recuperar/
-    Requerimientos: RF-03, RQ-35
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para SEG-02:
-    # 1. with transaction.atomic():
-    # 3. Guardar con el serializer (el CRUD ya lo hace) o con models.<Clase>.objects.create(...)
-    # 4. publicar('seguridad.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('SEG-02: por construir')
+def seg_02_revocar_factores(*, usuario_id):
+    """SEG-02 5a · Perdió el celular: seguridad.revocar_factores() apaga su TOTP y sus códigos de respaldo y cierra sus
+    sesiones; al volver a entrar inscribe uno nuevo. La base exige una persona y que la persona trabaje en esta finca
+    (422). Inscribir y recuperar la contraseña están en guayacan/doble_factor.py y guayacan/autenticacion.py."""
+    with connection.cursor() as cur:
+        cur.execute('select seguridad.revocar_factores(%s)', [usuario_id])
+        return cur.fetchone()[0]
 
 
 def seg_03_detectar_bloquear_ataques_acceso(*, usuario, **datos):

@@ -7,6 +7,8 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
+from rest_framework import serializers
+
 from guayacan.serializadores import ModeloSerializer
 
 from . import models
@@ -94,3 +96,8 @@ class CopiaSeguridadSerializer(ModeloSerializer):
         model = models.CopiaSeguridad  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
         read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+
+
+class RevocarFactoresSerializer(serializers.Serializer):
+    """SEG-02 5a: a quién se le revoca el doble factor."""
+    usuario = serializers.IntegerField()

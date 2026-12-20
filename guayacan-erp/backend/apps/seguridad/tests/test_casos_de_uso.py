@@ -5,12 +5,16 @@ Cada función es la prueba del flujo principal de un caso de uso. Están marcada
 1. Quite la línea @pytest.mark.skip.
 2. Escriba la prueba del flujo principal y agregue una por cada flujo alterno de la especificación.
 3. Corra pytest desde la carpeta backend (necesita la base cargada; ver INSTALAR.md)."""
+import re
+
 import pytest
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.db import IntegrityError, connection, transaction
 from rest_framework.test import APIClient
 
 from guayacan.autenticacion import emitir_tokens
+from guayacan.contexto import Contexto, fijar
 
 
 @pytest.mark.skip(reason='SEG-01: por construir')
@@ -18,9 +22,6 @@ def test_seg_01_iniciar_sesion_doble_factor_flujo_principal():
     """SEG-01 · Iniciar sesión con doble factor"""
 
 
-@pytest.mark.skip(reason='SEG-02: por construir')
-def test_seg_02_inscribir_segundo_factor_recuperar_contrasena_flujo_principal():
-    """SEG-02 · Inscribir el segundo factor y recuperar la contraseña"""
 
 
 @pytest.mark.skip(reason='SEG-03: por construir')
@@ -155,3 +156,62 @@ def test_seg_05_levantar_bloqueo(admin):
     assert r.status_code == 422 and 'ya fue levantado' in str(r.data), r.data
     _, datos = _ingresar('op-bloqueo@prueba.local')
     assert _con(datos['acceso']).post(f'{SEG}bloqueos/{bloqueo}/levantar/', {'motivo': 'x'}, format='json').status_code == 403
+
+
+def _enlace():
+    """Usuario y token del enlace del último correo de recuperación."""
+    return re.search(r'usuario=([^&\s]+)&token=(\S+)', mail.outbox[-1].body).groups()
+
+
+def test_seg_02_recuperar_contrasena_flujo_principal(admin):
+    """SEG-02 pasos 4 y 5 de punta a punta: el operario pide el enlace, llega al correo y fija la contraseña nueva; sus
+    sesiones abiertas se cierran, entra con la nueva y el enlace no sirve otra vez. 4a: un correo que no existe recibe la
+    misma respuesta y no se envía nada"""
+    usuario, datos = _ingresar('op-recupera@prueba.local')
+    r = APIClient().post('/api/v1/auth/recuperar/', {'correo': 'OP-RECUPERA@prueba.local'}, format='json')
+    assert r.status_code == 200 and len(mail.outbox) == 1 and mail.outbox[0].to == ['op-recupera@prueba.local'], r.data
+    respuesta_valida = r.data
+    uid, token = _enlace()
+    r = APIClient().post('/api/v1/auth/recuperar/confirmar/', {'usuario': uid, 'token': token, 'contrasena': 'Otra-clave-larga-2027'}, format='json')
+    assert r.status_code == 200, r.data
+    assert _con(datos['acceso']).get('/api/v1/nucleo/mis-fincas/').status_code == 401  # la sesión anterior quedó cerrada
+    assert APIClient().post('/api/v1/auth/token/', {'correo': 'op-recupera@prueba.local', 'contrasena': 'Otra-clave-larga-2027'},
+                            format='json').status_code == 200
+    r = APIClient().post('/api/v1/auth/recuperar/confirmar/', {'usuario': uid, 'token': token, 'contrasena': 'Tercera-clave-2028'}, format='json')
+    assert (r.status_code, r.data['codigo']) == (400, 'enlace_invalido')
+    r = APIClient().post('/api/v1/auth/recuperar/', {'correo': 'nadie@prueba.local'}, format='json')
+    assert (r.status_code, r.data, len(mail.outbox)) == (200, respuesta_valida, 1)
+
+
+def test_seg_02_enlace_falso_y_contrasena_debil(admin):
+    """Un enlace inventado no sirve (400) y la contraseña nueva pasa los validadores de Django (400 sin cambiarla)"""
+    usuario, _ = _ingresar('op-debil@prueba.local')
+    APIClient().post('/api/v1/auth/recuperar/', {'correo': 'op-debil@prueba.local'}, format='json')
+    uid, token = _enlace()
+    r = APIClient().post('/api/v1/auth/recuperar/confirmar/', {'usuario': uid, 'token': 'falso-123', 'contrasena': 'Otra-clave-larga-2027'}, format='json')
+    assert (r.status_code, r.data['codigo']) == (400, 'enlace_invalido')
+    r = APIClient().post('/api/v1/auth/recuperar/confirmar/', {'usuario': uid, 'token': token, 'contrasena': '123'}, format='json')
+    assert r.status_code == 400 and 'contrasena' in r.data, r.data
+    usuario.refresh_from_db()
+    assert usuario.check_password('Clave-larga-2026')
+
+
+def test_seg_02_revocar_factor_de_celular_perdido(admin):
+    """5a: el administrador revoca el doble factor (TOTP y códigos de respaldo) de quien perdió el celular y se cierran sus
+    sesiones; sin factor activo responde 422; un agente no puede; el operario no tiene el permiso (403)"""
+    cliente, _ = admin
+    predio, agente = _sql('select nucleo.predio_actual(), (select min(id) from ia.agente)')
+    usuario, datos = _ingresar('op-celular@prueba.local')
+    _sql("insert into seguridad.factor_autenticacion (usuario_id, tipo, nombre, secreto_ref) values (%s, 'totp', 'Celular', 'x'), "
+         "(%s, 'codigo_respaldo', 'Código de respaldo', 'y')", usuario.pk, usuario.pk)
+    r = cliente.post(f'{SEG}factores-autenticacion/revocar/', {'usuario': usuario.pk}, format='json')
+    assert (r.status_code, r.data) == (200, {'factores_revocados': 2}), r.data
+    assert _sql('select count(*) from seguridad.factor_autenticacion where usuario_id = %s and activo', usuario.pk)[0] == 0
+    assert _con(datos['acceso']).get('/api/v1/nucleo/mis-fincas/').status_code == 401
+    r = cliente.post(f'{SEG}factores-autenticacion/revocar/', {'usuario': usuario.pk}, format='json')
+    assert (r.status_code, r.data['detalle']) == (422, 'La persona no tiene doble factor activo')
+    _, otro = _ingresar('op-sin-permiso@prueba.local')
+    assert _con(otro['acceso']).post(f'{SEG}factores-autenticacion/revocar/', {'usuario': usuario.pk}, format='json').status_code == 403
+    fijar(Contexto(usuario_id=usuario.pk, predio_id=predio, agente_id=agente))
+    with pytest.raises(Exception, match='Un agente de IA no puede revocar el doble factor'), transaction.atomic():
+        _sql('select seguridad.revocar_factores(%s)', usuario.pk)

@@ -32,6 +32,8 @@ urlpatterns = [
     # --- Acciones de los casos de uso (responden 501 «por construir» hasta que se programen)
     # SEG-04 · Atender una alerta o un incidente de seguridad: GET /api/v1/seguridad/tablero/
     path('tablero/', views.Tablero.as_view(), name='seg-04-tablero'),
+    # SEG-02 5a · Revocar el doble factor de quien perdió el celular: POST /api/v1/seguridad/factores-autenticacion/revocar/
+    path('factores-autenticacion/revocar/', views.RevocarFactores.as_view(), name='seg-02-factores-revocar'),
     # SEG-05 · Revocar sesiones y levantar bloqueos: POST /api/v1/seguridad/sesiones/{id}/revocar/
     path('sesiones/<int:id>/revocar/', views.RevocarSesion.as_view(), name='seg-05-sesiones-id-revocar'),
     # SEG-05 · Revocar sesiones y levantar bloqueos: POST /api/v1/seguridad/bloqueos/{id}/levantar/

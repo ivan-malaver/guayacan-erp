@@ -367,8 +367,8 @@ La seguridad vive en la base para que funcione igual desde la API, la PWA o un a
 | Relaciones | ninguna |
 | Reglas en la base | Solo la huella o el secreto cifrado se guarda; revocar sesiones al cambiar contraseña (`seguridad.revocar_sesiones()`) |
 | Datos | `seguridad.factor_autenticacion` |
-| API | `POST /api/v1/auth/doble-factor/inscribir/`; `POST /api/v1/auth/recuperar/`; `POST /api/v1/auth/recuperar/confirmar/` |
-| Pruebas | v5 Seguridad |
+| API | `POST /api/v1/auth/doble-factor/inscribir/`; `POST /api/v1/auth/recuperar/`; `POST /api/v1/auth/recuperar/confirmar/`; `POST /api/v1/seguridad/factores-autenticacion/revocar/` (5a) |
+| Pruebas | v5 Seguridad; `backend/guayacan/tests/test_doble_factor.py` y `backend/apps/seguridad/tests/test_casos_de_uso.py` (test_seg_02_*) |
 | Requerimientos | RF-03 recuperación de contraseña, RQ-35 seguridad informática |
 
 **Flujo principal**

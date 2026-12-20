@@ -22,7 +22,13 @@ que la sesión siga abierta.
 """
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
+from django.core.exceptions import ValidationError as ErrorDjango
+from django.core.mail import send_mail
 from django.db import connection
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework import serializers, status
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny
@@ -235,3 +241,62 @@ class MisFincas(APIView):
 
     def get(self, request):
         return Response(fincas_de(request.user.pk))
+
+
+class RecuperarSerializer(serializers.Serializer):
+    correo = serializers.EmailField()
+
+
+class ConfirmarRecuperacionSerializer(serializers.Serializer):
+    usuario = serializers.CharField()  # el id de la persona como viene en el enlace (base64)
+    token = serializers.CharField()
+    contrasena = serializers.CharField(trim_whitespace=False)
+
+
+class Recuperar(APIView):
+    """SEG-02 paso 4 · POST /api/v1/auth/recuperar/ {correo}: envía al correo el enlace para fijar una contraseña nueva
+    (vale 30 minutos). 4a: responde lo mismo exista o no la cuenta. También sirve para la primera contraseña de quien
+    creó el administrador (NUC-02)."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        datos = RecuperarSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        usuario = get_user_model().objects.filter(correo=datos.validated_data['correo'].lower(), is_active=True).first()
+        if usuario:
+            enlace = (f'{settings.URL_FRONTEND}/recuperar?usuario={urlsafe_base64_encode(force_bytes(usuario.pk))}'
+                      f'&token={default_token_generator.make_token(usuario)}')
+            send_mail('GuayacanERP: fije su contraseña',
+                      f'Para fijar su contraseña abra este enlace (vale 30 minutos):\n{enlace}\n\nSi no lo pidió, ignore este correo.',
+                      None, [usuario.correo])
+        return Response({'detalle': 'Si el correo está registrado, le llegará un enlace para fijar la contraseña'})
+
+
+class ConfirmarRecuperacion(APIView):
+    """SEG-02 paso 5 · POST /api/v1/auth/recuperar/confirmar/ {usuario, token, contrasena}: guarda la contraseña nueva y
+    cierra todas las sesiones de la persona. El enlace sirve una sola vez: deja de valer al cambiar la contraseña."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        datos = ConfirmarRecuperacionSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        try:
+            usuario = get_user_model().objects.get(pk=int(urlsafe_base64_decode(datos.validated_data['usuario'])), is_active=True)
+        except (ValueError, TypeError, get_user_model().DoesNotExist):
+            usuario = None
+        if usuario is None or not default_token_generator.check_token(usuario, datos.validated_data['token']):
+            return Response({'codigo': 'enlace_invalido', 'detalle': 'El enlace no es válido o ya venció: pida uno nuevo'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            validate_password(datos.validated_data['contrasena'], usuario)
+        except ErrorDjango as exc:
+            return Response({'contrasena': exc.messages}, status=status.HTTP_400_BAD_REQUEST)
+        usuario.set_password(datos.validated_data['contrasena'])
+        usuario.save(update_fields=['password'])
+        with connection.cursor() as cur:
+            cur.execute('select seguridad.revocar_sesiones(%s, %s)', [usuario.pk, 'cambio de contraseña'])
+        return Response({'detalle': 'Contraseña guardada. Inicie sesión de nuevo'})

@@ -2509,6 +2509,22 @@ begin
   get diagnostics v_n = row_count;
   return v_n;
 end $$;
+-- SEG-02 5a: perdió el celular. Se apagan su TOTP y sus códigos de respaldo y se cierran sus sesiones; al entrar de nuevo
+-- inscribe un factor nuevo. Solo una persona lo hace, y solo con quien trabaja en la finca de la sesión.
+create or replace function seguridad.revocar_factores(p_usuario bigint) returns integer language plpgsql as $$
+declare v_n integer;
+begin
+  perform nucleo.exigir_persona('revocar el doble factor');
+  if not exists (select 1 from nucleo.usuario_rol where usuario_id = p_usuario) then
+    raise exception 'La persona % no trabaja en esta finca', p_usuario;
+  end if;
+  update seguridad.factor_autenticacion set activo = false where usuario_id = p_usuario and activo;
+  get diagnostics v_n = row_count;
+  if v_n = 0 then raise exception 'La persona no tiene doble factor activo'; end if;
+  perform seguridad.revocar_sesiones(p_usuario, 'doble factor revocado');
+  return v_n;
+end $$;
+
 
 create or replace function seguridad.vigilar_privilegios() returns trigger language plpgsql as $$
 declare v_rol text;

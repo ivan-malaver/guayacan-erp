@@ -26,6 +26,18 @@ from . import models, serializers, services
 
 
 # CRUD de seguridad.factor_autenticacion en /api/v1/seguridad/factores-autenticacion/
+class RevocarFactores(APIView):
+    """SEG-02 5a · POST /api/v1/seguridad/factores-autenticacion/revocar/ {usuario}: perdió el celular. Apaga su TOTP y sus
+    códigos de respaldo y cierra sus sesiones; al entrar inscribe uno nuevo (seguridad.revocar_factor; solo personas)."""
+
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('seguridad.revocar_factor')]
+
+    def post(self, request):
+        datos = serializers.RevocarFactoresSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        return Response({'factores_revocados': services.seg_02_revocar_factores(usuario_id=datos.validated_data['usuario'])})
+
+
 class FactorAutenticacionViewSet(VistaModelo):
     # Seguridad: solo quien atiende alertas (administrador) ve o toca esto
     permission_classes = [IsAuthenticated, requiere('seguridad.atender_alerta')]

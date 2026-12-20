@@ -13,5 +13,6 @@ os.environ.setdefault('POSTGRES_API_CLAVE', 'cambiar_esta_clave')
 from .base import *  # noqa: E402,F403  (trae toda la configuración común)
 
 DEBUG = True
+EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'  # SEG-02: el correo se ve en la consola
 ALLOWED_HOSTS = ['*']  # en su PC se acepta cualquier nombre de servidor
 REST_FRAMEWORK['DEFAULT_THROTTLE_CLASSES'] = []  # noqa: F405  sin límite de peticiones mientras desarrolla

@@ -165,6 +165,17 @@ CELERY_TIMEZONE = TIME_ZONE
 # Rutas que pasan por el contexto de finca (todas las de la API)
 GUAYACAN_PREFIJOS_API = ('/api/',)
 
+# SEG-02 · Correo para recuperar la contraseña: servidor SMTP del .env (en desarrollo sale por la consola)
+EMAIL_BACKEND = entorno('EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend')
+EMAIL_HOST = entorno('EMAIL_HOST', 'localhost')
+EMAIL_PORT = int(entorno('EMAIL_PORT', '587'))
+EMAIL_HOST_USER = entorno('EMAIL_USUARIO', '')
+EMAIL_HOST_PASSWORD = entorno('EMAIL_CLAVE', '')
+EMAIL_USE_TLS = True
+DEFAULT_FROM_EMAIL = entorno('CORREO_REMITENTE', 'GuayacanERP <no-responder@guayacan.local>')
+PASSWORD_RESET_TIMEOUT = 30 * 60  # SEG-02 paso 4: el enlace vale 30 minutos
+URL_FRONTEND = entorno('URL_FRONTEND', 'http://localhost:4200')  # el enlace del correo abre la pantalla de la app
+
 # Secreto con que la pasarela firma sus avisos (guayacan/pasarela.py). Vacío = se rechaza todo aviso de pago
 PASARELA_SECRETO = entorno('PASARELA_SECRETO', '')
 
