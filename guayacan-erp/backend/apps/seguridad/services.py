@@ -54,26 +54,6 @@ def seg_02_revocar_factores(*, usuario_id):
         return cur.fetchone()[0]
 
 
-def seg_03_detectar_bloquear_ataques_acceso(*, usuario, **datos):
-    """SEG-03 · Detectar y bloquear ataques de acceso
-
-    Actores: Tareas programadas; secundarios: Vigía de seguridad (IA)
-    Fase 1
-    Tablas: seguridad.regla_deteccion, seguridad.bloqueo, seguridad.senuelo, seguridad.alerta_seguridad
-    Reglas en la base: seguridad.registrar_intento(), seguridad.vigilar_exportaciones(), seguridad.ip_bloqueada(), seguridad.cuenta_bloqueada()
-    Endpoints: CRUD de sus tablas
-    Requerimientos: RQ-35
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
-    """
-    # Por construir. Pasos sugeridos para SEG-03:
-    # 1. with transaction.atomic():
-    # 3. Llamar a la base: seguridad.registrar_intento(), seguridad.vigilar_exportaciones(), seguridad.ip_bloqueada()
-    # 4. publicar('seguridad.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('SEG-03: por construir')
-
-
 def seg_05_revocar(*, sesion_id, motivo, todas=False):
     """SEG-05 paso 2 · Revoca la sesión, o todas las abiertas de su usuario (seguridad.revocar_sesiones()).
 

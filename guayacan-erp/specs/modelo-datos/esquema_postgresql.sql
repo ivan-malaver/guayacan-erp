@@ -9179,6 +9179,10 @@ begin
   return null;
 end $$;
 create trigger tg_auditoria_exportaciones after insert on nucleo.auditoria for each row execute function seguridad.vigilar_exportaciones();
+-- SEG-03 2b: toda exportación de datos deja su fila en la auditoría; seguridad.vigilar_exportaciones() la cuenta
+create or replace function nucleo.registrar_exportacion(p_tabla text, p_registro bigint, p_detalle jsonb) returns void language sql as $$
+  insert into nucleo.auditoria (esquema_tabla, registro_id, accion, datos_despues, usuario_id, agente_id)
+  values (p_tabla, p_registro, 'exportar', p_detalle, nucleo.usuario_actual(), nucleo.agente_actual()) $$;
 
 create or replace function seguridad.proteger_alerta() returns trigger language plpgsql as $$
 begin
@@ -10493,6 +10497,7 @@ begin
     insert into nomina.exportacion_nomina (periodo_id, formato, archivo_url, generado_por)
     values (p_periodo, p_formato, p_url, nucleo.usuario_actual()) returning id into v_id;
   end if;
+  perform nucleo.registrar_exportacion('nomina.periodo_nomina', p_periodo, jsonb_build_object('formato', p_formato, 'archivo', p_url));
   return v_id;
 end $$;
 comment on function nomina.registrar_descarga(bigint, text, text) is 'NOM-07: exige el periodo cerrado y registra la descarga de la PILA o de la exportación';

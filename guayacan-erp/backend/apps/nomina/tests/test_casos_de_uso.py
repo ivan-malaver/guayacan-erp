@@ -426,6 +426,9 @@ def test_nom_07_generar_pila_exportar_contador_flujo_principal(nom_06):
     assert [c.value for c in hoja[1]][:4] == ['tipo_documento', 'numero_documento', 'trabajador', 'concepto'] and hoja.max_row == len(lineas) + 1
     assert _fila("select string_agg(formato, ',' order by id), bool_and(generado_por is not null) from nomina.exportacion_nomina "
                  'where periodo_id = %s', nom['periodo']) == ('csv,excel', True)
+    # SEG-03 2b: cada descarga queda en la auditoría como exportación (la vigila seguridad.vigilar_exportaciones())
+    assert _fila("select count(*) from nucleo.auditoria where accion = 'exportar' and esquema_tabla = 'nomina.periodo_nomina' "
+                 'and registro_id = %s', nom['periodo'])[0] == 3
 
 
 def test_nom_07_alternos_y_permisos(nom_04):

@@ -24,9 +24,6 @@ def test_seg_01_iniciar_sesion_doble_factor_flujo_principal():
 
 
 
-@pytest.mark.skip(reason='SEG-03: por construir')
-def test_seg_03_detectar_bloquear_ataques_acceso_flujo_principal():
-    """SEG-03 · Detectar y bloquear ataques de acceso"""
 
 
 SEG = '/api/v1/seguridad/'
@@ -215,3 +212,48 @@ def test_seg_02_revocar_factor_de_celular_perdido(admin):
     fijar(Contexto(usuario_id=usuario.pk, predio_id=predio, agente_id=agente))
     with pytest.raises(Exception, match='Un agente de IA no puede revocar el doble factor'), transaction.atomic():
         _sql('select seguridad.revocar_factores(%s)', usuario.pk)
+
+
+def _entrar(correo, clave, ip):
+    return APIClient(REMOTE_ADDR=ip).post('/api/v1/auth/token/', {'correo': correo, 'contrasena': clave}, format='json')
+
+
+def test_seg_03_detectar_bloquear_ataques_acceso_flujo_principal(admin):
+    """SEG-03 de punta a punta: con 5 fallos en 15 minutos la cuenta queda bloqueada (ni la clave buena entra) y hay alerta
+    de fuerza bruta; con 10 cuentas distintas fallidas desde una IP, la IP queda bloqueada (relleno de credenciales). Cada
+    intento queda guardado aunque la respuesta sea 401."""
+    get_user_model().objects.create_user(correo='op-ataque@prueba.local', password='Clave-larga-2026', nombre_completo='Operario SEG')
+    codigos = [_entrar('op-ataque@prueba.local', 'mala', '203.0.113.10').data['codigo'] for _ in range(5)]
+    assert codigos == ['rechazado'] * 4 + ['cuenta_bloqueada_ahora']
+    assert _entrar('op-ataque@prueba.local', 'Clave-larga-2026', '203.0.113.11').data['codigo'] == 'cuenta_bloqueada'
+    assert _sql("select count(*) from seguridad.alerta_seguridad where tipo = 'fuerza_bruta' and ip = '203.0.113.10'")[0] == 1
+    assert _sql("select count(*) from seguridad.intento_acceso where correo = 'op-ataque@prueba.local'")[0] == 6
+    codigos = [_entrar(f'nadie{n}@prueba.local', 'x', '203.0.113.20').data['codigo'] for n in range(10)]
+    assert codigos[-1] == 'ip_bloqueada_ahora' and set(codigos[:-1]) == {'rechazado'}
+    assert _entrar('otro@prueba.local', 'x', '203.0.113.20').data['codigo'] == 'ip_bloqueada'
+    assert _sql("select count(*) from seguridad.alerta_seguridad where tipo = 'relleno_credenciales' and ip = '203.0.113.20'")[0] == 1
+
+
+def test_seg_03_senuelo_escalada_y_exportacion_masiva(admin):
+    """2a: la cuenta señuelo bloquea la IP 24 horas al primer intento, con alerta crítica. 2c: dar el rol de contador alerta
+    de escalada. 2b: 20 exportaciones de un usuario en una hora alertan y cierran sus sesiones."""
+    cliente, yo = admin
+    predio = _sql('select nucleo.predio_actual()')[0]
+    assert _entrar('soporte.ti@guayacan.local', 'x', '203.0.113.30').data['codigo'] == 'senuelo'
+    assert _sql("select hasta - now() > interval '23 hours' from seguridad.bloqueo where ip = '203.0.113.30'::cidr")[0]
+    assert _sql("select severidad from seguridad.alerta_seguridad where tipo = 'senuelo' and ip = '203.0.113.30'")[0] == 'critica'
+    fijar(Contexto(usuario_id=yo, predio_id=predio))  # el 401 conserva su transacción y con ella la sesión sin finca
+    usuario, datos = _ingresar('op-exporta@prueba.local')
+    r = cliente.post(f'/api/v1/nucleo/usuarios/{usuario.pk}/roles/', {'rol': _sql("select id from nucleo.rol where codigo = 'contador'")[0]},
+                     format='json')
+    assert r.status_code == 201, r.data
+    assert _sql("select severidad from seguridad.alerta_seguridad where tipo = 'escalada_privilegios' and usuario_id = %s "
+                "order by id desc limit 1", usuario.pk)[0] == 'alta'
+    fijar(Contexto(usuario_id=usuario.pk, predio_id=predio))
+    for n in range(19):
+        _sql("select nucleo.registrar_exportacion('nomina.periodo_nomina', %s, '{}')", n)
+    assert _con(datos['acceso']).get('/api/v1/nucleo/mis-fincas/').status_code == 200
+    fijar(Contexto(usuario_id=usuario.pk, predio_id=predio))
+    _sql("select nucleo.registrar_exportacion('nomina.periodo_nomina', 20, '{}')")
+    assert _sql("select count(*) from seguridad.alerta_seguridad where tipo = 'exportacion_masiva' and usuario_id = %s", usuario.pk)[0] == 1
+    assert _con(datos['acceso']).get('/api/v1/nucleo/mis-fincas/').status_code == 401

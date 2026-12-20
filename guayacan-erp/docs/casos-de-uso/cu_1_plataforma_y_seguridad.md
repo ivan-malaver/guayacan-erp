@@ -396,10 +396,10 @@ La seguridad vive en la base para que funcione igual desde la API, la PWA o un a
 | Actores | Primario: Tareas programadas (proceso automático). Secundarios: Vigía de seguridad (IA) |
 | Fase y función | Fase 1 · siempre activa |
 | Relaciones | incluido por SEG-01 |
-| Reglas en la base | `seguridad.registrar_intento()`, `seguridad.vigilar_exportaciones()`, `seguridad.vigilar_privilegios()`, `seguridad.ip_bloqueada()`, `seguridad.cuenta_bloqueada()` |
+| Reglas en la base | `seguridad.registrar_intento()`, `seguridad.vigilar_exportaciones()`, `seguridad.vigilar_privilegios()`, `seguridad.ip_bloqueada()`, `seguridad.cuenta_bloqueada()`, `nucleo.registrar_exportacion()` |
 | Datos | `seguridad.regla_deteccion`, `seguridad.bloqueo`, `seguridad.senuelo`, `seguridad.alerta_seguridad` |
 | API | sin endpoint público; se ejecuta dentro de SEG-01 y de los disparadores |
-| Pruebas | v5 Seguridad, v5 Integración |
+| Pruebas | v5 Seguridad, v5 Integración; `backend/apps/seguridad/tests/test_casos_de_uso.py` (test_seg_03_*) |
 | Requerimientos | RQ-35 detector de ataques |
 
 **Flujo principal**
