@@ -330,9 +330,110 @@ def test_nuc_08_sin_rol_o_con_modo_aprendiz_apagado_no_entra(practica, nuc):
         assert (r.status_code, r.json()['codigo']) == (403, 'finca_no_permitida')
 
 
-@pytest.mark.skip(reason='NUC-10: por construir')
-def test_nuc_10_administrar_llaves_api_b2b_webhooks_flujo_principal():
-    """NUC-10 · Administrar llaves de API B2B y webhooks"""
+B2B = '/api/b2b/v1/'
+
+
+@pytest.fixture
+def b2b(nuc):
+    """NUC-10: api_b2b y webhooks_salientes encendidos, un hotel que es cliente y la función para crearle una llave."""
+    admin, _ = nuc['administrador']
+    _sql("update nucleo.funcionalidad set activa = true where codigo in ('api_b2b', 'webhooks_salientes')")
+    hotel = _sql("insert into terceros.tercero (tipo_persona, razon_social) values ('juridica', 'Hotel de prueba B2B') returning id")[0]
+    _sql("insert into terceros.cliente (tercero_id, segmento) values (%s, 'hotel')", hotel)
+
+    def llave(alcances=('catalogo:leer', 'pedidos:crear'), tercero=hotel):
+        return admin.post(f'{NUC}llaves-api/', {'tercero': tercero, 'nombre': 'Sistema del hotel', 'alcances': list(alcances),
+                                                 'vence_en': '2099-01-01', 'activa': True}, format='json')
+
+    return admin, hotel, llave
+
+
+def _cliente_b2b(llave, ip='10.9.9.9'):
+    c = APIClient()
+    c.credentials(HTTP_AUTHORIZATION=f'Llave {llave}', REMOTE_ADDR=ip)
+    return c
+
+
+def test_nuc_10_administrar_llaves_api_b2b_webhooks_flujo_principal(b2b):
+    """NUC-10 de punta a punta: el administrador crea la llave y la ve completa una sola vez (la base guarda la huella);
+    el sistema del hotel consulta el catálogo con sus precios y su pedido entra en borrador para el vendedor"""
+    admin, hotel, llave = b2b
+    r = llave()
+    assert r.status_code == 201, r.data
+    assert r.data['llave'].startswith(r.data['prefijo'] + '.') and 'hash_llave' not in r.data
+    assert _sql('select hash_llave from nucleo.llave_api where id = %s', r.data['id'])[0] != r.data['llave']
+    assert 'llave' not in admin.get(f"{NUC}llaves-api/{r.data['id']}/").data  # no se vuelve a mostrar
+    cliente = _cliente_b2b(r.data['llave'])
+    catalogo = cliente.get(B2B + 'catalogo/')
+    assert catalogo.status_code == 200, catalogo.data
+    assert {'sku': 'HUE-AA-30', 'precio': 19500} in [{'sku': p['sku'], 'precio': int(p['precio_unitario'])} for p in catalogo.data]
+    p = cliente.post(B2B + 'pedidos/', {'lineas': [{'sku': 'HUE-AA-30', 'cantidad': 10}], 'direccion_entrega': 'Hotel, recepción'}, format='json')
+    assert (p.status_code, p.data['estado']) == (201, 'borrador'), p.data
+    assert _sql('select c.tercero_id, p.canal, (select count(*) from comercial.pedido_detalle d where d.pedido_id = p.id) '
+                'from comercial.pedido p join terceros.cliente c on c.id = p.cliente_id where p.numero = %s', p.data['numero']) == (hotel, 'web', 1)
+
+
+def test_nuc_10_solo_un_cliente_y_alcances(b2b, nuc):
+    """1a: solo un cliente tiene llave (422); la llave sin pedidos:crear no pide (403); un producto que no existe: 400;
+    el operario no crea llaves (403)"""
+    admin, _, llave = b2b
+    proveedor = _sql("insert into terceros.tercero (tipo_persona, razon_social) values ('juridica', 'Proveedor sin llave') returning id")[0]
+    r = llave(tercero=proveedor)
+    assert (r.status_code, r.data['detalle']) == (422, 'Solo un cliente tiene llave de la API B2B')
+    solo_catalogo = _cliente_b2b(llave(alcances=('catalogo:leer',)).data['llave'])
+    assert solo_catalogo.get(B2B + 'catalogo/').status_code == 200
+    assert solo_catalogo.post(B2B + 'pedidos/', {'lineas': [{'sku': 'HUE-AA-30', 'cantidad': 1}]}, format='json').status_code == 403
+    completa = _cliente_b2b(llave().data['llave'])
+    assert completa.post(B2B + 'pedidos/', {'lineas': [{'sku': 'NO-EXISTE', 'cantidad': 1}]}, format='json').status_code == 400
+    assert nuc['operario_granja'][0].post(f'{NUC}llaves-api/', {}, format='json').status_code == 403
+
+
+def test_nuc_10_llave_revocada_falsa_o_senuelo(b2b):
+    """3a: sin llave, con una falsa o revocada: 401. 3b: la llave señuelo no entra, bloquea la IP y alerta (se guarda aunque
+    la respuesta sea 401); desde esa IP ni la llave buena entra. Apagada api_b2b, ninguna llave sirve"""
+    admin, _, llave = b2b
+    r = llave().data
+    assert APIClient().get(B2B + 'catalogo/').status_code == 401
+    assert _cliente_b2b(r['prefijo'] + '.falsa').get(B2B + 'catalogo/').status_code == 401
+    assert admin.patch(f"{NUC}llaves-api/{r['id']}/", {'activa': False}, format='json').status_code == 200
+    assert _cliente_b2b(r['llave']).get(B2B + 'catalogo/').status_code == 401
+    buena = llave().data['llave']
+    _sql("insert into seguridad.senuelo (tipo, valor) values ('llave_api', 'gyc_cebo9999')")
+    assert _cliente_b2b('gyc_cebo9999.x', ip='45.9.9.9').get(B2B + 'catalogo/').status_code == 401
+    assert _sql("select count(*) from seguridad.bloqueo where ip = '45.9.9.9'::cidr")[0] == 1
+    assert _sql("select count(*) from seguridad.alerta_seguridad where tipo = 'senuelo' and ip = '45.9.9.9'")[0] == 1
+    assert _cliente_b2b(buena, ip='45.9.9.9').get(B2B + 'catalogo/').status_code == 401
+    assert _cliente_b2b(buena).get(B2B + 'catalogo/').status_code == 200
+    _sql("update nucleo.funcionalidad set activa = false where codigo = 'api_b2b'")
+    assert _cliente_b2b(buena).get(B2B + 'catalogo/').status_code == 401
+
+
+def test_nuc_10_webhooks_firmados_con_reintentos(b2b, monkeypatch):
+    """4b: cada evento suscrito se entrega firmado con el secreto del suscriptor; si falla se reintenta más tarde y tras el
+    último intento queda fallido y suma un fallo a la suscripción"""
+    admin, _, _ = b2b
+    monkeypatch.setenv('WH_PRUEBA', 's3cr3t')
+    r = admin.post(f'{NUC}webhooks-suscripcion/', {'nombre': 'Logística', 'url': 'https://logistica.prueba/h', 'eventos': ['prueba.webhook'],
+                                                   'secreto_ref': 'WH_PRUEBA', 'activa': True}, format='json')
+    assert r.status_code == 201, r.data
+    suscripcion = r.data['id']
+    predio = _sql('select nucleo.predio_actual()')[0]
+    _sql("insert into nucleo.evento_salida (tipo_evento, entidad, entidad_id, carga) values ('prueba.webhook', 'comercial.pedido', 1, '{\"n\": 1}')")
+    enviados = []
+    monkeypatch.setattr(tareas, 'enviar_webhook', lambda url, cuerpo, firma: enviados.append((url, cuerpo, firma)) or 200)
+    tareas._entregar_webhooks_finca(predio, 50)
+    url, cuerpo, firma = enviados[0]
+    assert url == 'https://logistica.prueba/h' and firma == tareas.firmar_webhook('s3cr3t', cuerpo)
+    assert _sql('select estado, intentos from nucleo.webhook_entrega where suscripcion_id = %s', suscripcion) == ('entregado', 1)
+    _sql("insert into nucleo.evento_salida (tipo_evento, entidad, entidad_id, carga) values ('prueba.webhook', 'comercial.pedido', 2, '{}')")
+    monkeypatch.setattr(tareas, 'enviar_webhook', lambda url, cuerpo, firma: 503)
+    tareas._entregar_webhooks_finca(predio, 50)
+    fila = "select estado, intentos, codigo_respuesta, proximo_intento > now() from nucleo.webhook_entrega where suscripcion_id = %s and estado <> 'entregado'"
+    assert _sql(fila, suscripcion) == ('pendiente', 1, 503, True)
+    _sql("update nucleo.webhook_entrega set intentos = %s, proximo_intento = now() - interval '1 minute' where estado = 'pendiente'", tareas.INTENTOS_WEBHOOK - 1)
+    tareas._entregar_webhooks_finca(predio, 50)
+    assert _sql(fila, suscripcion)[:2] == ('fallido', tareas.INTENTOS_WEBHOOK)
+    assert _sql('select fallos_seguidos from nucleo.webhook_suscripcion where id = %s', suscripcion)[0] == 1
 
 
 def test_integraciones_y_outbox_cerrados(nuc):

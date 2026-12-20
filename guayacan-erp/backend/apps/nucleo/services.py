@@ -15,12 +15,17 @@ PATRÓN PARA CONSTRUIR CADA FUNCIÓN (ejemplo completo en docs/desarrollo/02_con
 
 Cada función está vacía (NotImplementedError) y su documentación resume la especificación.
 Especificación completa: documento técnico (pestaña de casos de uso) y docs/casos-de-uso/."""
+import hashlib
 import json
+import secrets
 
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
+from apps.comercial import services as comercial
+from apps.inventario.models import Producto
+from apps.terceros.models import Cliente
 from guayacan.captura import TABLAS_CAPTURA
 from guayacan.db import consultar
 from guayacan.eventos import publicar  # noqa: F401
@@ -118,22 +123,51 @@ def _crear_registro_de_nota(usuario, nota, tabla, valores):
     return nuevo or modelo.objects.get(id_cliente=nota.id_cliente).pk
 
 
-def nuc_10_administrar_llaves_api_b2b_webhooks(*, usuario, **datos):
-    """NUC-10 · Administrar llaves de API B2B y webhooks
+def nuc_10_crear_llave(**datos):
+    """NUC-10 pasos 1 y 2 · El administrador crea la llave de un cliente B2B; se entrega completa una sola vez.
 
-    Actores: Administrador; secundarios: Sistema del cliente B2B
-    Fase 3 · función api_b2b
-    Tablas: nucleo.llave_api, nucleo.webhook_suscripcion, nucleo.webhook_entrega
-    Reglas en la base: nucleo.validar_llave_api(), nucleo.autenticar_llave_api(), nucleo.validar_webhook()
-    Endpoints: GET /api/b2b/v1/catalogo/; POST /api/b2b/v1/pedidos/
-    Requerimientos: RQ-43
-
-    Parámetros: usuario (quien hace la petición) y **datos (lo que validó el serializer).
+    La llave es «gyc_xxxxxxxx.<secreto>»: la base guarda el prefijo (para encontrarla) y la huella SHA-256 de la llave
+    completa, nunca la llave. nucleo.validar_llave_api() exige api_b2b encendida, un cliente (1a), alcances permitidos y
+    que no esté vencida. Devuelve la fila y la llave en texto.
     """
-    # Por construir. Pasos sugeridos para NUC-10:
-    # 1. with transaction.atomic():
-    # 2. La función «api_b2b» debe estar encendida en la finca (la base lo exige con nucleo.exigir_funcion)
-    # 3. Llamar a la base: nucleo.validar_llave_api(), nucleo.autenticar_llave_api(), nucleo.validar_webhook()
-    # 4. publicar('nucleo.<hecho>', '<esquema.tabla>', id, {...}) si otros módulos deben enterarse
-    # 5. Devolver el resultado para la respuesta
-    raise NotImplementedError('NUC-10: por construir')
+    prefijo = 'gyc_' + secrets.token_hex(4)
+    llave = f'{prefijo}.{secrets.token_urlsafe(32)}'
+    with transaction.atomic():
+        fila = models.LlaveApi.objects.create(prefijo=prefijo, hash_llave=hashlib.sha256(llave.encode()).hexdigest(), **datos)
+        fila.refresh_from_db()
+    return fila, llave
+
+
+def nuc_10_autenticar_llave(llave, ip):
+    """NUC-10 paso 3 · nucleo.autenticar_llave_api() reconoce la llave y fija la finca de la llave para la petición.
+
+    Devuelve (tercero_id, alcances) o None: 3a vencida, revocada, inválida o con api_b2b apagada; 3b la llave señuelo
+    bloquea la IP y alerta; una IP bloqueada no entra."""
+    prefijo = llave.split('.', 1)[0][:12]
+    fila = consultar('select nucleo.autenticar_llave_api(%s, %s, %s::inet) as tercero',
+                     [prefijo, hashlib.sha256(llave.encode()).hexdigest(), ip])[0]
+    if fila['tercero'] is None:
+        return None
+    return fila['tercero'], list(models.LlaveApi.objects.filter(prefijo=prefijo).values_list('alcances', flat=True).get())
+
+
+def nuc_10_catalogo(tercero_id):
+    """NUC-10 · GET /api/b2b/v1/catalogo/: lo disponible con el precio vigente de la lista del cliente (o PUBLICO)."""
+    return consultar('select v.sku, v.nombre, v.descripcion, v.unidad, v.precio_unitario, v.cantidad_disponible, v.proxima_fecha_limite '
+                     'from comercial.v_catalogo_disponible v where v.lista = coalesce((select l.codigo from terceros.cliente c '
+                     'join comercial.lista_precios l on l.id = c.lista_precios_id where c.tercero_id = %s), %s) order by v.nombre',
+                     [tercero_id, 'PUBLICO'])
+
+
+def nuc_10_crear_pedido(tercero_id, *, lineas, **datos):
+    """NUC-10 paso 4 · El pedido del sistema del cliente entra en borrador (VTA-03) para que un vendedor lo confirme."""
+    with transaction.atomic():
+        cliente = Cliente.objects.get(tercero_id=tercero_id)
+        pedido = comercial.crear_pedido(usuario=None, cliente=cliente, canal='web', **datos)
+        for linea in lineas:
+            producto = Producto.objects.filter(sku=linea['sku']).first()
+            if producto is None:
+                raise ValidationError({'lineas': f"No hay producto {linea['sku']}"})
+            comercial.guardar_linea(usuario=None, pedido_id=pedido.pk, producto=producto, cantidad=linea['cantidad'], descuento=0)
+        pedido.refresh_from_db()
+    return pedido

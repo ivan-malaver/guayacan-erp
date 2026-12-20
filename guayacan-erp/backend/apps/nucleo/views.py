@@ -16,10 +16,13 @@ cambiar lo de esa finca. Las acciones de los casos de uso (aprobar, confirmar, l
 Generado por docs/uml/fuentes/gen_apps.py."""
 from rest_framework import serializers as drf
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.authentication import BaseAuthentication
+from rest_framework.exceptions import AuthenticationFailed, NotAuthenticated
+from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from guayacan.autenticacion import ip_de
 from guayacan.permisos import EscribeConPermiso, SoloPersonas, requiere
 from guayacan.vistas import VistaModelo
 
@@ -223,16 +226,23 @@ class ResolverNotaVoz(APIView):
 # CRUD de nucleo.llave_api en /api/v1/nucleo/llaves-api/
 class LlaveApiViewSet(VistaModelo):
     # NUC-10: una llave de API abre la finca a un tercero; solo el administrador las ve y las crea
-    permission_classes = [IsAuthenticated, requiere('nucleo.gestionar_integraciones')]
-    # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('nucleo.gestionar_integraciones')]
     queryset = models.LlaveApi.objects.all()
-    # Cómo se convierten y validan los datos
     serializer_class = serializers.LlaveApiSerializer
+    http_method_names = ['get', 'post', 'patch', 'head', 'options']  # 3a: se revoca con PATCH {activa: false}
+
+    def create(self, request, *args, **kwargs):
+        datos = self.get_serializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        fila, llave = services.nuc_10_crear_llave(**datos.validated_data)
+        # Paso 2: la llave completa se muestra esta única vez; la base solo guarda su huella
+        return Response({**self.get_serializer(fila).data, 'llave': llave}, status=status.HTTP_201_CREATED)
 
 
 # CRUD de nucleo.webhook_suscripcion en /api/v1/nucleo/webhooks-suscripcion/
 class WebhookSuscripcionViewSet(VistaModelo):
-    permission_classes = [IsAuthenticated, requiere('nucleo.gestionar_integraciones')]  # NUC-10
+    permission_classes = [IsAuthenticated, SoloPersonas, requiere('nucleo.gestionar_integraciones')]  # NUC-10
+    http_method_names = ['get', 'post', 'patch', 'head', 'options']
     # Filas que puede ver la vista (la base ya filtra por la finca de la sesión)
     queryset = models.WebhookSuscripcion.objects.all()
     # Cómo se convierten y validan los datos
@@ -247,3 +257,68 @@ class WebhookEntregaViewSet(VistaModelo):
     queryset = models.WebhookEntrega.objects.all()
     # Cómo se convierten y validan los datos
     serializer_class = serializers.WebhookEntregaSerializer
+
+
+# ---------------------------------------------------------------------------- API B2B (NUC-10) bajo /api/b2b/v1/
+class ClienteB2B:
+    """El «usuario» de una petición B2B: el tercero dueño de la llave y lo que su llave le deja hacer."""
+    is_authenticated = True
+    pk = None
+
+    def __init__(self, tercero_id, alcances):
+        self.tercero_id, self.alcances = tercero_id, alcances
+
+
+class AutenticacionLlave(BaseAuthentication):
+    """NUC-10 paso 3 · Cabecera «Authorization: Llave gyc_xxxxxxxx.<secreto>». La base reconoce la llave y fija su finca."""
+
+    def authenticate(self, request):
+        partes = request.META.get('HTTP_AUTHORIZATION', '').split()
+        if len(partes) != 2 or partes[0] != 'Llave':
+            return None
+        encontrada = services.nuc_10_autenticar_llave(partes[1], ip_de(request))
+        if encontrada is None:
+            raise AuthenticationFailed('La llave no es válida, está vencida o fue revocada')
+        return ClienteB2B(*encontrada), partes[1]
+
+    def authenticate_header(self, request):
+        return 'Llave'  # así la respuesta sin llave es 401 y no 403
+
+
+class TieneAlcance(BasePermission):
+    """La llave trae el alcance que pide la vista (catalogo:leer, pedidos:crear)."""
+    message = 'La llave no tiene este alcance'
+
+    def has_permission(self, request, view):
+        return view.alcance in getattr(request.user, 'alcances', ())
+
+
+class VistaB2B(APIView):
+    authentication_classes = [AutenticacionLlave]
+    permission_classes = [IsAuthenticated, TieneAlcance]
+    alcance = None
+
+    def handle_exception(self, exc):
+        respuesta = super().handle_exception(exc)
+        # 3b: la alerta y el bloqueo de la IP que dejó la llave señuelo se guardan aunque la respuesta sea 401
+        respuesta.conservar_transaccion = isinstance(exc, (AuthenticationFailed, NotAuthenticated))
+        return respuesta
+
+
+class CatalogoB2B(VistaB2B):
+    """GET /api/b2b/v1/catalogo/ · Lo disponible con el precio de la lista del cliente."""
+    alcance = 'catalogo:leer'
+
+    def get(self, request):
+        return Response(services.nuc_10_catalogo(request.user.tercero_id))
+
+
+class PedidoB2B(VistaB2B):
+    """POST /api/b2b/v1/pedidos/ {lineas: [{sku, cantidad}], fecha_entrega_programada?, direccion_entrega?} · Entra en borrador."""
+    alcance = 'pedidos:crear'
+
+    def post(self, request):
+        datos = serializers.PedidoB2BSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        pedido = services.nuc_10_crear_pedido(request.user.tercero_id, **datos.validated_data)
+        return Response({'numero': pedido.numero, 'estado': pedido.estado, 'total': pedido.total}, status=status.HTTP_201_CREATED)

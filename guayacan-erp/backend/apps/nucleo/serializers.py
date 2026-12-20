@@ -7,6 +7,8 @@ QUÉ HACE UN SERIALIZER
 
 Generado por docs/uml/fuentes/gen_apps.py. Un caso de uso que necesite otros campos crea su propio serializer
 aquí mismo, debajo de los generados."""
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from guayacan.serializadores import ModeloSerializer
@@ -143,8 +145,20 @@ class ConfirmarNotaVozSerializer(serializers.Serializer):
 class LlaveApiSerializer(ModeloSerializer):
     class Meta:
         model = models.LlaveApi  # tabla que representa
-        fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        exclude = ('hash_llave',)  # NUC-10: la huella de la llave no sale de la base
+        read_only_fields = SOLO_LECTURA + ('prefijo', 'ultimo_uso')  # el prefijo lo genera nuc_10_crear_llave()
+
+
+class PedidoB2BSerializer(serializers.Serializer):
+    """NUC-10 paso 4: el pedido que envía el sistema del cliente (productos por SKU, como salen en el catálogo)."""
+
+    class Linea(serializers.Serializer):
+        sku = serializers.CharField()
+        cantidad = serializers.DecimalField(max_digits=12, decimal_places=3, min_value=Decimal('0.001'))
+
+    lineas = Linea(many=True, allow_empty=False)
+    fecha_entrega_programada = serializers.DateField(required=False)
+    direccion_entrega = serializers.CharField(max_length=200, required=False)
 
 
 # nucleo.webhook_suscripcion <-> JSON en /api/v1/nucleo/webhooks-suscripcion/
@@ -152,7 +166,7 @@ class WebhookSuscripcionSerializer(ModeloSerializer):
     class Meta:
         model = models.WebhookSuscripcion  # tabla que representa
         fields = '__all__'  # expone todas sus columnas
-        read_only_fields = SOLO_LECTURA  # las que pone la base no se aceptan del usuario
+        read_only_fields = SOLO_LECTURA + ('fallos_seguidos',)  # NUC-10 4b: los cuenta el despachador de webhooks
 
 
 # nucleo.webhook_entrega <-> JSON en /api/v1/nucleo/webhooks-entrega/

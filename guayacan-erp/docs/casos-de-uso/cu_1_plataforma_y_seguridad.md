@@ -296,7 +296,7 @@ El núcleo sostiene a todos los demás módulos: la finca y sus zonas, los usuar
 | Reglas en la base | `nucleo.validar_llave_api()`, `nucleo.autenticar_llave_api()` (la llave señuelo bloquea la IP), `nucleo.validar_webhook()` (solo https) |
 | Datos | `nucleo.llave_api`, `nucleo.webhook_suscripcion`, `nucleo.webhook_entrega` |
 | API | `GET /api/b2b/v1/catalogo/`; `POST /api/b2b/v1/pedidos/`; CRUD `/api/v1/nucleo/llaves-api/` y `/api/v1/nucleo/webhooks-suscripcion/` |
-| Pruebas | v5 Integración |
+| Pruebas | v5 Integración; `backend/apps/nucleo/tests/test_casos_de_uso.py` (test_nuc_10_*) |
 | Requerimientos | RQ-43 integraciones externas |
 
 **Flujo principal**

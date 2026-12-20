@@ -95,4 +95,6 @@ app.conf.beat_schedule = {
         "where f.codigo = 'adopcion' and f.activa)",)},
     # Outbox: entrega los eventos pendientes a Redis cada 10 segundos
     'publicar-eventos': {'task': 'guayacan.tareas.publicar_eventos', 'schedule': 10.0},
+    # NUC-10 4b: eventos firmados a los sistemas suscritos (webhooks), con reintentos
+    'entregar-webhooks': {'task': 'guayacan.tareas.entregar_webhooks', 'schedule': 30.0},
 }
